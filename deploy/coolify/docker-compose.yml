@@ -1,7 +1,7 @@
 # Coolify Docker Compose stack for Oracle Cloud Free Tier (arm64).
 # Deployed from the Coolify dashboard with compose path
-# /deploy/coolify/docker-compose.yml. Build contexts are relative to this file,
-# so they resolve to the repository roots (../../backend, etc.).
+# /deploy/coolify/docker-compose.yml. Coolify runs `docker compose ... --project-directory <repo-root>`,
+# so build contexts are repo-root-relative (./backend, ./mcp-server, ./casparser-sidecar).
 #
 # Public routing (Traefik) is configured in Coolify, not here:
 #   backend      -> https://networth-api.duckdns.org -> 6060
@@ -11,7 +11,7 @@
 services:
   casparser-sidecar:
     build:
-      context: ../../casparser-sidecar
+      context: ./casparser-sidecar
       dockerfile: Dockerfile
     expose:
       - "7070"
@@ -26,7 +26,7 @@ services:
 
   backend:
     build:
-      context: ../../backend
+      context: ./backend
       dockerfile: Dockerfile
     depends_on:
       casparser-sidecar:
@@ -70,7 +70,7 @@ services:
 
   mcp-server:
     build:
-      context: ../../mcp-server
+      context: ./mcp-server
       dockerfile: Dockerfile
     expose:
       - "8080"
