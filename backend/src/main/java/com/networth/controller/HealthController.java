@@ -6,16 +6,15 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Unauthenticated liveness endpoint used by Coolify/Traefik health checks.
- */
+/** Unauthenticated liveness endpoint used by Coolify/Traefik health checks. */
 @RestController
 @Tag(name = "Health")
 public class HealthController {
 
-    @GetMapping("/api/health")
-    @Operation(operationId = "getHealth", summary = "Unauthenticated health check")
-    public Map<String, String> health() {
-        return Map.of("status", "ok");
-    }
+  /** Reports unauthenticated service health. */
+  @GetMapping("/api/health")
+  @Operation(operationId = "getHealth", summary = "Unauthenticated health check")
+  public Map<String, String> health() {
+    return Map.of("status", "ok");
+  }
 }

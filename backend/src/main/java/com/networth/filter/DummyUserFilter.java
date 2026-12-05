@@ -17,9 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Local development only. Injects the synthetic dev user when no authenticated
- * user has already been set by {@link com.networth.security.JwtAuthenticationFilter}.
- * Never active under the {@code dev} profile being absent (i.e. production).
+ * Local development only. Injects the synthetic dev user when no authenticated user has already
+ * been set by {@link com.networth.security.JwtAuthenticationFilter}. Never active under the {@code
+ * dev} profile being absent (i.e. production).
  */
 @Component
 @Profile("dev")
@@ -28,42 +28,43 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @RequiredArgsConstructor
 public class DummyUserFilter extends OncePerRequestFilter {
 
-    private final UserRepository userRepository;
+  private final UserRepository userRepository;
 
-    @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                     HttpServletResponse response,
-                                     FilterChain filterChain)
-            throws ServletException, IOException {
+  @Override
+  protected void doFilterInternal(
+      HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+      throws ServletException, IOException {
 
-        if (request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR) != null) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        UserDocument user = userRepository.findByGoogleId(AuthConstants.DUMMY_GOOGLE_ID)
-                .orElseGet(this::createDummyUser);
-
-        request.setAttribute(AuthConstants.CURRENT_USER_ID_ATTR, user.getId());
-        filterChain.doFilter(request, response);
+    if (request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR) != null) {
+      filterChain.doFilter(request, response);
+      return;
     }
 
-    /** Safety net: creates dummy user if DataSeeder hasn't run yet. */
-    private UserDocument createDummyUser() {
-        log.warn("Dummy user missing — creating on demand (DataSeeder may not have run yet)");
-        return userRepository.save(
-                UserDocument.builder()
-                        .googleId(AuthConstants.DUMMY_GOOGLE_ID)
-                        .email(AuthConstants.DUMMY_USER_EMAIL)
-                        .firstName("Dev")
-                        .lastName("User")
-                        .settings(UserSettingsDocument.builder()
-                                .currencyCode("INR")
-                                .retirementAge(60)
-                                .expectedReturnRate(12.0)
-                                .inflationRate(6.0)
-                                .build())
-                        .build()
-        );
-    }
+    UserDocument user =
+        userRepository
+            .findByGoogleId(AuthConstants.DUMMY_GOOGLE_ID)
+            .orElseGet(this::createDummyUser);
+
+    request.setAttribute(AuthConstants.CURRENT_USER_ID_ATTR, user.getId());
+    filterChain.doFilter(request, response);
+  }
+
+  /** Safety net: creates dummy user if DataSeeder hasn't run yet. */
+  private UserDocument createDummyUser() {
+    log.warn("Dummy user missing — creating on demand (DataSeeder may not have run yet)");
+    return userRepository.save(
+        UserDocument.builder()
+            .googleId(AuthConstants.DUMMY_GOOGLE_ID)
+            .email(AuthConstants.DUMMY_USER_EMAIL)
+            .firstName("Dev")
+            .lastName("User")
+            .settings(
+                UserSettingsDocument.builder()
+                    .currencyCode("INR")
+                    .retirementAge(60)
+                    .expectedReturnRate(12.0)
+                    .inflationRate(6.0)
+                    .build())
+            .build());
+  }
 }

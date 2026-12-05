@@ -12,8 +12,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Seeds the dummy development user on startup in the {@code dev} profile only.
- * Idempotent — skips if the user already exists.
+ * Seeds the dummy development user on startup in the {@code dev} profile only. Idempotent — skips
+ * if the user already exists.
  */
 @Component
 @Profile("dev")
@@ -21,29 +21,31 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DataSeeder implements ApplicationRunner {
 
-    private final UserRepository userRepository;
+  private final UserRepository userRepository;
 
-    @Override
-    public void run(ApplicationArguments args) {
-        if (userRepository.findByGoogleId(AuthConstants.DUMMY_GOOGLE_ID).isPresent()) {
-            log.info("✅ Dummy user already exists — skipping seed");
-            return;
-        }
-
-        UserDocument dummy = UserDocument.builder()
-                .googleId(AuthConstants.DUMMY_GOOGLE_ID)
-                .email(AuthConstants.DUMMY_USER_EMAIL)
-                .firstName("Dev")
-                .lastName("User")
-                .settings(UserSettingsDocument.builder()
-                        .currencyCode("INR")
-                        .retirementAge(60)
-                        .expectedReturnRate(12.0)
-                        .inflationRate(6.0)
-                        .build())
-                .build();
-
-        UserDocument saved = userRepository.save(dummy);
-        log.info("✅ Dummy user seeded — id: {}", saved.getId());
+  @Override
+  public void run(ApplicationArguments args) {
+    if (userRepository.findByGoogleId(AuthConstants.DUMMY_GOOGLE_ID).isPresent()) {
+      log.info("✅ Dummy user already exists — skipping seed");
+      return;
     }
+
+    UserDocument dummy =
+        UserDocument.builder()
+            .googleId(AuthConstants.DUMMY_GOOGLE_ID)
+            .email(AuthConstants.DUMMY_USER_EMAIL)
+            .firstName("Dev")
+            .lastName("User")
+            .settings(
+                UserSettingsDocument.builder()
+                    .currencyCode("INR")
+                    .retirementAge(60)
+                    .expectedReturnRate(12.0)
+                    .inflationRate(6.0)
+                    .build())
+            .build();
+
+    UserDocument saved = userRepository.save(dummy);
+    log.info("✅ Dummy user seeded — id: {}", saved.getId());
+  }
 }
