@@ -8,9 +8,9 @@ import { getSnapshots, takeSnapshot as apiTake } from '../services/dashboard'
  */
 export function useSnapshots() {
   const [snapshots, setSnapshots] = useState([])
-  const [loading,   setLoading]   = useState(true)
-  const [taking,    setTaking]    = useState(false)
-  const [error,     setError]     = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [taking, setTaking] = useState(false)
+  const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -26,13 +26,15 @@ export function useSnapshots() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   const takeSnapshot = useCallback(async () => {
     setTaking(true)
     try {
       await apiTake()
-      await load()   // reload list after taking snapshot
+      await load() // reload list after taking snapshot
     } catch (e) {
       console.error('Failed to take snapshot', e)
     } finally {

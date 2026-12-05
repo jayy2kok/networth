@@ -41,18 +41,21 @@ export function AuthProvider({ children }) {
     reloadUser().finally(() => setLoading(false))
   }, [reloadUser])
 
-  const loginWithCode = useCallback(async (code) => {
-    const data = await authApi.exchangeCode(code)
-    if (data?.token) {
-      setStoredToken(data.token)
-      setHasToken(true)
-    }
-    if (data?.user) {
-      setUser(data.user)
-      return data.user
-    }
-    return reloadUser()
-  }, [reloadUser])
+  const loginWithCode = useCallback(
+    async code => {
+      const data = await authApi.exchangeCode(code)
+      if (data?.token) {
+        setStoredToken(data.token)
+        setHasToken(true)
+      }
+      if (data?.user) {
+        setUser(data.user)
+        return data.user
+      }
+      return reloadUser()
+    },
+    [reloadUser],
+  )
 
   const logout = useCallback(async () => {
     try {
@@ -66,15 +69,18 @@ export function AuthProvider({ children }) {
     navigate('/login', { replace: true })
   }, [navigate])
 
-  const value = useMemo(() => ({
-    user,
-    loading,
-    isAuthenticated: Boolean(user),
-    hasToken,
-    loginWithCode,
-    logout,
-    reloadUser,
-  }), [user, loading, hasToken, loginWithCode, logout, reloadUser])
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      hasToken,
+      loginWithCode,
+      logout,
+      reloadUser,
+    }),
+    [user, loading, hasToken, loginWithCode, logout, reloadUser],
+  )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

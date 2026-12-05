@@ -1,15 +1,15 @@
 import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
-import PageContainer    from './components/layout/PageContainer'
-import DashboardPage    from './pages/DashboardPage'
-import InvestmentsPage  from './pages/InvestmentsPage'
-import NewsPage         from './pages/NewsPage'
-import AssetsPage       from './pages/AssetsPage'
-import LiabilitiesPage  from './pages/LiabilitiesPage'
-import BudgetPage       from './pages/BudgetPage'
-import ProfilePage      from './pages/ProfilePage'
-import SettingsPage     from './pages/SettingsPage'
-import LoginPage        from './pages/LoginPage'
+import PageContainer from './components/layout/PageContainer'
+import DashboardPage from './pages/DashboardPage'
+import InvestmentsPage from './pages/InvestmentsPage'
+import NewsPage from './pages/NewsPage'
+import AssetsPage from './pages/AssetsPage'
+import LiabilitiesPage from './pages/LiabilitiesPage'
+import BudgetPage from './pages/BudgetPage'
+import ProfilePage from './pages/ProfilePage'
+import SettingsPage from './pages/SettingsPage'
+import LoginPage from './pages/LoginPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 
 function RequireAuth({ children }) {
@@ -34,27 +34,27 @@ function RequireAuth({ children }) {
 function App() {
   return (
     <Routes>
-      <Route path="/login"         element={<LoginPage />}        />
+      <Route path="/login" element={<LoginPage />} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
       <Route
-        element={(
+        element={
           <RequireAuth>
             <PageContainer>
               <Outlet />
             </PageContainer>
           </RequireAuth>
-        )}
+        }
       >
-        <Route path="/"            element={<DashboardPage />}   />
+        <Route path="/" element={<DashboardPage />} />
         <Route path="/investments" element={<InvestmentsPage />} />
-        <Route path="/news"        element={<NewsPage />}        />
-        <Route path="/assets"      element={<AssetsPage />}      />
+        <Route path="/news" element={<NewsPage />} />
+        <Route path="/assets" element={<AssetsPage />} />
         <Route path="/liabilities" element={<LiabilitiesPage />} />
-        <Route path="/budget"      element={<BudgetPage />}      />
-        <Route path="/profile"     element={<ProfilePage />}     />
-        <Route path="/settings"    element={<SettingsPage />}    />
-        <Route path="*"            element={<Navigate to="/" replace />} />
+        <Route path="/budget" element={<BudgetPage />} />
+        <Route path="/profile" element={<ProfilePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   )

@@ -26,33 +26,95 @@ import { useAuth } from '../../context/AuthContext'
  */
 
 const MAIN_NAV = [
-  { to: '/',            icon: 'dashboard', label: 'Dashboard', end: true },
+  { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
   { to: '/investments', icon: 'chart', label: 'Investments' },
-  { to: '/news',        icon: 'news',  label: 'News Analyzer' },
-  { to: '/assets',      icon: 'home', label: 'Assets' },
+  { to: '/news', icon: 'news', label: 'News Analyzer' },
+  { to: '/assets', icon: 'home', label: 'Assets' },
   { to: '/liabilities', icon: 'card', label: 'Liabilities' },
-  { to: '/budget',      icon: 'budget', label: 'Budget' },
+  { to: '/budget', icon: 'budget', label: 'Budget' },
 ]
 
 const ACCOUNT_NAV = [
-  { to: '/profile',  icon: 'user', label: 'Profile' },
+  { to: '/profile', icon: 'user', label: 'Profile' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
 
 const ICONS = {
-  dashboard: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
-  chart: <><path d="M3 3v18h18" /><path d="m7 15 4-4 3 3 6-7" /></>,
-  news: <><path d="M4 5h13a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
-  home: <><path d="m3 10 9-7 9 7v10H3z" /><path d="M9 20v-6h6v6" /></>,
-  card: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
-  budget: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2" /></>,
-  user: <><circle cx="12" cy="8" r="4" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" /></>,
-  logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></>,
+  dashboard: (
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M3 3v18h18" />
+      <path d="m7 15 4-4 3 3 6-7" />
+    </>
+  ),
+  news: (
+    <>
+      <path d="M4 5h13a3 3 0 0 1 3 3v11H7a3 3 0 0 1-3-3z" />
+      <path d="M8 9h8M8 13h8M8 17h5" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="m3 10 9-7 9 7v10H3z" />
+      <path d="M9 20v-6h6v6" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h3" />
+    </>
+  ),
+  budget: (
+    <>
+      <rect x="4" y="3" width="16" height="18" rx="2" />
+      <path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+    </>
+  ),
+  settings: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <path d="m16 17 5-5-5-5" />
+      <path d="M21 12H9" />
+    </>
+  ),
 }
 
 export function NavIcon({ name }) {
-  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>
+  return (
+    <svg
+      aria-hidden="true"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {ICONS[name]}
+    </svg>
+  )
 }
 
 export default function Sidebar() {
@@ -65,7 +127,6 @@ export default function Sidebar() {
 
   return (
     <nav className="sidebar">
-
       {/* Logo */}
       <div className="sidebar-logo">
         <div className="sidebar-logo-mark">₹</div>
@@ -83,11 +144,11 @@ export default function Sidebar() {
             key={item.to}
             to={item.to}
             end={item.end}
-            className={({ isActive }) =>
-              isActive ? 'nav-item active' : 'nav-item'
-            }
+            className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
           >
-            <span className="nav-icon"><NavIcon name={item.icon} /></span>
+            <span className="nav-icon">
+              <NavIcon name={item.icon} />
+            </span>
             {item.label}
           </NavLink>
         ))}
@@ -102,11 +163,11 @@ export default function Sidebar() {
           <NavLink
             key={item.to}
             to={item.to}
-            className={({ isActive }) =>
-              isActive ? 'nav-item active' : 'nav-item'
-            }
+            className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
           >
-            <span className="nav-icon"><NavIcon name={item.icon} /></span>
+            <span className="nav-icon">
+              <NavIcon name={item.icon} />
+            </span>
             {item.label}
           </NavLink>
         ))}
@@ -132,12 +193,13 @@ export default function Sidebar() {
 
         {showSignOut && (
           <button type="button" className="sidebar-signout" onClick={logout}>
-            <span className="nav-icon"><NavIcon name="logout" /></span>
+            <span className="nav-icon">
+              <NavIcon name="logout" />
+            </span>
             Sign Out
           </button>
         )}
       </div>
-
     </nav>
   )
 }

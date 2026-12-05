@@ -4,15 +4,22 @@ export default function Modal({ open, title, onClose, children }) {
   const dialogRef = useRef(null)
   const closeRef = useRef(onClose)
   const titleId = useId()
-  closeRef.current = onClose
 
   useEffect(() => {
-    if (!open) return
+    closeRef.current = onClose
+  }, [onClose])
+
+  useEffect(() => {
+    if (!open) return undefined
 
     const previousFocus = document.activeElement
     const dialog = dialogRef.current
-    const focusable = () => [...dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-      .filter(element => element.getClientRects().length && !element.closest('[inert]'))
+    const focusable = () =>
+      [
+        ...dialog.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter(element => element.getClientRects().length && !element.closest('[inert]'))
 
     ;(focusable()[0] || dialog).focus()
 
@@ -25,10 +32,16 @@ export default function Modal({ open, title, onClose, children }) {
         const elements = focusable()
         const first = elements[0] || dialog
         const last = elements[elements.length - 1] || dialog
-        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        if (
+          event.shiftKey &&
+          (document.activeElement === first || !dialog.contains(document.activeElement))
+        ) {
           event.preventDefault()
           last.focus()
-        } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last || !dialog.contains(document.activeElement))
+        ) {
           event.preventDefault()
           first.focus()
         }
@@ -48,11 +61,28 @@ export default function Modal({ open, title, onClose, children }) {
 
   if (!open) return null
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onClick={e => e.stopPropagation()}>
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className="modal-overlay"
+      onClick={e => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        className="modal-box"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+      >
         <div className="modal-header">
-          <h2 className="modal-title" id={titleId}>{title}</h2>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <h2 className="modal-title" id={titleId}>
+            {title}
+          </h2>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
         </div>
         {children}
       </div>
