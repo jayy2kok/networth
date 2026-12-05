@@ -30,6 +30,7 @@ services:
         condition: service_healthy
     environment:
       - MONGO_URI=${MONGO_URI:?Set MONGO_URI in .env}
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-dev}
       - CASPARSER_URL=http://casparser-sidecar:7070
       - MFAPI_BASE_URL=https://api.mfapi.in
       - KITE_API_KEY=${KITE_API_KEY:-}
