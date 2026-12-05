@@ -162,14 +162,19 @@ public class FeedClient {
 
     JsonNode root = objectMapper.readTree(response.body());
     JsonNode rows = root.isArray() ? root : root.path("data");
+    return parseNseRows(feed, rows);
+  }
+
+  /** Maps NSE corporate-action JSON rows to feed items. Package-private for testing. */
+  List<FeedItem> parseNseRows(NewsProperties.Feed feed, JsonNode rows) {
     List<FeedItem> items = new ArrayList<>();
-    if (!rows.isArray()) {
+    if (rows == null || !rows.isArray()) {
       return items;
     }
 
     for (JsonNode row : rows) {
       String symbol = row.path("symbol").asText("");
-      String company = row.path("company").asText("");
+      String company = row.path("company").asText(row.path("comp").asText(""));
       String subject = row.path("subject").asText(row.path("purpose").asText(""));
       if (subject.isBlank()) {
         continue;

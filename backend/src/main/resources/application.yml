@@ -94,7 +94,7 @@ news:
       enabled: true
     - name: NSE Corporate Actions
       type: NSE_CORPORATE_ACTIONS
-      url: ${NEWS_FEED_NSE:https://www.nseindia.com/api/corporate-actions?index=equities}
+      url: ${NEWS_FEED_NSE:https://www.nseindia.com/api/corporates-corporateActions?index=equities}
       enabled: true
   ai:
     base-url: ${NEWS_AI_BASE_URL:}
