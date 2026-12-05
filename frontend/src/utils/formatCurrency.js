@@ -3,12 +3,12 @@
  * e.g. 32837412 → "₹3.28 Cr" | 747000 → "₹7.47 L" | 25000 → "₹25K"
  */
 export function formatINR(value) {
-  if (value == null || isNaN(value)) return '—'
-  const abs  = Math.abs(value)
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  const abs = Math.abs(value)
   const sign = value < 0 ? '-' : ''
-  if (abs >= 1e7)  return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`
-  if (abs >= 1e5)  return `${sign}₹${(abs / 1e5).toFixed(2)} L`
-  if (abs >= 1e3)  return `${sign}₹${(abs / 1e3).toFixed(1)}K`
+  if (abs >= 1e7) return `${sign}₹${(abs / 1e7).toFixed(2)} Cr`
+  if (abs >= 1e5) return `${sign}₹${(abs / 1e5).toFixed(2)} L`
+  if (abs >= 1e3) return `${sign}₹${(abs / 1e3).toFixed(1)}K`
   return `${sign}₹${abs.toFixed(0)}`
 }
 
@@ -19,22 +19,23 @@ export function formatINR(value) {
  * e.g. (9988, 'USD') → "$10.0K"  |  (9988, 'INR') → "₹10.0K"
  */
 export function formatCompact(value, currency = 'INR') {
-  if (value == null || isNaN(value)) return '—'
+  if (value == null || Number.isNaN(Number(value))) return '—'
   if (!currency || currency === 'INR') return formatINR(value)
 
   // Get the symbol from Intl (e.g. '$', '€', '£')
   let symbol = currency
   try {
-    const parts = new Intl.NumberFormat('en-US', { style: 'currency', currency })
-      .formatToParts(0)
+    const parts = new Intl.NumberFormat('en-US', { style: 'currency', currency }).formatToParts(0)
     const sym = parts.find(p => p.type === 'currency')
     if (sym) symbol = sym.value
-  } catch { /* fallback to ISO code */ }
+  } catch {
+    /* fallback to ISO code */
+  }
 
-  const abs  = Math.abs(value)
+  const abs = Math.abs(value)
   const sign = value < 0 ? '-' : ''
-  if (abs >= 1e6)  return `${sign}${symbol}${(abs / 1e6).toFixed(2)}M`
-  if (abs >= 1e3)  return `${sign}${symbol}${(abs / 1e3).toFixed(1)}K`
+  if (abs >= 1e6) return `${sign}${symbol}${(abs / 1e6).toFixed(2)}M`
+  if (abs >= 1e3) return `${sign}${symbol}${(abs / 1e3).toFixed(1)}K`
   return `${sign}${symbol}${abs.toFixed(0)}`
 }
 
@@ -42,11 +43,13 @@ export function formatCompact(value, currency = 'INR') {
  * Full Intl currency formatter with thousand separators.
  */
 export function formatCurrency(value, currency = 'INR') {
-  if (value == null || isNaN(value)) return '—'
+  if (value == null || Number.isNaN(Number(value))) return '—'
   try {
     return new Intl.NumberFormat('en-IN', {
-      style: 'currency', currency,
-      minimumFractionDigits: 0, maximumFractionDigits: 2,
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(value)
   } catch {
     return `${currency} ${value.toLocaleString()}`
@@ -55,7 +58,7 @@ export function formatCurrency(value, currency = 'INR') {
 
 /** "+12.34%" or "-5.00%" */
 export function formatPercent(value, decimals = 2) {
-  if (value == null || isNaN(value)) return '—'
+  if (value == null || Number.isNaN(Number(value))) return '—'
   const sign = value >= 0 ? '+' : ''
   return `${sign}${value.toFixed(decimals)}%`
 }
@@ -63,8 +66,11 @@ export function formatPercent(value, decimals = 2) {
 /** Annual income / expense multiplier by frequency string */
 export function annualMultiplier(frequency) {
   switch ((frequency || '').toUpperCase()) {
-    case 'YEARLY':    return 1
-    case 'QUARTERLY': return 4
-    default:          return 12   // MONTHLY
+    case 'YEARLY':
+      return 1
+    case 'QUARTERLY':
+      return 4
+    default:
+      return 12 // MONTHLY
   }
 }

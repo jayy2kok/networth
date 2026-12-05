@@ -53,6 +53,9 @@ export function clearStoredToken() {
 api.interceptors.request.use(config => {
   const token = getStoredToken()
   if (token) {
+    // Axios request configs are mutable by design; this is the documented
+    // interceptor pattern for attaching an auth header.
+    // eslint-disable-next-line no-param-reassign
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
@@ -68,9 +71,7 @@ api.interceptors.response.use(
     // Auth probes and the one-time code exchange must never trigger a
     // redirect; they resolve unauthenticated state themselves.
     const isAuthProbe =
-      config.skipAuthRedirect === true ||
-      url.includes('/auth/me') ||
-      url.includes('/auth/exchange')
+      config.skipAuthRedirect === true || url.includes('/auth/me') || url.includes('/auth/exchange')
 
     if (status === 401 && !isAuthProbe) {
       const path = window.location.pathname
@@ -96,7 +97,7 @@ api.interceptors.response.use(
     const msg = error.response?.data?.error || error.message
     console.error(`[API] ${config.method?.toUpperCase()} ${url} →`, msg)
     return Promise.reject(error)
-  }
+  },
 )
 
 export default api

@@ -41,9 +41,13 @@ export default function AuthCallbackPage() {
           </div>
 
           <h1 className="auth-title">Sign-in failed</h1>
-          <div className="auth-error" role="alert">{error}</div>
+          <div className="auth-error" role="alert">
+            {error}
+          </div>
 
-          <Link to="/login" className="btn btn-primary auth-google-btn">Back to sign in</Link>
+          <Link to="/login" className="btn btn-primary auth-google-btn">
+            Back to sign in
+          </Link>
         </div>
       </div>
     )
