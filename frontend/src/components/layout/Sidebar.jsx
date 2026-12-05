@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 
 /*
  * Adapted from TailAdmin's app-layout/sidebar at revision
@@ -47,6 +48,7 @@ const ICONS = {
   budget: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M5 21v-2a7 7 0 0 1 14 0v2" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4" /></>,
+  logout: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5" /><path d="M21 12H9" /></>,
 }
 
 export function NavIcon({ name }) {
@@ -54,6 +56,13 @@ export function NavIcon({ name }) {
 }
 
 export default function Sidebar() {
+  const { user, hasToken, logout } = useAuth()
+  const displayName = user
+    ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || 'Account'
+    : 'Account'
+  const initial = (user?.firstName?.[0] || user?.email?.[0] || 'U').toUpperCase()
+  const showSignOut = Boolean(user || hasToken)
+
   return (
     <nav className="sidebar">
 
@@ -105,12 +114,28 @@ export default function Sidebar() {
 
       {/* User chip */}
       <div className="sidebar-footer">
-        <NavLink to="/profile" className="user-chip" aria-label="Open profile for Dev User">
-          <div className="user-avatar">D</div>
+        <NavLink to="/profile" className="user-chip" aria-label={`Open profile for ${displayName}`}>
+          {user?.avatarUrl ? (
+            <img
+              className="user-avatar user-avatar--image"
+              src={user.avatarUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <div className="user-avatar">{initial}</div>
+          )}
           <div className="user-info">
-            <div className="user-name">Dev User</div>
+            <div className="user-name">{displayName}</div>
           </div>
         </NavLink>
+
+        {showSignOut && (
+          <button type="button" className="sidebar-signout" onClick={logout}>
+            <span className="nav-icon"><NavIcon name="logout" /></span>
+            Sign Out
+          </button>
+        )}
       </div>
 
     </nav>

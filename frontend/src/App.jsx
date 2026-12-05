@@ -1,4 +1,5 @@
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from './context/AuthContext'
 import PageContainer    from './components/layout/PageContainer'
 import DashboardPage    from './pages/DashboardPage'
 import InvestmentsPage  from './pages/InvestmentsPage'
@@ -8,11 +9,43 @@ import LiabilitiesPage  from './pages/LiabilitiesPage'
 import BudgetPage       from './pages/BudgetPage'
 import ProfilePage      from './pages/ProfilePage'
 import SettingsPage     from './pages/SettingsPage'
+import LoginPage        from './pages/LoginPage'
+import AuthCallbackPage from './pages/AuthCallbackPage'
+
+function RequireAuth({ children }) {
+  const { loading, isAuthenticated } = useAuth()
+  const location = useLocation()
+
+  if (loading) {
+    return (
+      <div className="auth-page">
+        <div className="auth-spinner" role="status" aria-label="Loading" />
+      </div>
+    )
+  }
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />
+  }
+
+  return children
+}
 
 function App() {
   return (
-    <PageContainer>
-      <Routes>
+    <Routes>
+      <Route path="/login"         element={<LoginPage />}        />
+      <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+      <Route
+        element={(
+          <RequireAuth>
+            <PageContainer>
+              <Outlet />
+            </PageContainer>
+          </RequireAuth>
+        )}
+      >
         <Route path="/"            element={<DashboardPage />}   />
         <Route path="/investments" element={<InvestmentsPage />} />
         <Route path="/news"        element={<NewsPage />}        />
@@ -21,8 +54,9 @@ function App() {
         <Route path="/budget"      element={<BudgetPage />}      />
         <Route path="/profile"     element={<ProfilePage />}     />
         <Route path="/settings"    element={<SettingsPage />}    />
-      </Routes>
-    </PageContainer>
+        <Route path="*"            element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
   )
 }
 
