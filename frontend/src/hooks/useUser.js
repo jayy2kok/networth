@@ -1,21 +1,6 @@
-import { useState, useEffect, useCallback } from 'react'
-import { getMe } from '../services/user'
+import { useAuth } from '../context/AuthContext'
 
 export function useUser() {
-  const [user,    setUser]    = useState(null)
-  const [loading, setLoading] = useState(true)
-
-  const load = useCallback(async () => {
-    try {
-      setLoading(true)
-      const data = await getMe()
-      setUser(data)
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load() }, [load])
-
-  return { user, loading, reload: load }
+  const { user, loading, reloadUser } = useAuth()
+  return { user, loading, reload: reloadUser }
 }

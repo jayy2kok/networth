@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import './App.css'
 import App from './App.jsx'
+import { AuthProvider } from './context/AuthContext'
 import { getInitialTheme } from './hooks/useTheme'
 
 // Phase 4: Apply saved theme before first paint to prevent flash
@@ -15,7 +16,9 @@ import { getInitialTheme } from './hooks/useTheme'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 )

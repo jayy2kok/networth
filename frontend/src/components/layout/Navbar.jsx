@@ -1,5 +1,6 @@
 import { useLocation, NavLink } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
+import { useAuth } from '../../context/AuthContext'
 import { NavIcon } from './Sidebar'
 
 const PAGE_META = {
@@ -17,6 +18,7 @@ export default function Navbar() {
   const { pathname } = useLocation()
   const { title, sub } = PAGE_META[pathname] ?? { title: 'NetWorth', sub: '' }
   const { isDark, toggleTheme } = useTheme()
+  const { user, hasToken, logout } = useAuth()
 
   return (
     <header className="navbar">
@@ -31,6 +33,9 @@ export default function Navbar() {
       <div className="navbar-mobile-actions">
         <NavLink to="/profile" className={({isActive}) => `navbar-action-btn${isActive ? ' active' : ''}`} aria-label="Profile" title="Profile"><NavIcon name="user" /></NavLink>
         <NavLink to="/settings" className={({isActive}) => `navbar-action-btn${isActive ? ' active' : ''}`} aria-label="Settings" title="Settings"><NavIcon name="settings" /></NavLink>
+        {(user || hasToken) && (
+          <button type="button" className="navbar-action-btn" onClick={logout} aria-label="Sign out" title="Sign out"><NavIcon name="logout" /></button>
+        )}
       </div>
 
       {/* Phase 4: Theme toggle */}
