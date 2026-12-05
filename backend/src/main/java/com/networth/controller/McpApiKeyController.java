@@ -1,6 +1,6 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
 import com.networth.model.document.McpApiKeyDocument;
 import com.networth.service.McpApiKeyService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -66,7 +66,7 @@ public class McpApiKeyController {
     }
 
     private String userId(HttpServletRequest request) {
-        return (String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        return (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
     }
 
     private KeyResponse toResponse(McpApiKeyDocument key) {

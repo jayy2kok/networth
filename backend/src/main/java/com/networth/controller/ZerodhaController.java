@@ -1,6 +1,6 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
 import com.networth.service.ZerodhaService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -24,7 +24,7 @@ public class ZerodhaController {
 
     @PostMapping("/sync")
     public ZerodhaService.SyncResult sync(HttpServletRequest request, @Valid @RequestBody SyncRequest body) {
-        return service.syncPortfolio((String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR), body.requestToken());
+        return service.syncPortfolio((String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR), body.requestToken());
     }
 
     @ExceptionHandler(ZerodhaService.ZerodhaException.class)

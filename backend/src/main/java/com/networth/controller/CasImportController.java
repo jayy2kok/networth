@@ -1,8 +1,11 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
+import com.networth.exception.ResourceNotFoundException;
 import com.networth.model.document.CasImportResult;
+import com.networth.model.document.FinancialProfileDocument;
 import com.networth.model.document.MutualFundTransactionDocument;
+import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.service.CasImportService;
 import com.networth.service.NavRefreshScheduler;
@@ -28,9 +31,10 @@ public class CasImportController {
     private final CasImportService casImportService;
     private final MutualFundTransactionRepository transactionRepository;
     private final NavRefreshScheduler navRefreshScheduler;
+    private final FinancialProfileRepository financialProfileRepository;
 
     private String uid(HttpServletRequest req) {
-        return (String) req.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        return (String) req.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
     }
 
     // ─── POST /api/cas/import ────────────────────────────────────────────────
@@ -64,8 +68,11 @@ public class CasImportController {
     @Operation(operationId = "getInvestmentTransactions",
                summary = "Get transaction history for a mutual fund investment")
     public ResponseEntity<List<MutualFundTransactionDocument>> getTransactions(
+            HttpServletRequest req,
             @PathVariable String id,
             @RequestParam(required = false, defaultValue = "ALL") String type) {
+
+        requireOwnedInvestment(uid(req), id);
 
         List<MutualFundTransactionDocument> txns;
         if ("ALL".equalsIgnoreCase(type)) {
@@ -74,6 +81,18 @@ public class CasImportController {
             txns = transactionRepository.findByInvestmentIdAndTypeOrderByDateDesc(id, type.toUpperCase());
         }
         return ResponseEntity.ok(txns);
+    }
+
+    /** Rejects requests for investments that are not in the caller's profile. */
+    private void requireOwnedInvestment(String userId, String investmentId) {
+        FinancialProfileDocument profile = financialProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Financial profile not found for user: " + userId));
+        boolean owned = profile.getInvestments().stream()
+                .anyMatch(investment -> investmentId.equals(investment.getId()));
+        if (!owned) {
+            throw new ResourceNotFoundException("Investment not found: " + investmentId);
+        }
     }
 
     // ─── POST /api/investments/refresh-nav ──────────────────────────────────

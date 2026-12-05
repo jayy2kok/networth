@@ -1,5 +1,8 @@
 server:
   port: 6060
+  # Honour X-Forwarded-* headers from Coolify/Traefik so OAuth redirect URIs
+  # and secure-cookie detection use the public https origin.
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -14,6 +17,16 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:disabled-in-dev}
+            client-secret: ${GOOGLE_CLIENT_SECRET:disabled-in-dev}
+            scope:
+              - email
+              - profile
 
 springdoc:
   swagger-ui:
@@ -21,8 +34,20 @@ springdoc:
     try-it-out-enabled: true
     operations-sorter: alpha
     tags-sorter: alpha
+    enabled: ${SWAGGER_ENABLED:true}
   api-docs:
     path: /v3/api-docs
+    enabled: ${SWAGGER_ENABLED:true}
+
+# ── Authentication / JWT ──────────────────────────────────────────────────────
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-insecure-secret-change-me-at-least-32-bytes}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  auth:
+    frontend-url: ${FRONTEND_URL:http://localhost:5050}
+    allowed-emails: ${AUTH_ALLOWED_EMAILS:}
+    migrate-dummy-user-email: ${MIGRATE_DUMMY_USER_EMAIL:}
 
 logging:
   level:

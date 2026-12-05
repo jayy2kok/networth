@@ -1,6 +1,6 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
 import com.networth.model.DashboardSummary;
 import com.networth.service.CalculationService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +21,7 @@ public class DashboardController {
 
     @GetMapping("/summary")
     public ResponseEntity<DashboardSummary> getSummary(HttpServletRequest req) {
-        String userId = (String) req.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        String userId = (String) req.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
         return ResponseEntity.ok(calculationService.calculate(userId));
     }
 }

@@ -21,7 +21,9 @@ servers:
 
 tags:
   - name: Authentication
-    description: Google OAuth 2.0 login and session management
+    description: Google OAuth 2.0 login, one-time code exchange, and JWT sessions
+  - name: Health
+    description: Unauthenticated liveness endpoint for reverse-proxy health checks
   - name: User Profile
     description: User profile and settings management
   - name: Financial Profile
@@ -149,19 +151,31 @@ components:
           example: "must not be blank"
 
     # ── Auth ──────────────────────────────────────────────────────────────────
-    AuthResponse:
+    ExchangeCodeRequest:
       type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: Single-use 60-second code issued by the OAuth2 success handler.
+          example: "hK3x0vV9r2-qP7mZ1sW4tY6uI8oA5dF0gH2jK4lN6pQ"
+    ExchangeResponse:
+      type: object
+      required: [token, user]
       properties:
         token:
           type: string
-          description: JWT access token
+          description: JWT access token (24-hour expiry)
           example: "eyJhbGciOiJIUzI1NiIs..."
-        expiresIn:
-          type: integer
-          description: Token expiry in seconds
-          example: 86400
         user:
           $ref: "#/components/schemas/UserProfile"
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: "ok"
 
     # ── User ──────────────────────────────────────────────────────────────────
     UserProfile:
@@ -1271,13 +1285,32 @@ paths:
         '401': { description: Zerodha authentication failed }
         '502': { description: Zerodha request or response failed }
         '503': { description: Integration not configured }
+  # ── Health ────────────────────────────────────────────────────────────────
+  /api/health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Unauthenticated health check
+      description: Liveness probe used by Coolify/Traefik health checks.
+      security: []
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
   # ── Authentication ────────────────────────────────────────────────────────
-  /api/auth/google:
+  /oauth2/authorization/google:
     get:
       tags: [Authentication]
       operationId: initiateGoogleLogin
-      summary: Initiate Google OAuth login
-      description: Redirects the user to Google's OAuth 2.0 consent screen.
+      summary: Initiate Google OAuth 2.0 login
+      description: |
+        Spring Security OAuth2 authorization endpoint. Redirects the browser to
+        Google's consent screen. The authorization request (including CSRF state)
+        is stored in a signed, stateless HTTP cookie.
       security: []
       responses:
         "302":
@@ -1288,39 +1321,80 @@ paths:
                 type: string
                 format: uri
 
-  /api/auth/google/callback:
+  /login/oauth2/code/google:
     get:
       tags: [Authentication]
       operationId: googleOAuthCallback
-      summary: Google OAuth callback
+      summary: Google OAuth 2.0 redirect URI
       description: |
-        Google redirects here after user grants consent.
-        Backend exchanges the authorization code for tokens, creates/updates the user,
-        and returns a JWT token. In practice, this redirects the user back to the
-        frontend with the JWT as a query parameter.
+        Spring Security handles Google's redirect here. On success it finds or
+        provisions the local user, then redirects to
+        `${FRONTEND_URL}/auth/callback?code=<one-time-code>`. Login is rejected
+        with `403 Forbidden` when the Google email is not verified or is not in
+        `AUTH_ALLOWED_EMAILS`.
       security: []
       parameters:
         - name: code
           in: query
-          required: true
+          required: false
           schema:
             type: string
-          description: Authorization code from Google
+          description: Authorization code from Google (present on success)
         - name: state
           in: query
           required: false
           schema:
             type: string
           description: CSRF state parameter
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+          description: OAuth error code when consent is denied
+      responses:
+        "302":
+          description: Redirect to the frontend callback URL with a one-time code
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "403":
+          description: Login rejected (email unverified or not allowlisted)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/auth/exchange:
+    post:
+      tags: [Authentication]
+      operationId: exchangeAuthorizationCode
+      summary: Exchange a one-time login code for a JWT
+      description: |
+        Consumes the single-use 60-second code issued by the Google OAuth2 success
+        handler and returns a 24-hour JWT plus the user's profile.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExchangeCodeRequest"
       responses:
         "200":
           description: Authentication successful
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/ExchangeResponse"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: Invalid or expired one-time code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /api/auth/logout:
     post:

@@ -1,6 +1,6 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
 import com.networth.service.UserService;
@@ -22,7 +22,7 @@ public class UserController {
     @GetMapping("/profile")
     @Operation(operationId = "getUserProfile", summary = "Get user profile")
     public ResponseEntity<UserDocument> getUserProfile(HttpServletRequest request) {
-        String userId = (String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        String userId = (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
         return ResponseEntity.ok(userService.getById(userId));
     }
 
@@ -31,7 +31,7 @@ public class UserController {
     public ResponseEntity<UserDocument> updateUserProfile(
             HttpServletRequest request,
             @RequestBody UpdateProfileRequest body) {
-        String userId = (String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        String userId = (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
         return ResponseEntity.ok(
                 userService.updateProfile(userId, body.firstName(), body.lastName()));
     }
@@ -45,7 +45,7 @@ public class UserController {
     public ResponseEntity<UserDocument> updateUserSettings(
             HttpServletRequest request,
             @RequestBody UserSettingsDocument body) {
-        String userId = (String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        String userId = (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
         return ResponseEntity.ok(userService.updateSettings(userId, body));
     }
 

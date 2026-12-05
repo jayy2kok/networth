@@ -1,6 +1,6 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
+import com.networth.security.AuthConstants;
 import com.networth.model.document.*;
 import com.networth.service.ProfileService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -20,7 +20,7 @@ public class ProfileController {
     private final ProfileService profileService;
 
     private String uid(HttpServletRequest req) {
-        return (String) req.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        return (String) req.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
     }
 
     // ─── Profile ─────────────────────────────────────────────────────────────

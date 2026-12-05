@@ -1,15 +1,23 @@
 package com.networth.controller;
 
-import com.networth.filter.DummyUserFilter;
 import com.networth.model.document.UserDocument;
+import com.networth.security.AuthConstants;
+import com.networth.security.JwtService;
+import com.networth.security.OneTimeCodeService;
 import com.networth.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -18,34 +26,50 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final UserService userService;
+    private final OneTimeCodeService oneTimeCodeService;
+    private final JwtService jwtService;
 
     @GetMapping("/me")
     @Operation(operationId = "getCurrentUser", summary = "Get current authenticated user")
     public ResponseEntity<UserDocument> getCurrentUser(HttpServletRequest request) {
-        String userId = (String) request.getAttribute(DummyUserFilter.CURRENT_USER_ID_ATTR);
+        String userId = (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
         if (userId == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         return ResponseEntity.ok(userService.getById(userId));
     }
 
-    // ── Phase 5 stubs ─────────────────────────────────────────────────────
-
-    @GetMapping("/google")
-    @Operation(operationId = "initiateGoogleLogin", summary = "Initiate Google OAuth login [Phase 5]")
-    public ResponseEntity<Void> initiateGoogleLogin() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
-    }
-
-    @GetMapping("/google/callback")
-    @Operation(operationId = "googleOAuthCallback", summary = "Google OAuth callback [Phase 5]")
-    public ResponseEntity<Void> googleCallback() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+    @PostMapping("/exchange")
+    @Operation(operationId = "exchangeAuthorizationCode",
+               summary = "Exchange a one-time login code for a JWT")
+    public ResponseEntity<?> exchange(@RequestBody ExchangeRequest body) {
+        if (body == null || body.code() == null || body.code().isBlank()) {
+            return unauthorized();
+        }
+        Optional<String> userId = oneTimeCodeService.consume(body.code());
+        if (userId.isEmpty()) {
+            return unauthorized();
+        }
+        UserDocument user = userService.getById(userId.get());
+        String token = jwtService.generateToken(user.getId(), user.getEmail());
+        return ResponseEntity.ok(new ExchangeResponse(token, user));
     }
 
     @PostMapping("/logout")
-    @Operation(operationId = "logout", summary = "Logout [Phase 5]")
+    @Operation(operationId = "logout",
+               summary = "Logout (stateless — discard the client-side token)")
     public ResponseEntity<Void> logout() {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED).build();
+        return ResponseEntity.noContent().build();
+    }
+
+    private static ResponseEntity<Map<String, String>> unauthorized() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("error", "Invalid or expired code"));
+    }
+
+    public record ExchangeRequest(String code) {
+    }
+
+    public record ExchangeResponse(String token, UserDocument user) {
     }
 }
