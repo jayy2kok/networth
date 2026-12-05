@@ -4,5 +4,6 @@
   "jsxSingleQuote": false,
   "printWidth": 100,
   "arrowParens": "avoid",
-  "trailingComma": "all"
+  "trailingComma": "all",
+  "endOfLine": "auto"
 }
