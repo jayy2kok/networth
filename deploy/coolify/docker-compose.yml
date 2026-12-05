@@ -42,7 +42,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in the Coolify environment}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in the Coolify environment}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in the Coolify environment}
-      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:?Set AUTH_ALLOWED_EMAILS in the Coolify environment}
+      # Comma-separated Google email allowlist; blank means any verified Google account.
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
       MIGRATE_DUMMY_USER_EMAIL: ${MIGRATE_DUMMY_USER_EMAIL:-}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the Coolify environment}
       KITE_API_KEY: ${KITE_API_KEY:-}
