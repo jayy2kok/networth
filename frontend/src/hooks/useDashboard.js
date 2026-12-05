@@ -4,7 +4,7 @@ import { getDashboardSummary } from '../services/dashboard'
 export function useDashboard() {
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [error,   setError]   = useState(null)
+  const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -19,7 +19,9 @@ export function useDashboard() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   return { summary, loading, error, reload: load }
 }

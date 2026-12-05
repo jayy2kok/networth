@@ -2,11 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getNews, refreshNews, setPinned } from '../services/news'
 
 const FILTERS = [
-  { id: 'all',     label: 'All' },
-  { id: 'pinned',  label: 'Pinned' },
-  { id: 'BUY',     label: 'Buy' },
-  { id: 'HOLD',    label: 'Hold' },
-  { id: 'SELL',    label: 'Sell' },
+  { id: 'all', label: 'All' },
+  { id: 'pinned', label: 'Pinned' },
+  { id: 'BUY', label: 'Buy' },
+  { id: 'HOLD', label: 'Hold' },
+  { id: 'SELL', label: 'Sell' },
 ]
 
 const STANCE_CLASS = { BUY: 'buy', HOLD: 'hold', SELL: 'sell' }
@@ -17,7 +17,10 @@ function formatWhen(value) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return ''
   return new Intl.DateTimeFormat('en-IN', {
-    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
   }).format(date)
 }
 
@@ -29,11 +32,16 @@ function stanceMatches(item, filter) {
 
 function statusNote(item) {
   switch (item.analysisStatus) {
-    case 'NOT_CONFIGURED': return 'AI analysis is not configured. Showing feed summary only.'
-    case 'PAYWALLED':      return 'Article is paywalled. Analysis unavailable.'
-    case 'FAILED':         return item.errorMessage || 'Article content could not be analyzed.'
-    case 'PENDING':        return 'Analysis is queued for the next refresh.'
-    default:               return null
+    case 'NOT_CONFIGURED':
+      return 'AI analysis is not configured. Showing feed summary only.'
+    case 'PAYWALLED':
+      return 'Article is paywalled. Analysis unavailable.'
+    case 'FAILED':
+      return item.errorMessage || 'Article content could not be analyzed.'
+    case 'PENDING':
+      return 'Analysis is queued for the next refresh.'
+    default:
+      return null
   }
 }
 
@@ -43,7 +51,9 @@ function NewsCard({ item, onPin, pinning }) {
     <article className={`card news-card${item.pinned ? ' news-card--pinned' : ''}`}>
       <div className="news-meta">
         <span className="news-source">{item.source}</span>
-        <span className="news-dot" aria-hidden="true">·</span>
+        <span className="news-dot" aria-hidden="true">
+          ·
+        </span>
         <time dateTime={item.publishedAt}>{formatWhen(item.publishedAt)}</time>
         <button
           type="button"
@@ -64,16 +74,22 @@ function NewsCard({ item, onPin, pinning }) {
       {item.matchedHoldings?.length > 0 && (
         <div className="news-chips">
           {item.matchedHoldings.slice(0, 4).map(holding => (
-            <span key={holding} className="news-chip">{holding}</span>
+            <span key={holding} className="news-chip">
+              {holding}
+            </span>
           ))}
           {item.matchedTopics?.slice(0, 2).map(topic => (
-            <span key={topic} className="news-chip news-chip--topic">{topic}</span>
+            <span key={topic} className="news-chip news-chip--topic">
+              {topic}
+            </span>
           ))}
         </div>
       )}
 
       {item.sentiment && (
-        <span className={`badge news-sentiment badge--${SENTIMENT_CLASS[item.sentiment] || 'hold'}`}>
+        <span
+          className={`badge news-sentiment badge--${SENTIMENT_CLASS[item.sentiment] || 'hold'}`}
+        >
           {item.sentiment}
         </span>
       )}
@@ -102,7 +118,9 @@ function NewsCard({ item, onPin, pinning }) {
         <details className="news-evidence">
           <summary>Evidence from the article</summary>
           <ul>
-            {item.evidence.map((quote, index) => <li key={index}>{quote}</li>)}
+            {item.evidence.map(quote => (
+              <li key={quote}>{quote}</li>
+            ))}
           </ul>
         </details>
       )}
@@ -110,7 +128,9 @@ function NewsCard({ item, onPin, pinning }) {
       {item.caveats && <p className="news-caveats">{item.caveats}</p>}
 
       <div className="news-footer">
-        <a href={item.link} target="_blank" rel="noopener noreferrer">Read source ↗</a>
+        <a href={item.link} target="_blank" rel="noopener noreferrer">
+          Read source ↗
+        </a>
       </div>
     </article>
   )
@@ -135,7 +155,9 @@ export default function NewsPage() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   const handleRefresh = async () => {
     try {
@@ -150,11 +172,11 @@ export default function NewsPage() {
     }
   }
 
-  const handlePin = async (item) => {
+  const handlePin = async item => {
     try {
       setPinning(item.id)
       const updated = await setPinned(item.id, !item.pinned)
-      setItems(previous => previous.map(entry => entry.id === updated.id ? updated : entry))
+      setItems(previous => previous.map(entry => (entry.id === updated.id ? updated : entry)))
     } catch (e) {
       setError(e.response?.data?.error || e.message)
     } finally {
@@ -162,10 +184,7 @@ export default function NewsPage() {
     }
   }
 
-  const visible = useMemo(
-    () => items.filter(item => stanceMatches(item, filter)),
-    [items, filter]
-  )
+  const visible = useMemo(() => items.filter(item => stanceMatches(item, filter)), [items, filter])
 
   return (
     <>
@@ -175,8 +194,15 @@ export default function NewsPage() {
           <div className="page-meta">Portfolio-relevant news, evidence and 1–5 year hypotheses</div>
         </div>
         <div className="investment-actions">
-          <button type="button" className="btn btn-ghost" onClick={load}>Reload</button>
-          <button type="button" className="btn btn-primary" onClick={handleRefresh} disabled={refreshing}>
+          <button type="button" className="btn btn-ghost" onClick={load}>
+            Reload
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={handleRefresh}
+            disabled={refreshing}
+          >
             {refreshing ? 'Starting…' : 'Refresh news'}
           </button>
         </div>
@@ -199,13 +225,16 @@ export default function NewsPage() {
       {error && <p className="form-error">{error}</p>}
 
       {loading ? (
-        <div className="empty-state"><div className="empty-desc">Loading news…</div></div>
+        <div className="empty-state">
+          <div className="empty-desc">Loading news…</div>
+        </div>
       ) : visible.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon">📰</div>
           <div className="empty-title">No relevant news</div>
           <div className="empty-desc">
-            Refresh to fetch the latest feeds. Only articles matching your holdings or their macro themes are kept.
+            Refresh to fetch the latest feeds. Only articles matching your holdings or their macro
+            themes are kept.
           </div>
         </div>
       ) : (

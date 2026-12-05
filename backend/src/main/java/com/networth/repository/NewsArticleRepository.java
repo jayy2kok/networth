@@ -1,19 +1,23 @@
 package com.networth.repository;
 
 import com.networth.model.document.NewsArticleDocument;
-import org.springframework.data.mongodb.repository.MongoRepository;
-
 import java.time.Instant;
 import java.util.List;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
+/** Persistence for analyzed news articles. */
 public interface NewsArticleRepository extends MongoRepository<NewsArticleDocument, String> {
 
-    List<NewsArticleDocument> findByUserId(String userId);
+  /** Lists all news articles for a user. */
+  List<NewsArticleDocument> findByUserId(String userId);
 
-    List<NewsArticleDocument> findByUserIdAndPinnedTrueOrderByPublishedAtDesc(String userId);
+  /** Lists a user's pinned articles newest first. */
+  List<NewsArticleDocument> findByUserIdAndPinnedTrueOrderByPublishedAtDesc(String userId);
 
-    List<NewsArticleDocument> findByUserIdAndPinnedFalseAndExpiresAtAfterOrderByPublishedAtDesc(
-            String userId, Instant now);
+  /** Lists a user's unexpired, unpinned articles newest first. */
+  List<NewsArticleDocument> findByUserIdAndPinnedFalseAndExpiresAtAfterOrderByPublishedAtDesc(
+      String userId, Instant now);
 
-    long deleteByPinnedFalseAndExpiresAtBefore(Instant cutoff);
+  /** Deletes expired, unpinned articles and returns the count. */
+  long deleteByPinnedFalseAndExpiresAtBefore(Instant cutoff);
 }

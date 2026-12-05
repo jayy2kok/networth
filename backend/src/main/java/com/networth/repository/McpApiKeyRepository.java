@@ -1,13 +1,18 @@
 package com.networth.repository;
 
 import com.networth.model.document.McpApiKeyDocument;
-import org.springframework.data.mongodb.repository.MongoRepository;
-
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.mongodb.repository.MongoRepository;
 
+/** Persistence for MCP API keys. */
 public interface McpApiKeyRepository extends MongoRepository<McpApiKeyDocument, String> {
-    List<McpApiKeyDocument> findByUserIdOrderByCreatedAtDesc(String userId);
-    Optional<McpApiKeyDocument> findByIdAndUserId(String id, String userId);
-    Optional<McpApiKeyDocument> findByKeyId(String keyId);
+  /** Lists a user's keys newest first. */
+  List<McpApiKeyDocument> findByUserIdOrderByCreatedAtDesc(String userId);
+
+  /** Finds a key by document id and owner. */
+  Optional<McpApiKeyDocument> findByIdAndUserId(String id, String userId);
+
+  /** Finds a key by its public key id. */
+  Optional<McpApiKeyDocument> findByKeyId(String keyId);
 }

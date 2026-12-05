@@ -1,15 +1,17 @@
 import { useState, useEffect, useCallback } from 'react'
 
-const THEME_KEY  = 'nw-theme'
-const DARK_VAL   = 'dark'
-const LIGHT_VAL  = 'light'
+const THEME_KEY = 'nw-theme'
+const DARK_VAL = 'dark'
+const LIGHT_VAL = 'light'
 
 /** Reads the saved theme from localStorage, falling back to system preference. */
 export function getInitialTheme() {
   try {
     const saved = localStorage.getItem(THEME_KEY)
     if (saved === DARK_VAL || saved === LIGHT_VAL) return saved
-  } catch (_) { /* storage blocked */ }
+  } catch {
+    /* storage blocked */
+  }
   // Fall back to system preference
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? DARK_VAL : LIGHT_VAL
 }
@@ -30,15 +32,19 @@ export function useTheme() {
     } else {
       root.removeAttribute('data-theme')
     }
-    try { localStorage.setItem(THEME_KEY, theme) } catch (_) { /* storage blocked */ }
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      /* storage blocked */
+    }
   }, [theme])
 
-  const setTheme = useCallback((t) => {
+  const setTheme = useCallback(t => {
     if (t === DARK_VAL || t === LIGHT_VAL) setThemeState(t)
   }, [])
 
   const toggleTheme = useCallback(() => {
-    setThemeState(prev => prev === DARK_VAL ? LIGHT_VAL : DARK_VAL)
+    setThemeState(prev => (prev === DARK_VAL ? LIGHT_VAL : DARK_VAL))
   }, [])
 
   return { theme, isDark: theme === DARK_VAL, toggleTheme, setTheme }

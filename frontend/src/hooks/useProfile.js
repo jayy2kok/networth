@@ -2,9 +2,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { getProfile } from '../services/profile'
 
 export function useProfile() {
-  const [profile, setProfile]   = useState(null)
-  const [loading, setLoading]   = useState(true)
-  const [error,   setError]     = useState(null)
+  const [profile, setProfile] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
     try {
@@ -19,7 +19,9 @@ export function useProfile() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   return { profile, loading, error, reload: load }
 }
