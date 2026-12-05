@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /** Maps application exceptions to JSON error responses. */
 @RestControllerAdvice
@@ -27,6 +28,12 @@ public class GlobalExceptionHandler {
             .map(FieldError::getDefaultMessage)
             .collect(Collectors.joining("; "));
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", message));
+  }
+
+  /** Handles missing static resources (e.g. disabled Swagger UI) with HTTP 404. */
+  @ExceptionHandler(NoResourceFoundException.class)
+  public ResponseEntity<Map<String, String>> handleNoResource(NoResourceFoundException ex) {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Not found"));
   }
 
   /** Handles unexpected exceptions with HTTP 500. */
