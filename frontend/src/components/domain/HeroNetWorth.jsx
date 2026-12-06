@@ -1,5 +1,5 @@
 import Button from '../ui/Button'
-import { formatCurrency, formatINR, formatPercent } from '../../utils/formatCurrency'
+import { formatCurrency, formatINR } from '../../utils/formatCurrency'
 import { formatDay } from './formatDates'
 import './domain.css'
 
@@ -29,9 +29,11 @@ export default function HeroNetWorth({
   const hasDelta = deltaAmount != null || deltaPercent != null
   const tone = deltaToneOf(deltaAmount, deltaPercent)
   const arrow = tone === 'positive' ? '↑' : tone === 'negative' ? '↓' : '→'
+  // The arrow carries the direction, so the amount and percent stay unsigned —
+  // this matches the KPI delta badges and avoids "↓ -₹15.0K" (review-a #7).
   const deltaParts = []
-  if (deltaAmount != null) deltaParts.push(formatINR(deltaAmount))
-  if (deltaPercent != null) deltaParts.push(formatPercent(deltaPercent))
+  if (deltaAmount != null) deltaParts.push(formatINR(Math.abs(deltaAmount)))
+  if (deltaPercent != null) deltaParts.push(`${Math.abs(deltaPercent).toFixed(2)}%`)
   const asOfText = formatDay(asOf)
 
   return (

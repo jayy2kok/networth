@@ -307,10 +307,25 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Chips scroll on tablet and phone; hint the overflow with a soft fade. */
+  /* Wrap the row so the chip strips take the full width and never collide with
+     the Sort select (review-a #3, design.md §15.2 V8). */
+  .investments-controls__row {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .investments-controls__caption {
+    flex: 1 1 auto;
+    width: auto;
+  }
+
   .investments-controls__chips {
-    -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
-    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+    flex: 1 1 100%;
+    order: 3;
+  }
+
+  .investments-sort {
+    order: 2;
   }
 
   .investments-sort__label {
@@ -322,23 +337,34 @@
   }
 }
 
+/* Tablet chip strips (768–1023) scroll with a fade on both edges and enough
+   inset that the first/last chip is never hard-clipped. ≤767 reuses the shared
+   .filter-chip-row fade from App.css. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .investments-controls .filter-chip-row {
+    margin-inline: calc(-1 * var(--space-3));
+    padding-inline: var(--space-3);
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      black var(--space-3),
+      black calc(100% - var(--space-3)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      black var(--space-3),
+      black calc(100% - var(--space-3)),
+      transparent 100%
+    );
+  }
+}
+
 @media (max-width: 767px) {
   .investments-controls__row {
     flex-wrap: wrap;
     row-gap: var(--space-2);
-  }
-
-  .investments-controls__caption {
-    width: 100%;
-  }
-
-  .investments-controls__chips {
-    flex: 1 1 0;
-  }
-
-  .investments-sort {
-    padding-left: var(--space-2);
-    border-left: 1px solid var(--color-border);
   }
 
   .investments-sort__select {

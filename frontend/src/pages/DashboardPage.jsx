@@ -49,7 +49,8 @@ const MONTH_NAMES = [
 const CATEGORY_ORDER = [
   { key: 'DOMESTIC', label: 'Domestic', tone: 'positive' },
   { key: 'INTERNATIONAL', label: 'International', tone: 'info' },
-  { key: 'LIQUID', label: 'Liquid', tone: 'warning' },
+  // Liquid is healthy liquidity, so it uses the info token, not amber (design.md §3.3).
+  { key: 'LIQUID', label: 'Liquid', tone: 'info' },
   { key: 'METALS', label: 'Metals', tone: 'muted' },
 ]
 
@@ -346,6 +347,114 @@ export default function DashboardPage() {
           </p>
         </div>
 
+        <ChartShell
+          title="Net worth over time"
+          hint="Net worth from your snapshots, with gross assets and liabilities for context."
+          className="dashboard-networth"
+          tools={
+            <SegmentedControl
+              options={RANGE_OPTIONS}
+              value={range}
+              onChange={setRange}
+              ariaLabel="Net-worth history range"
+            />
+          }
+          isEmpty={chartData.length === 0}
+          emptyText={chartEmptyText}
+        >
+          <div
+            className="dashboard-chart"
+            role="img"
+            aria-label={`Net worth over time. Latest snapshot net worth ${formatINR(
+              lastChartPoint?.netWorth,
+            )}, gross assets ${formatINR(lastChartPoint?.assets)}, liabilities ${formatINR(
+              lastChartPoint?.liabilities,
+            )}.`}
+          >
+            <ResponsiveContainer width="100%" height={280}>
+              <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 26, left: 0 }}>
+                <defs>
+                  <linearGradient id="netWorthAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--color-positive)" stopOpacity={0.32} />
+                    <stop offset="100%" stopColor="var(--color-positive)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid
+                  strokeDasharray="3 4"
+                  stroke="var(--color-border)"
+                  strokeOpacity={0.6}
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={renderDateTick}
+                  tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
+                  tickLine={false}
+                  axisLine={{ stroke: 'var(--color-border)' }}
+                  minTickGap={24}
+                />
+                <YAxis
+                  tickFormatter={renderInrTick}
+                  tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={64}
+                />
+                <ChartTooltip
+                  content={<NetWorthTooltip />}
+                  cursor={{ stroke: 'var(--color-border-strong)', strokeDasharray: '3 3' }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="netWorth"
+                  name="Net worth"
+                  stroke="var(--color-positive)"
+                  strokeWidth={2.5}
+                  fill="url(#netWorthAreaGradient)"
+                  dot={chartData.length === 1 ? { r: 4, fill: 'var(--color-positive)' } : false}
+                  activeDot={{ r: 5 }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="assets"
+                  name="Gross assets"
+                  stroke="var(--color-info)"
+                  strokeWidth={1.5}
+                  strokeDasharray="5 4"
+                  fill="transparent"
+                  fillOpacity={0}
+                  dot={false}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="liabilities"
+                  name="Liabilities"
+                  stroke="var(--color-negative)"
+                  strokeWidth={1.5}
+                  strokeDasharray="5 4"
+                  fill="transparent"
+                  fillOpacity={0}
+                  dot={false}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="dashboard-legend" aria-hidden="true">
+            <span className="dashboard-legend__item">
+              <span className="dashboard-legend__swatch dashboard-tone-positive" />
+              Net worth
+            </span>
+            <span className="dashboard-legend__item">
+              <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-info" />
+              Gross assets
+            </span>
+            <span className="dashboard-legend__item">
+              <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-negative" />
+              Liabilities
+            </span>
+          </div>
+        </ChartShell>
+
         <DashboardPanel
           title="FIRE progress"
           hint={metricHint('fireProgress')}
@@ -407,115 +516,11 @@ export default function DashboardPage() {
         </MetricCard>
       </div>
 
-      <ChartShell
-        title="Net worth over time"
-        hint="Net worth from your snapshots, with gross assets and liabilities for context."
-        tools={
-          <SegmentedControl
-            options={RANGE_OPTIONS}
-            value={range}
-            onChange={setRange}
-            ariaLabel="Net-worth history range"
-          />
-        }
-        isEmpty={chartData.length === 0}
-        emptyText={chartEmptyText}
-      >
-        <div
-          className="dashboard-chart"
-          role="img"
-          aria-label={`Net worth over time. Latest snapshot net worth ${formatINR(
-            lastChartPoint?.netWorth,
-          )}, gross assets ${formatINR(lastChartPoint?.assets)}, liabilities ${formatINR(
-            lastChartPoint?.liabilities,
-          )}.`}
-        >
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
-              <defs>
-                <linearGradient id="netWorthAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--color-positive)" stopOpacity={0.32} />
-                  <stop offset="100%" stopColor="var(--color-positive)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid
-                strokeDasharray="3 4"
-                stroke="var(--color-border)"
-                strokeOpacity={0.6}
-                vertical={false}
-              />
-              <XAxis
-                dataKey="date"
-                tickFormatter={renderDateTick}
-                tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
-                tickLine={false}
-                axisLine={{ stroke: 'var(--color-border)' }}
-                minTickGap={24}
-              />
-              <YAxis
-                tickFormatter={renderInrTick}
-                tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
-                tickLine={false}
-                axisLine={false}
-                width={64}
-              />
-              <ChartTooltip
-                content={<NetWorthTooltip />}
-                cursor={{ stroke: 'var(--color-border-strong)', strokeDasharray: '3 3' }}
-              />
-              <Area
-                type="monotone"
-                dataKey="netWorth"
-                name="Net worth"
-                stroke="var(--color-positive)"
-                strokeWidth={2.5}
-                fill="url(#netWorthAreaGradient)"
-                dot={chartData.length === 1 ? { r: 4, fill: 'var(--color-positive)' } : false}
-                activeDot={{ r: 5 }}
-              />
-              <Area
-                type="monotone"
-                dataKey="assets"
-                name="Gross assets"
-                stroke="var(--color-info)"
-                strokeWidth={1.5}
-                strokeDasharray="5 4"
-                fill="transparent"
-                fillOpacity={0}
-                dot={false}
-              />
-              <Area
-                type="monotone"
-                dataKey="liabilities"
-                name="Liabilities"
-                stroke="var(--color-negative)"
-                strokeWidth={1.5}
-                strokeDasharray="5 4"
-                fill="transparent"
-                fillOpacity={0}
-                dot={false}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="dashboard-legend" aria-hidden="true">
-          <span className="dashboard-legend__item">
-            <span className="dashboard-legend__swatch dashboard-tone-positive" />
-            Net worth
-          </span>
-          <span className="dashboard-legend__item">
-            <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-info" />
-            Gross assets
-          </span>
-          <span className="dashboard-legend__item">
-            <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-negative" />
-            Liabilities
-          </span>
-        </div>
-      </ChartShell>
-
       <div className="dashboard-analytics">
-        <DashboardPanel title="Category mix">
+        <DashboardPanel
+          title="Category mix"
+          hint="Current value of your investments grouped by category tag. The denominator is your total investments, so shares can add up to more than 100% when a holding carries several tags."
+        >
           {hasCategoryData ? (
             <>
               <div className="dashboard-mix">
@@ -598,6 +603,7 @@ export default function DashboardPage() {
                       paddingAngle={2}
                       stroke="var(--color-surface-card)"
                       strokeWidth={2}
+                      animationDuration={200}
                     >
                       {expenseChartData.map(item => (
                         <Cell key={item.name} fill={item.fill} />

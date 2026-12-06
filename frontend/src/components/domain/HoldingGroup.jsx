@@ -110,6 +110,7 @@ export default function HoldingGroup({
                     <th scope="col" className="holding-row__number">
                       Unrealised P&amp;L
                     </th>
+                    <th scope="col">Category</th>
                     <th scope="col" className="holding-row__number">
                       Actions
                     </th>
