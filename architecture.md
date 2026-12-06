@@ -1,0 +1,338 @@
+# Personal Net Worth Calculator — Architecture
+
+**Status:** living document, reflects the implemented system (branch `master`, 2026-12-06).
+The original phased build plan and historical design notes are archived under
+[`docs/`](docs/README.md). Detailed plans for in-flight work live in `docs/plans/`.
+
+Companion living documents: [`requirements.md`](requirements.md) (functional scope & status),
+[`ERD.md`](ERD.md) (data model), [`TODO.md`](TODO.md) (open work).
+
+---
+
+## 1. System Overview
+
+A single-owner personal finance tracker: React SPA → Spring Boot API → MongoDB (Atlas),
+with a CAS-parser sidecar for PDF imports, a standalone read-only Spring AI MCP server for
+AI-assistant access, and a scheduled news analyzer.
+
+```mermaid
+flowchart LR
+    subgraph Prod["Production (target topology)"]
+        Vercel["Vercel<br/>React SPA"]
+        Traefik["Coolify Traefik<br/>(Oracle ARM64, DuckDNS TLS)"]
+        subgraph Coolify["Coolify stack"]
+            Backend["backend<br/>Spring Boot 4.1.2 / Java 25<br/>:6060"]
+            Sidecar["casparser-sidecar<br/>FastAPI :7070 (internal)"]
+            McpSrv["mcp-server<br/>Spring AI MCP :8080"]
+        end
+    end
+    Atlas[("MongoDB Atlas M0<br/>MONGO_URI read/write<br/>MCP_MONGO_URI read-only")]
+    MfApi["api.mfapi.in"]
+    FxApi["open.er-api.com"]
+    Kite["kite.zerodha.com"]
+    Rss["News feeds<br/>(RSS/HTML/NSE)"]
+    Ai["AI API (OpenAI-compatible)"]
+    Google["Google OAuth 2.0"]
+    KiteDev["Kite Developer Console"]
+    McpClient["MCP client (Hermes / AI assistant)"]
+
+    User(["Owner"]) --> Vercel
+    Vercel -->|"HTTPS + Bearer JWT<br/>VITE_API_BASE_URL (direct, CORS)"| Traefik
+    McpClient -->|"HTTPS + Bearer MCP key"| Traefik
+    Traefik --> Backend
+    Traefik --> McpSrv
+    Backend --> Sidecar
+    Backend --> Atlas
+    McpSrv -->|"read-only"| Atlas
+    Backend -->|"NAV"| MfApi
+    Backend -->|"FX"| FxApi
+    Vercel --> Kite
+    Backend -->|"Kite session"| KiteDev
+    Backend -->|RSS/HTML/NSE| Rss
+    Backend -->|AI analysis| Ai
+    Vercel -->|OAuth redirect| Google
+    Google -->|code → /login/oauth2/code/google| Backend
+```
+
+Local development uses `docker-compose.yml` at the repo root with the same services; MongoDB
+is external (`.env` → `MONGO_URI`); the local Mongo service is commented out but retained in
+the compose file for reference.
+
+**Mermaid diagrams for the subsystems** live in the detailed docs: authentication
+(§4 below), [ERD.md](ERD.md), [docs/mcp-server.md](docs/mcp-server.md),
+[docs/news-analyzer.md](docs/news-analyzer.md), [docs/imports.md](docs/imports.md),
+[docs/deployment.md](docs/deployment.md).
+
+---
+
+## 2. Tech Stack
+
+| Layer | Technology | Version |
+|---|---|---|
+| Frontend | React + Vite | React 19, Vite 6, react-router-dom 7 |
+| Charts | Recharts | 3.8.x |
+| Styling | Tailwind CSS v4 (`@theme`), TailAdmin React theme tokens | v4 |
+| Backend | Spring Boot | 4.1.2 (Java 25) |
+| Auth | Spring Security OAuth2 client + JWT (jjwt 0.12.6) | — |
+| API contract | OpenAPI 3.0 + springdoc + openapi-generator-maven-plugin 7.26.0 | — |
+| Database | MongoDB (Atlas M0 in prod) | 7.x |
+| MCP server | Spring AI MCP server (webmvc starter) | Spring AI 1.1.2 |
+| Sidecar | FastAPI + casparser (Python 3.12) | — |
+| Infra | Docker Compose, Coolify, Vercel, DuckDNS, Traefik | — |
+
+---
+
+## 3. Repository Layout
+
+```
+backend/            Spring Boot API (controllers, services, security, model, repositories)
+  api/networth-api.yaml   OpenAPI contract (single source of truth)
+  src/main/java/com/networth/model/generated/  ← build-time generated from the spec
+mcp-server/         Standalone read-only Spring AI MCP server
+casparser-sidecar/  FastAPI wrapper around casparser (PDF → JSON)
+frontend/           React SPA (pages, components, services, hooks)
+deploy/
+  coolify/          Coolify production compose (Oracle ARM64)
+  oracle/           Sanitized Nginx/Docker deployment templates
+docs/               Detailed docs + plans (see docs/README.md)
+migration/          Data migration scripts
+scripts/            Utility scripts
+graft/              Repo context graph (do not hand-edit)
+```
+
+Contract-first flow: `backend/api/networth-api.yaml` → `openapi-generator-maven-plugin`
+(generate-sources phase) → `com.networth.model.generated` POJOs (never hand-edited) →
+hand-written request/response and MongoDB `model/document` classes. Controllers are annotated
+with springdoc `@Operation`/`@Tag` so Swagger UI (`/swagger-ui.html`, gated by
+`SWAGGER_ENABLED`) and the YAML stay aligned.
+
+---
+
+## 4. Backend Architecture
+
+### 4.1 Package Map (`backend/src/main/java/com/networth`)
+
+| Package | Contents |
+|---|---|
+| `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController` |
+| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
+| `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
+| `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
+| `init/` | `DataSeeder` (`@Profile("dev")` only) |
+| `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
+| `model/generated/` | OpenAPI-generated POJOs (build-time) |
+| `repository/` | Spring Data MongoDB repositories |
+| `config/` | `SecurityConfig`-related CORS (`CorsConfig`), `WebConfig`, `MongoConfig`, `NewsProperties` |
+
+All controllers resolve the current user from the request attribute
+`AuthConstants.CURRENT_USER_ID_ATTR`, set by `JwtAuthenticationFilter` (prod) or
+`DummyUserFilter` (dev).
+
+### 4.2 Authentication Flow
+
+Implemented (replaces the former dummy-user-only design). Google OAuth2 authorization-code
+flow with a **one-time code exchange** so the JWT never transits the browser redirect:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Owner
+    participant FE as React SPA (Vercel)
+    participant BE as backend :6060
+    participant G as Google
+    participant DB as MongoDB
+
+    U->>FE: Click "Sign in with Google"
+    FE->>BE: GET /oauth2/authorization/google (full-page nav)
+    BE->>G: Redirect to Google consent (state cookie)
+    G-->>BE: GET /login/oauth2/code/google?code=...
+    BE->>G: Exchange code for ID token
+    G-->>BE: ID token (sub, email, email_verified, names)
+    BE->>BE: Reject unless email_verified & in AUTH_ALLOWED_EMAILS
+    BE->>DB: Find user by googleId (or migrate dummy user via MIGRATE_DUMMY_USER_EMAIL)
+    BE->>BE: Issue one-time code (32-byte, 60 s TTL, single use)
+    BE-->>FE: 302 → FRONTEND_URL/auth/callback?code=<one-time>
+    FE->>BE: POST /api/auth/exchange {code}
+    BE-->>FE: { token (JWT, 24 h), user }
+    FE->>BE: API calls with Authorization: Bearer <JWT>
+    BE->>BE: JwtAuthenticationFilter → CURRENT_USER_ID_ATTR
+```
+
+Key properties:
+
+- **Stateless**: signed cookie carries OAuth state (no HTTP session); JWT carries `sub`=userId
+  and email; `SecurityContext` is populated per request.
+- **Dev bypass**: with the `dev` profile, all requests are permitted and `DummyUserFilter`
+  injects the seeded `dev@networth.local` user when no JWT is present. In `prod` the filter
+  and `DataSeeder` are not loaded.
+- **401 semantics**: unauthenticated API calls get JSON 401, never a login redirect.
+- **Known limitation** (documented in `McpApiKeyController`): key management (`/api/mcp-keys`)
+  currently works under the same single-owner trust model; until real multi-user resolution
+  exists, keep it private to the trusted home network.
+
+### 4.3 REST API Surface
+
+Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI). Summary:
+
+| Area | Endpoints |
+|---|---|
+| Health | `GET /api/health` (unauthenticated, for Coolify/Traefik probes) |
+| Auth | `GET /oauth2/authorization/google`, `GET /login/oauth2/code/google`, `POST /api/auth/exchange`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Profile & settings | `GET/PUT /api/users/profile`, `PUT /api/users/settings` |
+| Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}` |
+| Dashboard | `GET /api/dashboard/summary` |
+| Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
+| CAS import | `POST /api/cas/import` (multipart PDF + password), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
+| Zerodha | `GET /api/zerodha/login-url`, `POST /api/zerodha/sync` |
+| MCP keys | `POST/GET /api/mcp-keys`, `DELETE /api/mcp-keys/{id}` (revoke) |
+| News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
+| Swagger | `/swagger-ui.html`, `/v3/api-docs` (gated by `SWAGGER_ENABLED`) |
+
+Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/oauth2/**`, `/login/oauth2/**`,
+Swagger (dev), `/error`.
+
+### 4.4 Financial Calculations (`CalculationService`)
+
+- **Totals**: investments + assets (INR-normalized via `ExchangeRateService`, which falls back
+  to the stored value when FX is unavailable) − liabilities (outstanding amounts).
+- **Liquid assets** = investments tagged LIQUID.
+- **Emergency fund** = 6 × monthly expenses vs liquid assets → surplus/deficit.
+- **Runway** = liquid assets ÷ monthly expenses.
+- **FIRE**: annual NEED+WANT expenses × 25; gap vs net worth; years-to-FIRE solved from the
+  monthly-savings annuity at the real rate of return `(1+expectedReturn)/(1+inflation) − 1`.
+- **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
+  percentages use the full investment total as denominator regardless of filters).
+- Known limitation: liabilities and FX-fallback totals may mix currencies; see
+  [requirements.md](requirements.md) DATA-7.
+
+### 4.5 Scheduled Jobs
+
+| Job | Schedule | Purpose |
+|---|---|---|
+| `NavRefreshScheduler` | fixed delay 6 h (10 min startup delay) | Refresh cached NAVs for CAS-imported MF investments |
+| `SnapshotService` | cron `0 5 0 1 * *` | Monthly auto-snapshot |
+| `NewsScheduler` | cron `0 0 8 * * *` (Asia/Kolkata) | Daily news ingestion + relevance scoring + AI analysis |
+
+---
+
+## 5. Frontend Architecture
+
+React 19 SPA, Tailwind v4 with TailAdmin theme tokens, React Router 7, Recharts 3,
+Axios. `App.css` holds `@theme` tokens and component styles; dark mode via `data-theme`
+(`nw-theme` localStorage key).
+
+```
+frontend/src/
+├── pages/        LoginPage, AuthCallbackPage, DashboardPage, InvestmentsPage, AssetsPage,
+│                 LiabilitiesPage, BudgetPage, NewsPage, ProfilePage, SettingsPage
+├── components/
+│   ├── common/   Modal, CasDropZone, TransactionHistoryModal, MobileAccordionRow,
+│   │             GroupName
+│   └── layout/   Navbar, Sidebar, PageContainer
+├── context/      AuthContext
+├── hooks/        useAuth, useUser, useProfile, useDashboard, useSnapshots, useIsMobile, useTheme
+├── services/     api.js (axios + JWT interceptors), auth.js, profile.js, dashboard.js,
+│                 user.js, news.js, zerodha.js
+└── utils/        formatCurrency.js (formatINR / formatPercent / formatCompact)
+```
+
+API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Nginx; cross-origin
+(`https://networth-api.duckdns.org/api`) on Vercel, with CORS locked to the Vercel origin.
+`frontend/vercel.json` provides the SPA rewrite. Auth token lives in `localStorage`
+(`networth_auth_token`) with a redirect-loop guard.
+
+Pages mirror the Excel-tracker sections: Dashboard (KPIs, charts, FIRE gauge, inline-editable
+retirement age), Investments (CRUD + CAS drop zone + Zerodha sync + category rollups),
+Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), News (feed with pins and
+AI analysis), Profile, Settings (incl. MCP key management).
+
+---
+
+## 6. MCP Server (`mcp-server/`)
+
+Standalone Spring Boot app (Spring AI MCP server, webmvc/Streamable HTTP, port 8080).
+Stateless and read-only: every request authenticates via `McpApiKeyFilter` (Bearer
+`keyId.secret`), verifies the SHA-256-hashed key against the `mcp_api_keys` collection
+(expiry, revocation, scopes), resolves the owner, then executes owner-scoped queries.
+
+Tools exposed:
+
+| Tool | Inputs | Output |
+|---|---|---|
+| `get_financial_summary` | — | Net worth, component totals, budget/savings, FIRE & runway from the live profile |
+| `get_portfolio_holdings` | optional `investmentType`; limit ≤ 100 | Stable holding IDs, type, values, currency, provenance |
+| `get_networth_history` | optional ISO date range; limit ≤ 100 | Snapshots with actual observation dates |
+
+No model key, no chat state, no caches, no write tools. Reads use `MCP_MONGO_URI`
+(separate read-only Atlas user in prod). Deployment: Coolify service behind
+`https://networth-mcp.duckdns.org`, hardened (`read_only`, tmpfs, no-new-privileges).
+
+Planned-but-not-implemented tools and the Hermes monitoring workflow are tracked in
+[docs/plans/ai-portfolio-mcp-plan.md](docs/plans/ai-portfolio-mcp-plan.md) and [TODO.md](TODO.md).
+
+---
+
+## 7. Imports & External Integrations
+
+### 7.1 CAS PDF import
+
+`POST /api/cas/import` (multipart PDF + PAN password) → `CasImportService` →
+`casparser-sidecar` (`POST /parse`, FastAPI + casparser) → scheme matching by AMFI/ISIN →
+create/update `InvestmentEntry`s (`source=CAS_IMPORT`) + `MutualFundTransactionDocument`s in a
+separate collection (dedup on `investmentId + date + amount + units + description`) → live NAVs
+from mfapi.in. Transactions endpoint is ownership-checked.
+
+### 7.2 Zerodha Kite sync
+
+`GET /api/zerodha/login-url` → Kite login → redirect with `request_token` →
+`POST /api/zerodha/sync` → `KiteConnect.generateSession` → holdings, MF holdings, margins →
+clean-replace `source=ZERODHA` investments (manual & CAS entries untouched) → ephemeral access
+token discarded. Symbol-based categorization (GOLDBEES→METALS, SGB*→METALS, MON100→INTERNATIONAL,
+cash→LIQUID CASH_EQUIVALENT).
+
+### 7.3 News analyzer
+
+Daily cron (Asia/Kolkata): fetch configured feeds (Moneycontrol RSS, Livemint RSS, Zerodha
+Pulse HTML, NSE corporate actions) → dedupe & cap articles per run → `NewsRelevanceMatcher`
+scores against the owner's holdings and macro topics → optional AI analysis via an
+OpenAI-compatible endpoint (summary, sentiment, affected holdings with stance/hypothesis/
+horizon, evidence, caveats) → store in `news_articles` with 7-day retention. UI shows pinned +
+recent articles; manual refresh supported. Degrades gracefully without `NEWS_AI_API_KEY`.
+
+### 7.4 FX rates
+
+`ExchangeRateService` converts non-INR amounts via open.er-api.com with a 1-hour cache and a
+fail-open fallback (return the stored amount, warn in logs) — the source of the mixed-currency
+limitation noted above.
+
+---
+
+## 8. Deployment
+
+Two topologies:
+
+- **Local dev** (`docker-compose.yml`): frontend :5050, backend :6060 (`SPRING_PROFILES_ACTIVE=dev` —
+  dummy user, no OAuth required), sidecar :7070, mcp-server :8080 (loopback-bound), MongoDB
+  external via `.env`.
+- **Production** (`deploy/coolify/docker-compose.yml`): Coolify on Oracle Free ARM64 runs
+  backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`; frontend on Vercel with
+  `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI` (read/write) and
+  `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`, Swagger disabled,
+  healthchecks on `/api/health`. Full checklist: [docs/deployment.md](docs/deployment.md).
+
+Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
+transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via
+environment.
+
+---
+
+## 9. Testing & Verification
+
+- Backend: JUnit + embedded MongoDB integration tests — security (`SecurityIntegrationTest`,
+  JWT/OAuth2/one-time-code suites), ownership (`CasImportControllerOwnershipTest`),
+  Zerodha mapping, MCP key lifecycle, news matching. Run: `mvn test` (CI also enforces
+  Checkstyle per GitHub Actions workflow).
+- MCP server: `mcp-server/src/test` protocol/tool tests.
+- Frontend: `npm run lint && npx prettier --check .`, `npm run build`.
+- E2E: `docker compose up -d` local flows (login, CRUD, imports, news, MCP handshake);
+  production verification checklist in [docs/deployment.md](docs/deployment.md).

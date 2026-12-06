@@ -1,5 +1,10 @@
 # Production Deployment Plan — Vercel (UI) + Coolify / Oracle ARM64 (Backend & MCP)
 
+> **Status:** 🚧 **Approved design; templates done; production not yet executed.** Security,
+> CORS, ownership checks, `vercel.json`, `VITE_API_BASE_URL`, and `deploy/coolify/docker-compose.yml`
+> are implemented. The remaining external provisioning + post-deploy verification is tracked in
+> [TODO.md](../../TODO.md) — see [architecture.md](../../architecture.md) §8.
+
 **Date:** 2026-12-05  
 **Status:** Approved design plan; **not yet executed**.  
 **Goal:** Deploy Networth to production at **$0/month** infrastructure cost using **Vercel Hobby** for the React UI, **Coolify** on the existing **Oracle Cloud Free Tier (`arm64`)** instance for the backend, CAS sidecar, and MCP server, **DuckDNS** for HTTPS domains, **Google OAuth 2.0 + JWT** for authentication, and **MongoDB Atlas M0** for storage.
@@ -85,7 +90,7 @@ flowchart LR
 
 #### 1.1 Dependencies (`backend/pom.xml`)
 - Add `spring-boot-starter-security`
-- Add `spring-boot-starter-oauth2-client` (or Google ID token verifier `com.google.api-client:google-api-client` if using GIS client-side button — **recommended path below uses Spring Security OAuth2 Authorization Code Flow** matching `docs/architecture.md` `/api/auth/google` & `/api/auth/google/callback`)
+- Add `spring-boot-starter-oauth2-client` (or Google ID token verifier `com.google.api-client:google-api-client` if using GIS client-side button — **recommended path below uses Spring Security OAuth2 Authorization Code Flow** matching `architecture.md` §4.2 and `/api/auth/exchange`)
 - Add `io.jsonwebtoken:jjwt-api`, `io.jsonwebtoken:jjwt-impl`, `io.jsonwebtoken:jjwt-jackson` (`0.12.x`)
 
 #### 1.2 Shared Auth Attribute & Profile-Gated Dummy Mode

@@ -1,5 +1,14 @@
 # Personal Net Worth Calculator — Architecture Document
 
+> **Status:** 🗄️ **Historical / superseded.** This was the original design from the phased
+> feature build (auth deferred to Phase 5, planned OpenAPI inheritance strategy, planned
+> frontend/backend structure). The implemented system — real Google OAuth2 + JWT, MongoDB
+> Atlas, Zerodha sync, News analyzer, standalone MCP server, Coolify/Vercel deployment — is
+> described in the current [`architecture.md`](../../architecture.md) and [`ERD.md`](../../ERD.md).
+> Kept here as a record of design decisions and the Excel-to-app mapping.
+
+# Personal Net Worth Calculator — Architecture Document
+
 The root Docker Compose configuration connects the backend and MCP service to a remote MongoDB through `MONGO_URI`; `MCP_MONGO_URI` optionally provides separate read-only credentials. The former local MongoDB volume is retained for migration and rollback. Moving configuration does not migrate or validate existing data.
 
 ### AI analysis integration

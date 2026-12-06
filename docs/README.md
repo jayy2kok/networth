@@ -1,0 +1,29 @@
+# NetWorth — Documentation Index
+
+**Living documents (repo root)** — read these first and keep them in sync with code:
+
+| Document | Purpose |
+|---|---|
+| [`architecture.md`](../architecture.md) | System design, backend/frontend/MCP/deployment architecture, integration flows (Mermaid). |
+| [`requirements.md`](../requirements.md) | Functional & non-functional requirements with implementation status (✅/🚧/⬜). |
+| [`ERD.md`](../ERD.md) | MongoDB schema, entity relationships, indexes, constraints (Mermaid `erDiagram`). |
+| [`TODO.md`](../TODO.md) | Pending work, active milestones, quality debt, recently completed. |
+| [`backend/api/networth-api.yaml`](../backend/api/networth-api.yaml) | OpenAPI 3.0 contract — the authoritative REST surface (also served as Swagger UI). |
+| [`AGENTS.md`](../AGENTS.md) | Engineering standards, testing gates, Git/branch workflow, Orca orchestration. |
+
+## Setup & operational guides
+
+- [`mcp-client-setup.md`](mcp-client-setup.md) — running the MCP server locally, connecting Hermes, and the Oracle deployment notes.
+
+## Plans & archives (`docs/plans/`)
+
+Each file carries a status header. Reference before starting related work, then tick items in
+[`TODO.md`](../TODO.md).
+
+| Plan | Status |
+|---|---|
+| [`zerodha-import-plan.md`](plans/zerodha-import-plan.md) | ✅ Implemented |
+| [`tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md) | ✅ Implemented |
+| [`ai-portfolio-mcp-plan.md`](plans/ai-portfolio-mcp-plan.md) | 🚧 Partially implemented (MCP server + keys live; client proof & monitoring pending) |
+| [`production-deployment-plan.md`](plans/production-deployment-plan.md) | 🚧 Approved; templates done, production verification pending |
+| [`architecture-v1-phased-plan.md`](plans/architecture-v1-phased-plan.md) | 🗄️ Historical — original Phase 1–5 build plan, superseded by [`architecture.md`](../architecture.md) |
