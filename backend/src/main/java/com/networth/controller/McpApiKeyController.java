@@ -23,12 +23,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Owner-scoped MCP API key management: create (show-once secret), list, and revoke. Requires
- * JWT authentication outside the {@code dev} profile; all operations resolve the owner from
- * {@link com.networth.security.AuthConstants#CURRENT_USER_ID_ATTR}. Not designed for
+ * Owner-scoped MCP API key management: create (show-once secret), list, revoke, and purge revoked
+ * keys. Requires JWT authentication outside the {@code dev} profile; all operations resolve the
+ * owner from {@link com.networth.security.AuthConstants#CURRENT_USER_ID_ATTR}. Not designed for
  * multi-user tenancy.
  */
 @RestController
@@ -57,11 +58,23 @@ public class McpApiKeyController {
     return service.list(userId(request)).stream().map(this::toResponse).toList();
   }
 
-  /** Revokes an MCP API key owned by the authenticated user. */
+  /**
+   * Revokes an MCP API key owned by the authenticated user. With {@code permanent=true} it deletes
+   * an already-revoked key so stale entries can be cleared from the list.
+   */
   @DeleteMapping("/{id}")
-  @Operation(operationId = "revokeMcpApiKey", summary = "Revoke an MCP API key")
-  public ResponseEntity<Void> revoke(HttpServletRequest request, @PathVariable String id) {
-    service.revoke(userId(request), id);
+  @Operation(
+      operationId = "revokeMcpApiKey",
+      summary = "Revoke an MCP API key (permanent=true deletes a revoked key)")
+  public ResponseEntity<Void> revoke(
+      HttpServletRequest request,
+      @PathVariable String id,
+      @RequestParam(name = "permanent", defaultValue = "false") boolean permanent) {
+    if (permanent) {
+      service.deleteRevoked(userId(request), id);
+    } else {
+      service.revoke(userId(request), id);
+    }
     return ResponseEntity.noContent().build();
   }
 

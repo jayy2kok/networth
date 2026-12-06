@@ -41,6 +41,28 @@ class McpApiKeyServiceTest {
   }
 
   @Test
+  void deletesOnlyRevokedKeys() {
+    McpApiKeyDocument revoked =
+        McpApiKeyDocument.builder()
+            .id("key-1")
+            .userId("user-1")
+            .revokedAt(Instant.now())
+            .build();
+    when(repository.findByIdAndUserId("key-1", "user-1")).thenReturn(Optional.of(revoked));
+
+    service.deleteRevoked("user-1", "key-1");
+
+    org.mockito.Mockito.verify(repository).delete(revoked);
+
+    McpApiKeyDocument active =
+        McpApiKeyDocument.builder().id("key-2").userId("user-1").build();
+    when(repository.findByIdAndUserId("key-2", "user-1")).thenReturn(Optional.of(active));
+
+    assertThrows(IllegalArgumentException.class, () -> service.deleteRevoked("user-1", "key-2"));
+    org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).delete(active);
+  }
+
+  @Test
   void rejectsExpiredOrRevokedKeys() {
     when(repository.save(any(McpApiKeyDocument.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
