@@ -302,6 +302,7 @@ components:
           type: string
           enum:
             - EQUITY
+            - MUTUAL_FUND
             - BONDS
             - DEBT
             - ETF
@@ -1328,9 +1329,18 @@ paths:
           required: true
           schema:
             type: string
+        - name: permanent
+          in: query
+          required: false
+          description: Permanently delete an already-revoked key instead of revoking it.
+          schema:
+            type: boolean
+            default: false
       responses:
         '204':
-          description: Key revoked
+          description: Key revoked, or permanently deleted when permanent=true
+        '400':
+          description: permanent=true was requested for a key that is not revoked
         '404':
           description: Key not found
   /api/zerodha/login-url:
