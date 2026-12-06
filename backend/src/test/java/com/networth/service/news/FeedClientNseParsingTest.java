@@ -34,7 +34,8 @@ class FeedClientNseParsingTest {
   private List<FeedItem> parse(String payload) throws Exception {
     JsonNode rows = new ObjectMapper().readTree(payload);
     Method parseMethod =
-        FeedClient.class.getDeclaredMethod("parseNseRows", NewsProperties.Feed.class, JsonNode.class);
+        FeedClient.class.getDeclaredMethod(
+            "parseNseRows", NewsProperties.Feed.class, JsonNode.class);
     parseMethod.setAccessible(true);
     @SuppressWarnings("unchecked")
     List<FeedItem> items = (List<FeedItem>) parseMethod.invoke(feedClient, nseFeed(), rows);

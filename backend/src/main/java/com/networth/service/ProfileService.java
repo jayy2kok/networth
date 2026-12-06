@@ -30,8 +30,9 @@ public class ProfileService {
   public FinancialProfileDocument getOrCreate(String userId) {
     return profileRepository
         .findByUserId(userId)
-        .orElseGet(() ->
-            profileRepository.save(FinancialProfileDocument.builder().userId(userId).build()));
+        .orElseGet(
+            () ->
+                profileRepository.save(FinancialProfileDocument.builder().userId(userId).build()));
   }
 
   // ─── Investments ─────────────────────────────────────────────────────────

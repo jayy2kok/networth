@@ -70,8 +70,10 @@ public class CasImportService {
     FinancialProfileDocument profile =
         profileRepository
             .findByUserId(userId)
-            .orElseGet(() ->
-                profileRepository.save(FinancialProfileDocument.builder().userId(userId).build()));
+            .orElseGet(
+                () ->
+                    profileRepository.save(
+                        FinancialProfileDocument.builder().userId(userId).build()));
 
     // 4. Process folios
     List<CasImportSchemeResult> schemeResults = new ArrayList<>();
