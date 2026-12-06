@@ -78,7 +78,9 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 - [x] Light pairs exist for: Dashboard desktop, Dashboard mobile, Budget mobile
 - [ ] **Blocked** — light pairs for Investments (d/m), Budget desktop, News (d/m), Assets & Liabilities (d/m): Stitch `generate_screen_from_text`/`generate_variants` timing out (4 attempts, 0 screens landed, 2026-12-06). Design.md §17 holds the exact briefs to re-run when the creation endpoint recovers.
 - [ ] **Blocked** — missing screens Liabilities, Profile, Settings/MCP keys, Login + callback, News detail, tablet layouts (both modes); specs in design.md §11/§17
-- [ ] Code follow-up: update OpenAPI `DashboardSummary` with §10 breakdown fields; replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); E2E both themes on every route (Playwright + Pixel_9a_jayraj)
+- [x] Code follow-up: update OpenAPI `DashboardSummary` with §10 breakdown fields (logged 2026-12-06)
+- [x] Local dev env: containerized MongoDB in root `docker-compose.yml` (dev), prod/Coolify/Atlas untouched
+- [ ] Code follow-up: replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); E2E both themes on every route (Playwright + Pixel_9a_jayraj)
 
 ## Cross-cutting / quality debt
 
