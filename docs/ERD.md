@@ -138,7 +138,7 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 |---|---|---|
 | `id` | string | UUID, client CRUD key |
 | `name` | string | display name |
-| `investmentType` | string | EQUITY · BONDS · DEBT · ETF · RETIRALS · FIXED_DEPOSITS · CASH_EQUIVALENT |
+| `investmentType` | string | EQUITY · MUTUAL_FUND · BONDS · DEBT · ETF · RETIRALS · FIXED_DEPOSITS · CASH_EQUIVALENT |
 | `investedValue` / `investedValueINR` | double | cost basis (+ INR equiv.) |
 | `currentValue` / `currentValueINR` | double | current (+ INR equiv.) |
 | `currency` | string | ISO 4217 |

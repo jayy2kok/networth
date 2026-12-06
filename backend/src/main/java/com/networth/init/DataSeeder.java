@@ -147,18 +147,19 @@ public class DataSeeder implements ApplicationRunner {
     list.add(investment("HDFC Bank Savings Account", "CASH_EQUIVALENT", 450000, 450000));
     list.add(investment("SBI Fixed Deposit — 5 Year", "FIXED_DEPOSITS", 1200000, 1020000));
     list.add(investment("HDFC Bank Fixed Deposit", "FIXED_DEPOSITS", 800000, 660000));
-    list.add(investment("ICICI Prudential Liquid Fund", "DEBT", 1800000, 1420000));
-    list.add(investment("Aditya Birla SL Liquid Fund", "DEBT", 996000, 800000));
-    list.add(investment("Kotak Equity Arbitrage Fund", "CASH_EQUIVALENT", 1500000, 1240000));
-    list.add(investment("Nippon India Liquid Fund", "DEBT", 1800000, 1410000));
-    // International (locked) — total ₹24,20,000.
+    list.add(investment("ICICI Prudential Liquid Fund", "MUTUAL_FUND", 1800000, 1420000));
+    list.add(investment("Aditya Birla SL Liquid Fund", "MUTUAL_FUND", 996000, 800000));
+    list.add(investment("Kotak Equity Arbitrage Fund", "MUTUAL_FUND", 1500000, 1240000));
+    list.add(investment("Nippon India Liquid Fund", "MUTUAL_FUND", 1800000, 1410000));
+    // International (locked) — total ₹24,20,000. FoFs/feeders are mutual funds, not direct equity.
     list.add(
         investment(
-            "Motilal Oswal Nasdaq 100 FoF", "EQUITY", 1200000, 640000, "INTERNATIONAL"));
-    list.add(investment("Navi US Total Market FoF", "EQUITY", 740000, 420000, "INTERNATIONAL"));
+            "Motilal Oswal Nasdaq 100 FoF", "MUTUAL_FUND", 1200000, 640000, "INTERNATIONAL"));
+    list.add(
+        investment("Navi US Total Market FoF", "MUTUAL_FUND", 740000, 420000, "INTERNATIONAL"));
     list.add(
         investment(
-            "Franklin US Opportunities Feeder", "EQUITY", 480000, 290000, "INTERNATIONAL"));
+            "Franklin US Opportunities Feeder", "MUTUAL_FUND", 480000, 290000, "INTERNATIONAL"));
     // Domestic (locked) — total ₹2,34,000.
     list.add(investment("Reliance Industries", "EQUITY", 124000, 40000, "DOMESTIC"));
     list.add(investment("Tata Consultancy Services", "EQUITY", 110000, 30000, "DOMESTIC"));

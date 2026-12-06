@@ -172,6 +172,7 @@ public class CalculationService {
     for (String type :
         List.of(
             "EQUITY",
+            "MUTUAL_FUND",
             "ETF",
             "CRYPTO",
             "RETIRALS",

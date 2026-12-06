@@ -25,7 +25,7 @@ public class InvestmentEntry {
   private String id;
   private String name;
 
-  /** EQUITY | BONDS | DEBT | ETF | RETIRALS | FIXED_DEPOSITS | CASH_EQUIVALENT. */
+  /** EQUITY | MUTUAL_FUND | BONDS | DEBT | ETF | RETIRALS | FIXED_DEPOSITS | CASH_EQUIVALENT. */
   private String investmentType;
 
   private Double investedValue;

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +20,10 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class NewsService {
+
+  /** Investment types whose value moves with the securities a news article is about. */
+  private static final Set<String> MARKET_LINKED_TYPES =
+      Set.of("EQUITY", "MUTUAL_FUND", "ETF", "BONDS");
 
   private final NewsArticleRepository newsRepository;
   private final NewsIngestionService ingestionService;
@@ -59,8 +64,10 @@ public class NewsService {
 
   /**
    * Fills in each completed article's affected-holding portfolio weights by matching the holding
-   * name (case-insensitive contains) against the user's investments (design.md §11.7). Holdings
-   * that match no investment keep a null weight — never fabricated.
+   * name (case-insensitive contains) against the user's market-linked investments (design.md
+   * §11.7). Cash, deposits and retirals are skipped: banking news about a bank is not exposure to
+   * that bank's savings account. Holdings that match no investment keep a null weight — never
+   * fabricated.
    */
   private void enrichAffectedHoldingWeights(String userId, List<NewsArticleDocument> articles) {
     List<NewsArticleDocument> completed =
@@ -100,6 +107,9 @@ public class NewsService {
     }
     String needle = holding.trim().toLowerCase(Locale.ROOT);
     for (InvestmentEntry investment : investments) {
+      if (!isMarketLinked(investment.getInvestmentType())) {
+        continue;
+      }
       if (investment.getName() == null) {
         continue;
       }
@@ -113,6 +123,10 @@ public class NewsService {
       }
     }
     return null;
+  }
+
+  private static boolean isMarketLinked(String investmentType) {
+    return investmentType != null && MARKET_LINKED_TYPES.contains(investmentType);
   }
 
   private static double currentValueInr(InvestmentEntry investment) {

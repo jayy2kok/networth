@@ -59,10 +59,12 @@ class NewsServiceTest {
                         List.of(
                             InvestmentEntry.builder()
                                 .name("Reliance Industries Ltd")
+                                .investmentType("EQUITY")
                                 .currentValueINR(60_000.0)
                                 .build(),
                             InvestmentEntry.builder()
                                 .name("HDFC Bank")
+                                .investmentType("CASH_EQUIVALENT")
                                 .currentValueINR(40_000.0)
                                 .build()))
                     .build()));
@@ -71,6 +73,49 @@ class NewsServiceTest {
 
     assertEquals(60.0, result.get(0).getAffectedHoldings().get(0).getWeight(), 0.001);
     assertNull(result.get(0).getAffectedHoldings().get(1).getWeight());
+  }
+
+  @Test
+  void doesNotAttributeStockNewsToCashOrDepositHoldings() {
+    NewsArticleDocument article =
+        NewsArticleDocument.builder()
+            .id("news-3")
+            .userId("user-1")
+            .analysisStatus("COMPLETED")
+            .publishedAt(Instant.parse("2026-12-01T00:00:00Z"))
+            .affectedHoldings(
+                List.of(
+                    NewsArticleDocument.AffectedHolding.builder()
+                        .holding("HDFC Bank")
+                        .stance("HOLD")
+                        .build()))
+            .build();
+    when(newsRepository.findByUserIdAndPinnedTrueOrderByPublishedAtDesc("user-1"))
+        .thenReturn(List.of());
+    when(newsRepository.findByUserIdAndPinnedFalseAndExpiresAtAfterOrderByPublishedAtDesc(
+            eq("user-1"), any()))
+        .thenReturn(List.of(article));
+    when(profileRepository.findByUserId("user-1"))
+        .thenReturn(
+            Optional.of(
+                FinancialProfileDocument.builder()
+                    .investments(
+                        List.of(
+                            InvestmentEntry.builder()
+                                .name("HDFC Bank Savings Account")
+                                .investmentType("CASH_EQUIVALENT")
+                                .currentValueINR(100_000.0)
+                                .build(),
+                            InvestmentEntry.builder()
+                                .name("HDFC Bank Fixed Deposit")
+                                .investmentType("FIXED_DEPOSITS")
+                                .currentValueINR(50_000.0)
+                                .build()))
+                    .build()));
+
+    List<NewsArticleDocument> result = service.list("user-1");
+
+    assertNull(result.get(0).getAffectedHoldings().get(0).getWeight());
   }
 
   @Test
@@ -101,6 +146,7 @@ class NewsServiceTest {
                         List.of(
                             InvestmentEntry.builder()
                                 .name("Reliance Industries Ltd")
+                                .investmentType("EQUITY")
                                 .currentValueINR(60_000.0)
                                 .build()))
                     .build()));
