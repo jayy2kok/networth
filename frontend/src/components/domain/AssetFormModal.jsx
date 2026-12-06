@@ -10,7 +10,7 @@ const TYPES = [
   { value: 'REAL_ESTATE', label: 'Real estate' },
   { value: 'VEHICLE', label: 'Vehicle' },
   { value: 'JEWELRY', label: 'Jewelry' },
-  { value: 'GOLD', label: 'Gold' },
+  { value: 'GOLD', label: 'Gold bullion' },
   { value: 'OTHER', label: 'Other' },
 ]
 

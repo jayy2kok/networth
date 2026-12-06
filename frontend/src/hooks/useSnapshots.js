@@ -12,6 +12,12 @@ function formatSnapshotDate(date) {
   }).format(date)
 }
 
+/** Parses a `YYYY-MM-DD` API date as a local calendar day (no UTC shift). */
+function parseApiDate(value) {
+  const [year, month, day] = value.split('-').map(Number)
+  return new Date(year, month - 1, day)
+}
+
 /**
  * Phase 4: Hook for net-worth snapshot history.
  * Returns the list of snapshots used by the line chart,
@@ -46,8 +52,9 @@ export function useSnapshots() {
   const takeSnapshot = useCallback(async () => {
     setTaking(true)
     try {
-      await apiTake()
-      toast(`Snapshot saved · ${formatSnapshotDate(new Date())}`, 'success')
+      const saved = await apiTake()
+      const savedDate = saved?.snapshotDate ? parseApiDate(saved.snapshotDate) : new Date()
+      toast(`Snapshot saved · ${formatSnapshotDate(savedDate)}`, 'success')
       await Promise.all([load(), invalidateFinancialData()])
     } catch (e) {
       console.error('Failed to take snapshot', e)

@@ -793,6 +793,15 @@
   min-width: 9rem;
 }
 
+/* Tablet (768–1023): trim cell gutters so the six-column table fits without
+   clipping the Actions buttons (usability report F7). */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .holding-table th,
+  .holding-table td {
+    padding-inline: var(--space-3);
+  }
+}
+
 /* Touch targets for domain-specific controls (design.md §14). */
 @media (max-width: 767px), (pointer: coarse) {
   .holding-group__header {

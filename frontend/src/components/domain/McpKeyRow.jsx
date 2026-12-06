@@ -5,9 +5,16 @@ import './domain.css'
 
 /**
  * McpKeyRow — one MCP API key: label, scopes, created, expiry, last-used when
- * the backend provides it, and revoke (design.md §9.2/§11.9).
+ * the backend provides it, revoke for active keys, and delete for revoked ones
+ * (design.md §9.2/§11.9).
  */
-export default function McpKeyRow({ apiKey, onRevoke, revoking = false }) {
+export default function McpKeyRow({
+  apiKey,
+  onRevoke,
+  onDelete,
+  revoking = false,
+  deleting = false,
+}) {
   const revoked = Boolean(apiKey.revokedAt)
 
   return (
@@ -44,7 +51,17 @@ export default function McpKeyRow({ apiKey, onRevoke, revoking = false }) {
         </div>
       </div>
 
-      {revoked ? null : (
+      {revoked ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => onDelete?.(apiKey)}
+          disabled={deleting || !onDelete}
+          loading={deleting}
+        >
+          Delete
+        </Button>
+      ) : (
         <Button
           variant="danger"
           size="sm"

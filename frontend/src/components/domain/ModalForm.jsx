@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import Modal from '../common/Modal'
 import Button from '../ui/Button'
 import './domain.css'
@@ -22,9 +23,37 @@ export default function ModalForm({
     if (!submitting) onClose()
   }
 
+  // A fast double-click can dispatch both submits before `submitting` re-renders;
+  // hold a synchronous lock so only the first one reaches the API.
+  const locked = useRef(false)
+  const submittingRef = useRef(submitting)
+
+  useEffect(() => {
+    submittingRef.current = submitting
+    if (!submitting) locked.current = false
+  }, [submitting])
+
+  useEffect(() => {
+    if (open) locked.current = false
+  }, [open])
+
+  const handleSubmit = event => {
+    if (locked.current) {
+      event.preventDefault()
+      return
+    }
+    locked.current = true
+    onSubmit(event)
+    // A rejected form never starts a request, so release the lock and let the
+    // person correct the field and submit again.
+    queueMicrotask(() => {
+      if (!submittingRef.current) locked.current = false
+    })
+  }
+
   return (
     <Modal open={open} title={title} onClose={safeClose} size={wide ? 'wide' : 'md'}>
-      <form onSubmit={onSubmit} noValidate>
+      <form onSubmit={handleSubmit} noValidate>
         {children}
         {error ? (
           <div className="domain-form__error" role="alert">

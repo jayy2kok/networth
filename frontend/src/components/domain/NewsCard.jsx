@@ -6,7 +6,7 @@ const STANCE_VARIANTS = { BUY: 'positive', HOLD: 'warning', SELL: 'negative' }
 const SENTIMENT_VARIANTS = { BULLISH: 'positive', NEUTRAL: 'info', BEARISH: 'negative' }
 
 const STATUS_NOTES = {
-  NOT_CONFIGURED: 'AI analysis is off. Add an API key in Settings to enable it.',
+  NOT_CONFIGURED: 'AI analysis is off. The news analyzer API key is not configured on the server.',
   PAYWALLED: 'This article is paywalled, so analysis is unavailable.',
   FAILED: 'Analysis failed for this article. Refresh to try again.',
   PENDING: 'Analysis is queued for the next refresh.',
@@ -127,7 +127,7 @@ export default function NewsCard({ item, onPin, pinning = null, onOpenDetail }) 
       <div className="news-footer">
         {openDetail ? (
           <button type="button" className="news-open" onClick={openDetail}>
-            Read full article
+            View analysis
           </button>
         ) : (
           <a href={item.link} target="_blank" rel="noopener noreferrer">

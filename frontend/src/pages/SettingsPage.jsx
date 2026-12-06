@@ -327,6 +327,8 @@ function McpKeysSection() {
   const [createdKey, setCreatedKey] = useState(null)
   const [revokeTarget, setRevokeTarget] = useState(null)
   const [revoking, setRevoking] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const loadKeys = useCallback(async () => {
     setKeysState('loading')
@@ -376,6 +378,20 @@ function McpKeysSection() {
       toast(e.response?.data?.error || 'Failed to revoke key', 'error')
     } finally {
       setRevoking(false)
+    }
+  }
+
+  const deleteKey = async () => {
+    setDeleting(true)
+    try {
+      await userApi.deleteMcpKey(deleteTarget.id)
+      await loadKeys()
+      toast(`Key "${deleteTarget.label}" deleted`, 'success')
+      setDeleteTarget(null)
+    } catch (e) {
+      toast(e.response?.data?.error || 'Failed to delete key', 'error')
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -430,7 +446,9 @@ function McpKeysSection() {
                 key={key.id}
                 apiKey={key}
                 onRevoke={setRevokeTarget}
+                onDelete={setDeleteTarget}
                 revoking={revoking && revokeTarget?.id === key.id}
+                deleting={deleting && deleteTarget?.id === key.id}
               />
             ))}
           </div>
@@ -454,6 +472,17 @@ function McpKeysSection() {
         busy={revoking}
         onConfirm={revokeKey}
         onCancel={() => setRevokeTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete revoked key?"
+        message={`“${deleteTarget?.label}” will be removed from this list permanently.`}
+        confirmLabel="Delete key"
+        destructive
+        busy={deleting}
+        onConfirm={deleteKey}
+        onCancel={() => setDeleteTarget(null)}
       />
     </section>
   )

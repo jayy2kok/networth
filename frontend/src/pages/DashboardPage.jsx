@@ -411,6 +411,7 @@ export default function DashboardPage() {
                   stroke="var(--color-positive)"
                   strokeWidth={2.5}
                   fill="url(#netWorthAreaGradient)"
+                  isAnimationActive={false}
                   dot={chartData.length === 1 ? { r: 4, fill: 'var(--color-positive)' } : false}
                   activeDot={{ r: 5 }}
                 />
@@ -423,6 +424,7 @@ export default function DashboardPage() {
                   strokeDasharray="5 4"
                   fill="transparent"
                   fillOpacity={0}
+                  isAnimationActive={false}
                   dot={false}
                 />
                 <Area
@@ -434,6 +436,7 @@ export default function DashboardPage() {
                   strokeDasharray="5 4"
                   fill="transparent"
                   fillOpacity={0}
+                  isAnimationActive={false}
                   dot={false}
                 />
               </AreaChart>
@@ -686,8 +689,8 @@ export default function DashboardPage() {
               />
             </div>
             <p className="dashboard-panel__note">
-              Target is six months of essential NEED expenses (CALC-2). Coverage compares liquid
-              assets against that target.
+              Target is six months of essential NEED expenses. Coverage compares liquid assets
+              against that target.
             </p>
           </div>
         </div>

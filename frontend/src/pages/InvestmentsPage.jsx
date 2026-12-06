@@ -564,7 +564,7 @@ export default function InvestmentsPage() {
           <MetricCard
             label="Current value"
             value={formatINR(totals.current)}
-            hint="Portfolio value today, converted to INR using current FX rates. Mixed-currency totals are a known limitation (DATA-7)."
+            hint="Portfolio value today, converted to INR using current FX rates. Mixed-currency totals are a known limitation."
           />
           <MetricCard
             label="Invested"

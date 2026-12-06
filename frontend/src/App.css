@@ -172,6 +172,7 @@
 
 /* Safe fallbacks for environments where the Tailwind theme layer is absent. */
 :root {
+  color-scheme: light;
   --color-canvas: #f6f8fb;
   --color-surface-card: #ffffff;
   --color-surface-elevated: #eef2f7;
@@ -195,6 +196,8 @@
 
 /* ── Dark mode — "Obsidian Precision" (design.md §3.1) ───────────────────── */
 [data-theme='dark'] {
+  /* Native controls (date pickers, scrollbars) follow the theme too. */
+  color-scheme: dark;
   --color-canvas: #0b0e14;
   --color-surface-card: #10131a;
   --color-surface-elevated: #191c22;
@@ -630,6 +633,9 @@ h4 {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* Popovers (info tooltips) may extend past the padded content edge; clip
+     them instead of widening the page and showing a horizontal scrollbar. */
+  overflow-x: clip;
 }
 
 /* ── Navbar — sticky top bar (design.md §6) ──────────────────────────────── */
@@ -951,6 +957,16 @@ h4 {
   opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* Dark mode: 45% opacity over a bright green fill leaves dark-on-olive text.
+   Use explicit muted tokens so disabled labels stay legible (review F11). */
+[data-theme='dark'] .btn:disabled,
+[data-theme='dark'] .btn[aria-disabled='true'] {
+  opacity: 1;
+  background: var(--color-surface-elevated);
+  border-color: var(--color-border-strong);
+  color: var(--color-text-muted);
 }
 
 .btn-primary {
@@ -1635,7 +1651,7 @@ h4 {
   }
   /* Compact tier abbreviation so the narrow 72px rail never wraps values. */
   .sidebar-fire-tier__value {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
   }
 
   .user-chip {
@@ -3065,21 +3081,37 @@ html[data-reduced-motion='true'] *::after {
   }
 
   .tooltip {
-    min-width: var(--tap-target);
-    min-height: var(--tap-target);
     align-items: center;
     justify-content: center;
   }
 
-  /* Keep the visible 18px circle but extend the hit area to 44×44. */
+  /* Keep the visible 18px circle but make the button itself a 44×44 target;
+     the negative block margin preserves the surrounding line height. */
   .tooltip__trigger {
     position: relative;
+    width: var(--tap-target);
+    height: var(--tap-target);
+    margin-block: calc((18px - var(--tap-target)) / 2);
+    border: 0;
+    background: transparent;
+    font-size: 0;
   }
 
   .tooltip__trigger::before {
-    content: '';
-    position: absolute;
-    inset: -14px;
+    content: '?';
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-full);
+    font-family: var(--font-mono);
+    font-size: 0.625rem;
+    font-weight: 600;
+  }
+
+  .tooltip__trigger:hover::before {
+    border-color: var(--color-text-muted);
   }
 
   .investment-group-header,

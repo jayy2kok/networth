@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import {
   Badge,
   Button,
@@ -62,7 +61,7 @@ function matchesFilter(item, filter) {
   }
 }
 
-function AnalysisStatus({ item, retrying, onRetry, onClose }) {
+function AnalysisStatus({ item, retrying, onRetry }) {
   switch (item.analysisStatus) {
     case 'PENDING':
       return (
@@ -74,13 +73,7 @@ function AnalysisStatus({ item, retrying, onRetry, onClose }) {
     case 'NOT_CONFIGURED':
       return (
         <div className="news-detail__state news-detail__state--notice">
-          <p>
-            AI analysis is off — add an API key in{' '}
-            <Link to="/settings" onClick={onClose}>
-              Settings
-            </Link>
-            .
-          </p>
+          <p>AI analysis is off — the news analyzer API key is not configured on the server.</p>
         </div>
       )
     case 'PAYWALLED':
@@ -143,7 +136,7 @@ function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying }) {
           ) : null}
         </div>
 
-        <AnalysisStatus item={item} retrying={retrying} onRetry={onRetry} onClose={onClose} />
+        <AnalysisStatus item={item} retrying={retrying} onRetry={onRetry} />
 
         {item.summary ? (
           <section className="news-detail__section">

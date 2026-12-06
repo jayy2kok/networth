@@ -12,6 +12,7 @@ import {
   Skeleton,
   Button,
   Tooltip,
+  useToast,
 } from '../components'
 import { useProfile } from '../hooks/useProfile'
 import * as profileApi from '../services/profile'
@@ -63,6 +64,7 @@ export default function LiabilitiesPage() {
   const navigate = useNavigate()
   const isMobile = useIsMobile()
   const { profile, loading, error, reload } = useProfile()
+  const { toast } = useToast()
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -114,6 +116,7 @@ export default function LiabilitiesPage() {
       else await profileApi.addLiability(payload)
       await reload()
       invalidateFinancialData()
+      toast(editing ? 'Liability updated' : 'Liability added', 'success')
       closeForm()
     } catch (e) {
       setSaveError(e.response?.data?.error || 'Save failed. Please try again.')
@@ -129,8 +132,10 @@ export default function LiabilitiesPage() {
       await profileApi.deleteLiability(deleting.id)
       await reload()
       invalidateFinancialData()
+      toast('Liability deleted', 'success')
       setDeleting(null)
     } catch {
+      toast('Could not delete this liability', 'error')
       // Keep the dialog open so the person can retry or cancel.
     } finally {
       setDeleteBusy(false)

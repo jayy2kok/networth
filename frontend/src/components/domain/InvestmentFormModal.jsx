@@ -90,10 +90,10 @@ export default function InvestmentFormModal({
     if (!form.name.trim()) next.name = 'Enter a name.'
 
     const invested = toNumberOrNull(form.investedValue)
-    if (invested == null || invested < 0) next.investedValue = 'Enter the invested amount.'
+    if (invested == null || invested < 0) next.investedValue = 'Enter a non-negative amount.'
 
     const current = toNumberOrNull(form.currentValue)
-    if (current == null || current < 0) next.currentValue = 'Enter the current value.'
+    if (current == null || current < 0) next.currentValue = 'Enter a non-negative amount.'
 
     if (isFund) {
       const units = toNumberOrNull(form.units)

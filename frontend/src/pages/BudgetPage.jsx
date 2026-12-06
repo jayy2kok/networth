@@ -251,11 +251,15 @@ export default function BudgetPage() {
       entries.push({ key: 'unallocated', label: 'Unallocated', amount: unallocated })
     }
     const denominator = Math.max(incomeAmount, allocated)
-    return entries.map(entry => ({
-      ...entry,
-      width: denominator > 0 ? (entry.amount / denominator) * 100 : 0,
-      share: incomeAmount > 0 ? (entry.amount / incomeAmount) * 100 : null,
-    }))
+    return {
+      entries: entries.map(entry => ({
+        ...entry,
+        width: denominator > 0 ? (entry.amount / denominator) * 100 : 0,
+        share: incomeAmount > 0 ? (entry.amount / incomeAmount) * 100 : null,
+      })),
+      overBy: incomeAmount > 0 ? Math.max(0, allocated - incomeAmount) : 0,
+      overPercent: incomeAmount > 0 ? Math.max(0, (allocated / incomeAmount - 1) * 100) : 0,
+    }
   }, [expenseByCategory, factor, incomePA, savingsCommitmentPA])
 
   const openIncomeForm = item => {
@@ -381,7 +385,7 @@ export default function BudgetPage() {
               {formatINR(savingsPA * factor)}
             </span>
           }
-          deltaText={`Savings rate ${savingsRate.toFixed(1)}%`}
+          deltaText="Income minus NEED + WANT"
           deltaTone={savingsTone(savingsRate)}
           hint={`Gross income minus NEED and WANT expenses per ${periodWord}. Savings / SIP commitments are excluded.`}
         />
@@ -426,12 +430,12 @@ export default function BudgetPage() {
           <span className="budget-period-chip">{period === 'mo' ? 'Monthly' : 'Annual'}</span>
         </div>
 
-        {allocation.some(entry => entry.amount > 0) ? (
+        {allocation.entries.some(entry => entry.amount > 0) ? (
           <>
             <div
               className="budget-bar"
               role="img"
-              aria-label={allocation
+              aria-label={allocation.entries
                 .filter(entry => entry.amount > 0)
                 .map(entry =>
                   entry.share == null
@@ -440,7 +444,7 @@ export default function BudgetPage() {
                 )
                 .join(', ')}
             >
-              {allocation
+              {allocation.entries
                 .filter(entry => entry.amount > 0)
                 .map(entry => (
                   <span
@@ -451,7 +455,7 @@ export default function BudgetPage() {
                 ))}
             </div>
             <div className="budget-legend">
-              {allocation
+              {allocation.entries
                 .filter(entry => entry.amount > 0)
                 .map(entry => (
                   <div key={entry.key} className="budget-legend__item">
@@ -467,6 +471,13 @@ export default function BudgetPage() {
                   </div>
                 ))}
             </div>
+            {allocation.overBy > 0 ? (
+              <p className="budget-allocation__warning" role="status">
+                Allocated spending exceeds gross income by {formatINR(allocation.overBy)} (
+                {allocation.overPercent.toFixed(1)}%). The percentages above add up to more than
+                100%.
+              </p>
+            ) : null}
             <p className="budget-allocation__note">
               Percentages are of gross income. Unallocated income is what remains after the three
               expense categories.

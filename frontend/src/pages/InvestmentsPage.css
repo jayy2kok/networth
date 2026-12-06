@@ -329,7 +329,16 @@
   }
 
   .investments-sort__label {
-    display: none;
+    /* Keep the accessible name when the SORT text is hidden (a11y: 375px). */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .investments-sort__select {
@@ -337,27 +346,13 @@
   }
 }
 
-/* Tablet chip strips (768–1023) scroll with a fade on both edges and enough
-   inset that the first/last chip is never hard-clipped. ≤767 reuses the shared
-   .filter-chip-row fade from App.css. */
+/* Tablet chip strips (768–1023) wrap instead of scrolling so every filter is
+   visible without a hidden last chip. ≤767 reuses the shared .filter-chip-row
+   scroll strip from App.css. */
 @media (min-width: 768px) and (max-width: 1023px) {
   .investments-controls .filter-chip-row {
-    margin-inline: calc(-1 * var(--space-3));
-    padding-inline: var(--space-3);
-    -webkit-mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black var(--space-3),
-      black calc(100% - var(--space-3)),
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      black var(--space-3),
-      black calc(100% - var(--space-3)),
-      transparent 100%
-    );
+    flex-wrap: wrap;
+    overflow-x: visible;
   }
 }
 

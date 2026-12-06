@@ -11,6 +11,7 @@ import {
   ErrorState,
   Skeleton,
   Button,
+  useToast,
 } from '../components'
 import { useProfile } from '../hooks/useProfile'
 import { useDashboard } from '../hooks/useDashboard'
@@ -83,6 +84,7 @@ export default function AssetsPage() {
   const isMobile = useIsMobile()
   const { profile, loading, error, reload } = useProfile()
   const { summary } = useDashboard()
+  const { toast } = useToast()
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
@@ -130,6 +132,7 @@ export default function AssetsPage() {
       else await profileApi.addAsset(payload)
       await reload()
       invalidateFinancialData()
+      toast(editing ? 'Asset updated' : 'Asset added', 'success')
       closeForm()
     } catch (e) {
       setSaveError(e.response?.data?.error || 'Save failed. Please try again.')
@@ -145,8 +148,10 @@ export default function AssetsPage() {
       await profileApi.deleteAsset(deleting.id)
       await reload()
       invalidateFinancialData()
+      toast('Asset deleted', 'success')
       setDeleting(null)
     } catch {
+      toast('Could not delete this asset', 'error')
       // Keep the dialog open so the person can retry or cancel.
     } finally {
       setDeleteBusy(false)
@@ -278,7 +283,8 @@ export default function AssetsPage() {
         <MetricCard
           label="Coverage"
           value={coverage}
-          hint="Gross assets divided by total liabilities."
+          deltaText="Gross assets ÷ liabilities"
+          hint="Gross assets (investments plus physical assets) divided by total liabilities."
         />
       </div>
 
