@@ -1,0 +1,20 @@
+/* LoginPage (design.md §11.1) — page-specific layout over shared primitives. */
+
+.login-card {
+  position: relative;
+}
+
+.login-card__theme {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+}
+
+.login-card__footer {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+  text-align: center;
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
