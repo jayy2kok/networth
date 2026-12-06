@@ -1,7 +1,6 @@
 import { useLocation, NavLink } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useAuth } from '../../context/AuthContext'
-import { NavIcon } from './Sidebar'
 
 const PAGE_META = {
   '/': { title: 'Dashboard', sub: 'Net worth, FIRE progress & financial overview' },
@@ -18,7 +17,9 @@ export default function Navbar() {
   const { pathname } = useLocation()
   const { title, sub } = PAGE_META[pathname] ?? { title: 'NetWorth', sub: '' }
   const { isDark, toggleTheme } = useTheme()
-  const { user, hasToken, logout } = useAuth()
+  const { user } = useAuth()
+
+  const initial = (user?.firstName?.[0] || user?.email?.[0] || 'U').toUpperCase()
 
   return (
     <header className="navbar">
@@ -29,38 +30,22 @@ export default function Navbar() {
 
       <div className="navbar-spacer" />
 
-      {/* Mobile-only profile/settings links (sidebar hidden on mobile) */}
+      {/* Mobile-only avatar; profile, settings & sign-out live in the More sheet */}
       <div className="navbar-mobile-actions">
-        <NavLink
-          to="/profile"
-          className={({ isActive }) => `navbar-action-btn${isActive ? ' active' : ''}`}
-          aria-label="Profile"
-          title="Profile"
-        >
-          <NavIcon name="user" />
+        <NavLink to="/profile" className="navbar-action-btn" aria-label="Profile" title="Profile">
+          {user?.avatarUrl ? (
+            <img
+              className="user-avatar user-avatar--image"
+              src={user.avatarUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <span className="user-avatar">{initial}</span>
+          )}
         </NavLink>
-        <NavLink
-          to="/settings"
-          className={({ isActive }) => `navbar-action-btn${isActive ? ' active' : ''}`}
-          aria-label="Settings"
-          title="Settings"
-        >
-          <NavIcon name="settings" />
-        </NavLink>
-        {(user || hasToken) && (
-          <button
-            type="button"
-            className="navbar-action-btn"
-            onClick={logout}
-            aria-label="Sign out"
-            title="Sign out"
-          >
-            <NavIcon name="logout" />
-          </button>
-        )}
       </div>
 
-      {/* Phase 4: Theme toggle */}
       <button
         type="button"
         id="theme-toggle-btn"

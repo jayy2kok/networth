@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import './App.css'
 import App from './App'
 import { AuthProvider } from './context/AuthContext'
+import { ToastProvider } from './components/ui/Toast'
 import { getInitialTheme } from './hooks/useTheme'
 
 // Phase 4: Apply saved theme before first paint to prevent flash
@@ -17,7 +18,9 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <App />
+        <ToastProvider>
+          <App />
+        </ToastProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
