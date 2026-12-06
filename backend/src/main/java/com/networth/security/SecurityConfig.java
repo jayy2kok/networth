@@ -52,6 +52,9 @@ public class SecurityConfig {
   public SecurityFilterChain securityFilterChain(HttpSecurity http, Environment environment)
       throws Exception {
     boolean devProfile = environment.acceptsProfiles(Profiles.of("dev"));
+    // The dev bypass exists for DummyUserFilter only; with it disabled, protect the API so the
+    // unauthenticated (login) flow is exercised exactly like production.
+    boolean dummyAuthEnabled = environment.getProperty("DUMMY_AUTH_ENABLED", Boolean.class, true);
     http.csrf(csrf -> csrf.disable())
         .cors(Customizer.withDefaults())
         .sessionManagement(
@@ -59,7 +62,7 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             authorize -> {
               authorize.requestMatchers(PUBLIC_PATHS).permitAll();
-              if (devProfile) {
+              if (devProfile && dummyAuthEnabled) {
                 authorize.anyRequest().permitAll();
               } else {
                 authorize.anyRequest().authenticated();
