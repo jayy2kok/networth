@@ -1,95 +1,178 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useProfile } from '../hooks/useProfile'
-import Modal from '../components/common/Modal'
+
+import {
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  FilterChip,
+  FilterChipRow,
+  HoldingGroup,
+  ImportStrip,
+  InvestmentFormModal,
+  MetricCard,
+  SegmentedControl,
+  Skeleton,
+  useToast,
+} from '../components'
 import CasDropZone from '../components/common/CasDropZone'
 import TransactionHistoryModal from '../components/common/TransactionHistoryModal'
+import { groupTotals, holdingCurrentValue, holdingPnl } from '../components/domain/holdingMath'
+import useIsMobile from '../hooks/useIsMobile'
+import { useProfile } from '../hooks/useProfile'
 import * as profileApi from '../services/profile'
 import * as zerodhaApi from '../services/zerodha'
-import { formatINR, formatCompact, formatPercent } from '../utils/formatCurrency'
-import useIsMobile from '../hooks/useIsMobile'
-import MobileAccordionRow from '../components/common/MobileAccordionRow'
-import GroupName from '../components/common/GroupName'
+import { formatINR, formatPercent } from '../utils/formatCurrency'
+import './InvestmentsPage.css'
 
-const TYPES = ['EQUITY', 'BONDS', 'DEBT', 'ETF', 'RETIRALS', 'FIXED_DEPOSITS', 'CASH_EQUIVALENT']
-const CATS = ['METALS', 'LIQUID', 'DOMESTIC', 'INTERNATIONAL']
-const BLANK = {
-  name: '',
-  investmentType: 'EQUITY',
-  investedValue: '',
-  currentValue: '',
-  currency: 'INR',
-  categories: [],
+/**
+ * Portfolio groups in display order (design.md §11.4). BONDS and DEBT share one
+ * "Bonds & debt" group, matching the group labels in HoldingGroup.
+ */
+const GROUP_DEFS = [
+  { key: 'EQUITY', label: 'Equity', types: ['EQUITY'] },
+  { key: 'MUTUAL_FUND', label: 'Mutual funds', types: ['MUTUAL_FUND'] },
+  { key: 'ETF', label: 'ETFs', types: ['ETF'] },
+  { key: 'BONDS', label: 'Bonds & debt', types: ['BONDS', 'DEBT'] },
+  { key: 'FIXED_DEPOSITS', label: 'Fixed deposits', types: ['FIXED_DEPOSITS'] },
+  { key: 'CASH_EQUIVALENT', label: 'Cash equivalent', types: ['CASH_EQUIVALENT'] },
+  { key: 'RETIRALS', label: 'Retirals', types: ['RETIRALS'] },
+]
+
+const GROUP_BY_TYPE = GROUP_DEFS.reduce((map, group) => {
+  group.types.forEach(type => map.set(type, group))
+  return map
+}, new Map())
+
+const CATEGORY_FILTERS = ['DOMESTIC', 'INTERNATIONAL', 'LIQUID', 'METALS']
+
+const SOURCE_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'MANUAL', label: 'Manual' },
+  { value: 'CAS_IMPORT', label: 'CAS' },
+  { value: 'ZERODHA', label: 'Zerodha' },
+]
+
+const SORT_OPTIONS = [
+  { value: 'default', label: 'Default order' },
+  { value: 'value', label: 'Current value' },
+  { value: 'pnl', label: 'P&L %' },
+  { value: 'name', label: 'Name' },
+]
+
+const IDLE_IMPORT = { state: 'idle', action: null, message: null, summary: null }
+const SKELETON_KEYS = ['alpha', 'beta', 'gamma', 'delta']
+const GROUP_SKELETON_KEYS = ['one', 'two', 'three']
+
+function formatRatio(value) {
+  if (!Number.isFinite(value)) return '—'
+  return `${value.toFixed(1)}%`
 }
 
-function typeBadge(t) {
-  const m = {
-    EQUITY: 'equity',
-    BONDS: 'bonds',
-    DEBT: 'bonds',
-    ETF: 'etf',
-    RETIRALS: 'retirals',
-    FIXED_DEPOSITS: 'bonds',
-    CASH_EQUIVALENT: 'default',
-  }
-  return `badge badge--${m[t] || 'default'}`
-}
-
-function NavBadge({ inv }) {
-  if (inv.source === 'ZERODHA')
-    return (
-      <span className="badge badge--default" style={{ marginLeft: '0.35rem' }}>
-        ZERODHA
-      </span>
-    )
-  if (inv.source !== 'CAS_IMPORT') return null
+function SearchIcon() {
   return (
-    <span
-      title={
-        inv.navDate ? `NAV: ₹${inv.latestNav?.toFixed(4)} as of ${inv.navDate}` : 'Live priced'
-      }
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '0.2rem',
-        padding: '0.1rem 0.45rem',
-        borderRadius: 4,
-        fontSize: '0.65rem',
-        fontWeight: 700,
-        background: 'color-mix(in srgb, var(--color-accent) 12%, transparent)',
-        color: 'var(--color-accent)',
-        marginLeft: '0.35rem',
-        verticalAlign: 'middle',
-        cursor: 'default',
-      }}
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+      focusable="false"
     >
-      ⚡ LIVE
-    </span>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
   )
+}
+
+function humanizeCategory(category) {
+  return category.charAt(0) + category.slice(1).toLowerCase()
+}
+
+function groupHoldings(holdings) {
+  const groups = []
+  GROUP_DEFS.forEach(definition => {
+    const matches = holdings.filter(holding => definition.types.includes(holding.investmentType))
+    if (matches.length > 0) {
+      groups.push({ key: definition.key, holdings: matches })
+    }
+  })
+
+  const ungrouped = holdings.filter(holding => !GROUP_BY_TYPE.has(holding.investmentType))
+  if (ungrouped.length > 0) {
+    groups.push({ key: 'OTHER', holdings: ungrouped })
+  }
+  return groups
+}
+
+function compareHoldings(first, second, sortBy, direction) {
+  const factor = direction === 'asc' ? 1 : -1
+  if (sortBy === 'name') {
+    return (first.name || '').localeCompare(second.name || '') * factor
+  }
+  if (sortBy === 'value') {
+    return (holdingCurrentValue(first) - holdingCurrentValue(second)) * factor
+  }
+  const firstPercent = holdingPnl(first).percent
+  const secondPercent = holdingPnl(second).percent
+  const firstValue = firstPercent == null ? Number.NEGATIVE_INFINITY : firstPercent
+  const secondValue = secondPercent == null ? Number.NEGATIVE_INFINITY : secondPercent
+  return (firstValue - secondValue) * factor
 }
 
 export default function InvestmentsPage() {
   const isMobile = useIsMobile()
-  const { profile, loading, reload } = useProfile()
+  const { profile, loading, error, reload } = useProfile()
+  const { toast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
-  const [modal, setModal] = useState({ open: false, item: null, casEdit: false })
-  const [form, setForm] = useState(BLANK)
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState(null)
-  const [activeFilter, setActiveFilter] = useState(searchParams.get('filter') || '')
+
   const [search, setSearch] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [typeGroupKey, setTypeGroupKey] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState(searchParams.get('filter') || '')
+  const [sourceFilter, setSourceFilter] = useState('')
   const [sortBy, setSortBy] = useState('default')
-  const [sortDirection, setSortDirection] = useState('asc')
-  const [expandedTypes, setExpandedTypes] = useState({})
-  const [zerodhaStatus, setZerodhaStatus] = useState(null)
-  const [zerodhaBusy, setZerodhaBusy] = useState(false)
+  const [sortDirection, setSortDirection] = useState('desc')
+
+  const [importState, setImportState] = useState(IDLE_IMPORT)
+  const [casOpen, setCasOpen] = useState(false)
+  const [casFile, setCasFile] = useState(null)
+  const [refreshing, setRefreshing] = useState(false)
+
+  const [formState, setFormState] = useState({
+    open: false,
+    initial: null,
+    submitting: false,
+    error: null,
+  })
+  const [confirm, setConfirm] = useState({ open: false, holding: null, busy: false })
+  const [history, setHistory] = useState({ open: false, holding: null })
+
+  const searchInputRef = useRef(null)
   const callbackHandled = useRef(false)
 
+  // Keep the category filter in step with ?filter= links (Dashboard → Liquid).
+  useEffect(() => {
+    const fromUrl = searchParams.get('filter') || ''
+    setCategoryFilter(current => (current === fromUrl ? current : fromUrl))
+  }, [searchParams])
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus()
+  }, [searchOpen])
+
+  // Complete a Zerodha OAuth round-trip, then sync the portfolio.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (callbackHandled.current || (!params.has('request_token') && !params.has('zerodha_state')))
+    if (callbackHandled.current || (!params.has('request_token') && !params.has('zerodha_state'))) {
       return
+    }
     callbackHandled.current = true
+
     const token = params.get('request_token')
     const correlation = params.get('zerodha_state')
     const expected = sessionStorage.getItem('zerodha-correlation')
@@ -102,6 +185,7 @@ export default function InvestmentsPage() {
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
     )
+
     if (
       !expected ||
       !correlation ||
@@ -109,33 +193,135 @@ export default function InvestmentsPage() {
       !token ||
       (status && status !== 'success')
     ) {
-      setZerodhaStatus('Zerodha connection could not be verified. Please connect again.')
+      setImportState({
+        state: 'error',
+        action: 'zerodha',
+        message: 'Zerodha connection could not be verified. Please connect again.',
+        summary: null,
+      })
       return
     }
-    setZerodhaBusy(true)
-    setZerodhaStatus('Syncing Zerodha portfolio…')
+
+    setImportState({
+      state: 'parsing',
+      action: 'zerodha',
+      message: 'Syncing your Zerodha portfolio…',
+      summary: null,
+    })
     zerodhaApi
       .syncZerodhaPortfolio(token)
       .then(async result => {
         await reload()
-        setZerodhaStatus(
-          `Zerodha sync complete: ${result.equitiesCount} equities and ${result.mutualFundsCount} mutual funds.`,
-        )
+        const summary = `${result.equitiesCount} equities, ${result.mutualFundsCount} funds`
+        setImportState({ state: 'success', action: 'zerodha', message: null, summary })
+        toast(`Zerodha synced: ${summary}`, 'success')
       })
-      .catch(e =>
-        setZerodhaStatus(e.response?.data?.error || 'Zerodha sync failed. Please connect again.'),
-      )
-      .finally(() => setZerodhaBusy(false))
-  }, [reload])
+      .catch(syncError => {
+        setImportState({
+          state: 'error',
+          action: 'zerodha',
+          message: syncError.response?.data?.error || 'Zerodha sync failed. Please connect again.',
+          summary: null,
+        })
+      })
+  }, [reload, toast])
+
+  const list = profile?.investments || []
+  const totals = groupTotals(list)
+  const liquidValue = groupTotals(
+    list.filter(holding => (holding.categories || []).includes('LIQUID')),
+  ).current
+  const lockedValue = Math.max(totals.current - liquidValue, 0)
+  const liquidPercent = totals.current > 0 ? (liquidValue / totals.current) * 100 : 0
+  const lockedPercent = totals.current > 0 ? (lockedValue / totals.current) * 100 : 0
+  const pnlTone = totals.amount > 0 ? 'positive' : totals.amount < 0 ? 'negative' : 'neutral'
+  const pnlClass =
+    pnlTone === 'positive' ? 'text-gain' : pnlTone === 'negative' ? 'text-loss' : 'text-neutral'
+  const hasCasInvestments = list.some(holding => holding.source === 'CAS_IMPORT')
+  const hasPortfolio = list.length > 0
+
+  const term = search.trim().toLowerCase()
+  const filtered = list.filter(holding => {
+    if (typeGroupKey) {
+      const group = GROUP_BY_TYPE.get(holding.investmentType)
+      const key = group ? group.key : 'OTHER'
+      if (key !== typeGroupKey) return false
+    }
+    if (categoryFilter && !(holding.categories || []).includes(categoryFilter)) return false
+    if (sourceFilter && (holding.source || 'MANUAL') !== sourceFilter) return false
+    if (term && !(holding.name || '').toLowerCase().includes(term)) return false
+    return true
+  })
+  const ordered =
+    sortBy === 'default'
+      ? filtered
+      : filtered
+          .slice()
+          .sort((first, second) => compareHoldings(first, second, sortBy, sortDirection))
+  const groups = groupHoldings(ordered)
+  const isFiltering = Boolean(term || typeGroupKey || categoryFilter || sourceFilter)
+  const filteredCurrent = groupTotals(filtered).current
+
+  const metaText = !hasPortfolio
+    ? 'Add or import holdings to start tracking your portfolio.'
+    : isFiltering
+      ? `Showing ${filtered.length} of ${list.length} holdings · ${formatINR(filteredCurrent)} filtered value`
+      : `${list.length} ${list.length === 1 ? 'holding' : 'holdings'} · ${formatINR(totals.current)} current value`
+
+  const zerodhaBusy =
+    (importState.state === 'connecting' || importState.state === 'parsing') &&
+    importState.action === 'zerodha'
+  const casBusy =
+    (importState.state === 'uploading' || importState.state === 'parsing') &&
+    importState.action === 'cas'
+
+  const selectCategory = value => {
+    setCategoryFilter(value)
+    const next = new URLSearchParams(searchParams)
+    if (value) next.set('filter', value)
+    else next.delete('filter')
+    setSearchParams(next, { replace: true })
+  }
+
+  const clearFilters = () => {
+    setSearch('')
+    setSearchOpen(false)
+    setTypeGroupKey('')
+    setCategoryFilter('')
+    setSourceFilter('')
+    setSortBy('default')
+    setSortDirection('desc')
+    if (searchParams.has('filter')) setSearchParams({}, { replace: true })
+  }
+
+  const closeSearch = () => {
+    setSearchOpen(false)
+    setSearch('')
+  }
+
+  const handleSortChange = event => {
+    const next = event.target.value
+    setSortBy(next)
+    setSortDirection(next === 'name' ? 'asc' : 'desc')
+  }
+
+  const toggleDirection = () => {
+    setSortDirection(current => (current === 'asc' ? 'desc' : 'asc'))
+  }
 
   const connectZerodha = async () => {
-    setZerodhaBusy(true)
-    setZerodhaStatus(null)
+    setImportState({
+      state: 'connecting',
+      action: 'zerodha',
+      message: 'Connecting to Zerodha…',
+      summary: null,
+    })
     try {
       const { loginUrl } = await zerodhaApi.getZerodhaLoginUrl()
       const url = new URL(loginUrl)
-      if (url.protocol !== 'https:' || !['kite.trade', 'kite.zerodha.com'].includes(url.hostname))
+      if (url.protocol !== 'https:' || !['kite.trade', 'kite.zerodha.com'].includes(url.hostname)) {
         throw new Error('Invalid Zerodha login URL')
+      }
       const correlation = crypto.randomUUID()
       sessionStorage.setItem('zerodha-correlation', correlation)
       url.searchParams.set(
@@ -143,787 +329,467 @@ export default function InvestmentsPage() {
         new URLSearchParams({ zerodha_state: correlation }).toString(),
       )
       window.location.assign(url.toString())
-    } catch (e) {
+    } catch (connectError) {
       sessionStorage.removeItem('zerodha-correlation')
-      setZerodhaStatus(e.response?.data?.error || e.message || 'Could not connect to Zerodha.')
-      setZerodhaBusy(false)
+      setImportState({
+        state: 'error',
+        action: 'zerodha',
+        message:
+          connectError.response?.data?.error ||
+          connectError.message ||
+          'Could not connect to Zerodha.',
+        summary: null,
+      })
     }
   }
 
-  const toggleSort = key => {
-    if (sortBy === key) setSortDirection(direction => (direction === 'asc' ? 'desc' : 'asc'))
-    else {
-      setSortBy(key)
-      setSortDirection(key === 'name' ? 'asc' : 'desc')
-    }
+  const openCasImport = file => {
+    setCasFile(file || null)
+    setCasOpen(true)
   }
 
-  const sortButton = (key, label) => (
-    <button type="button" className="investment-sort-button" onClick={() => toggleSort(key)}>
-      {label}{' '}
-      <span aria-hidden="true">{sortBy === key ? (sortDirection === 'asc' ? '↑' : '↓') : '↕'}</span>
-      <span className="sr-only">
-        {sortBy === key
-          ? `, sorted ${sortDirection === 'asc' ? 'ascending' : 'descending'}`
-          : ', not sorted'}
-      </span>
-    </button>
-  )
-
-  // CAS import state
-  const [casOpen, setCasOpen] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
-
-  // Transaction drill-down state
-  const [txnModal, setTxnModal] = useState({ open: false, investment: null })
-
-  // Sync filter from URL on mount
-  useEffect(() => {
-    const f = searchParams.get('filter') || ''
-    setActiveFilter(f)
-  }, [searchParams])
-
-  const clearFilter = () => {
-    setActiveFilter('')
-    setSearchParams({})
+  const closeCas = () => {
+    setCasOpen(false)
+    setCasFile(null)
   }
 
-  const list = profile?.investments || []
-  const searchTerm = search.trim().toLowerCase()
-  const filteredList = list.filter(
-    inv =>
-      (!activeFilter || (inv.categories || []).includes(activeFilter)) &&
-      (!searchTerm ||
-        [inv.name, inv.investmentType, ...(inv.categories || [])].some(value =>
-          (value || '')
-            .toLowerCase()
-            .replaceAll('_', ' ')
-            .includes(searchTerm.replaceAll('_', ' ')),
-        )),
-  )
-  if (sortBy !== 'default') {
-    filteredList.sort((a, b) => {
-      if (sortBy === 'name')
-        return (a.name || '').localeCompare(b.name || '') * (sortDirection === 'asc' ? 1 : -1)
-      const currentA = a.currentValueINR ?? a.currentValue ?? 0
-      const currentB = b.currentValueINR ?? b.currentValue ?? 0
-      if (sortBy === 'current') return (currentA - currentB) * (sortDirection === 'asc' ? 1 : -1)
-      const gainA = currentA - (a.investedValueINR ?? a.investedValue ?? 0)
-      const gainB = currentB - (b.investedValueINR ?? b.investedValue ?? 0)
-      return (gainA - gainB) * (sortDirection === 'asc' ? 1 : -1)
+  const handleCasStatus = status => {
+    setImportState({
+      state: status.state,
+      action: 'cas',
+      message: status.message || null,
+      summary: status.summary || null,
     })
   }
-  const totalInvested = filteredList.reduce(
-    (s, i) => s + (i.investedValueINR ?? i.investedValue ?? 0),
-    0,
-  )
-  const totalCurrent = filteredList.reduce(
-    (s, i) => s + (i.currentValueINR ?? i.currentValue ?? 0),
-    0,
-  )
-  const portfolioTotal = list.reduce((s, i) => s + (i.currentValueINR ?? i.currentValue ?? 0), 0)
-  const allocation = value => `${(portfolioTotal ? (value / portfolioTotal) * 100 : 0).toFixed(2)}%`
-  const totalGain = totalCurrent - totalInvested
-  const gainPct = totalInvested > 0 ? (totalGain / totalInvested) * 100 : 0
-  const groups = Object.entries(
-    filteredList.reduce((result, investment) => {
-      const type = investment.investmentType || 'OTHER'
-      return { ...result, [type]: [...(result[type] || []), investment] }
-    }, {}),
-  )
 
-  const openAdd = () => {
-    setForm(BLANK)
-    setErr(null)
-    setModal({ open: true, item: null, casEdit: false })
-  }
-  const openEdit = item => {
-    const isCas = item.source === 'CAS_IMPORT'
-    setForm({
-      name: item.name || '',
-      investmentType: item.investmentType || 'EQUITY',
-      investedValue: item.investedValue ?? '',
-      currentValue: item.currentValue ?? '',
-      currency: item.currency || 'INR',
-      categories: item.categories || [],
-    })
-    setErr(null)
-    setModal({ open: true, item, casEdit: isCas })
-  }
-  const close = () => setModal({ open: false, item: null, casEdit: false })
-
-  const toggle = cat =>
-    setForm(f => ({
-      ...f,
-      categories: f.categories.includes(cat)
-        ? f.categories.filter(c => c !== cat)
-        : [...f.categories, cat],
-    }))
-
-  const save = async () => {
-    if (!modal.casEdit && (!form.name.trim() || !form.investedValue || !form.currentValue)) {
-      setErr('Name, invested value and current value are required')
+  const retryImport = () => {
+    if (importState.action === 'zerodha') {
+      connectZerodha()
       return
     }
-    setSaving(true)
-    setErr(null)
-    try {
-      let payload
-      if (modal.casEdit) {
-        // For CAS imports only type + categories are user-editable;
-        // all other fields are managed by the import pipeline.
-        payload = {
-          ...modal.item,
-          investmentType: form.investmentType,
-          categories: form.categories,
-        }
-      } else {
-        payload = {
-          ...(modal.item || {}),
-          ...form,
-          investedValue: +form.investedValue,
-          currentValue: +form.currentValue,
-        }
-      }
-      if (modal.item) await profileApi.updateInvestment(modal.item.id, payload)
-      else await profileApi.addInvestment(payload)
-      await reload()
-      close()
-    } catch (e) {
-      setErr(e.response?.data?.error || 'Save failed')
-    } finally {
-      setSaving(false)
+    if (importState.action === 'cas') {
+      openCasImport(casFile)
+      return
     }
-  }
-
-  const del = async id => {
-    if (!window.confirm('Delete this investment?')) return
-    try {
-      await profileApi.deleteInvestment(id)
-      await reload()
-    } catch {
-      alert('Delete failed')
-    }
+    setImportState(IDLE_IMPORT)
   }
 
   const handleRefreshNav = async () => {
     setRefreshing(true)
     try {
-      const r = await profileApi.refreshNav()
+      const result = await profileApi.refreshNav()
       await reload()
-      alert(`✅ ${r.message}`)
-    } catch {
-      alert('NAV refresh failed')
+      toast(result.message || 'NAV refreshed', 'success')
+    } catch (refreshError) {
+      toast(refreshError.response?.data?.error || 'Could not refresh NAV', 'error')
     } finally {
       setRefreshing(false)
     }
   }
 
-  const hasCasInvestments = list.some(i => i.source === 'CAS_IMPORT')
+  const openAdd = () => setFormState({ open: true, initial: null, submitting: false, error: null })
+  const openEdit = holding =>
+    setFormState({ open: true, initial: holding, submitting: false, error: null })
+  const closeForm = () =>
+    setFormState({ open: false, initial: null, submitting: false, error: null })
 
-  if (loading)
+  const handleFormSubmit = async payload => {
+    const { initial } = formState
+    setFormState(current => ({ ...current, submitting: true, error: null }))
+    try {
+      if (initial) {
+        // Merge onto the existing entry so import-managed fields are preserved.
+        await profileApi.updateInvestment(initial.id, { ...initial, ...payload })
+      } else {
+        await profileApi.addInvestment(payload)
+      }
+      await reload()
+      toast(initial ? 'Investment updated' : 'Investment added', 'success')
+      setFormState({ open: false, initial: null, submitting: false, error: null })
+    } catch (saveError) {
+      setFormState(current => ({
+        ...current,
+        submitting: false,
+        error:
+          saveError.response?.data?.error || 'Could not save this investment. Please try again.',
+      }))
+    }
+  }
+
+  const askDelete = holding => setConfirm({ open: true, holding, busy: false })
+  const cancelDelete = () => setConfirm({ open: false, holding: null, busy: false })
+
+  const confirmDelete = async () => {
+    const { holding } = confirm
+    if (!holding) return
+    setConfirm(current => ({ ...current, busy: true }))
+    try {
+      await profileApi.deleteInvestment(holding.id)
+      await reload()
+      toast('Investment deleted', 'success')
+      setConfirm({ open: false, holding: null, busy: false })
+    } catch {
+      toast('Could not delete this investment', 'error')
+      setConfirm(current => ({ ...current, busy: false }))
+    }
+  }
+
+  const openHistory = holding => setHistory({ open: true, holding })
+  const closeHistory = () => setHistory({ open: false, holding: null })
+
+  if (loading) {
     return (
-      <div className="empty-state">
-        <div className="empty-desc">Loading…</div>
+      <div className="investments-page" aria-busy="true">
+        <div className="page-header">
+          <div>
+            <Skeleton variant="title" />
+          </div>
+        </div>
+        <div className="investments-metrics">
+          {SKELETON_KEYS.map(key => (
+            <div className="metric-card" key={key}>
+              <Skeleton variant="text" />
+              <Skeleton variant="title" />
+            </div>
+          ))}
+        </div>
+        <div className="investments-skeleton-groups">
+          {GROUP_SKELETON_KEYS.map(key => (
+            <Skeleton variant="card" key={key} />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  if (error && !profile) {
+    return (
+      <div className="investments-page">
+        <ErrorState
+          title="Could not load your portfolio"
+          message="We couldn't load your investments. Check your connection and try again."
+          onRetry={reload}
+        />
+      </div>
+    )
+  }
+
+  const showImportStrip = hasPortfolio || importState.state !== 'idle'
+  const activeSortLabel = SORT_OPTIONS.find(option => option.value === sortBy)?.label
+  const directionLabel =
+    sortBy === 'default'
+      ? 'Sort direction'
+      : `Sort ${sortDirection === 'asc' ? 'ascending' : 'descending'} by ${activeSortLabel}`
+
+  const searchControl =
+    isMobile && !searchOpen ? (
+      <Button
+        variant="secondary"
+        iconOnly
+        className="investments-search__toggle"
+        aria-label="Search holdings"
+        onClick={() => setSearchOpen(true)}
+      >
+        <SearchIcon />
+      </Button>
+    ) : (
+      <div className="investments-search">
+        <span className="investments-search__icon" aria-hidden="true">
+          <SearchIcon />
+        </span>
+        <label className="investments-search__field">
+          <span className="sr-only">Search holdings by name</span>
+          <input
+            ref={searchInputRef}
+            type="search"
+            className="investments-search__input"
+            placeholder="Search holdings by name"
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+          />
+        </label>
+        {isMobile ? (
+          <button
+            type="button"
+            className="investments-search__close"
+            aria-label="Close search"
+            onClick={closeSearch}
+          >
+            ✕
+          </button>
+        ) : null}
       </div>
     )
 
   return (
-    <>
-      {/* Stats */}
-      <div className="stat-row">
-        <div className="stat-pill">
-          <div className="stat-pill-label">Total Invested</div>
-          <div className="stat-pill-value">{formatINR(totalInvested)}</div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Current (INR)</div>
-          <div className="stat-pill-value">{formatINR(totalCurrent)}</div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Gain / Loss</div>
-          <div className={`stat-pill-value ${totalGain >= 0 ? 'text-gain' : 'text-loss'}`}>
-            {formatINR(totalGain)} ({formatPercent(gainPct)})
-          </div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Holdings</div>
-          <div className="stat-pill-value">{list.length}</div>
-        </div>
-      </div>
-
-      {activeFilter && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.5rem 0.875rem',
-            marginBottom: '0.75rem',
-            background: 'rgba(16,185,129,0.08)',
-            border: '1px solid rgba(16,185,129,0.2)',
-            borderRadius: '8px',
-            fontSize: '0.8125rem',
-          }}
-        >
-          <span style={{ color: 'var(--color-success)', fontWeight: 600 }}>
-            🔍 Filtered: {activeFilter}
-          </span>
-          <button
-            type="button"
-            onClick={clearFilter}
-            style={{
-              marginLeft: 'auto',
-              background: 'none',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--color-text-secondary)',
-              fontSize: '1rem',
-            }}
-          >
-            ✕ Clear
-          </button>
-        </div>
-      )}
-
+    <div className="investments-page">
       <div className="page-header">
         <div>
           <div className="page-title">Investments</div>
-          <div className="page-meta">
-            {filteredList.length} of {list.length} {list.length === 1 ? 'entry' : 'entries'}
-          </div>
+          <div className="page-meta">{metaText}</div>
         </div>
         <div className="investment-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
+          <Button onClick={openAdd}>+ Add holding</Button>
+          <Button
+            variant="secondary"
             onClick={connectZerodha}
+            loading={zerodhaBusy}
             disabled={zerodhaBusy}
           >
-            {zerodhaBusy ? 'Connecting…' : 'Import Zerodha'}
-          </button>
-          {hasCasInvestments && (
-            <button
-              type="button"
-              id="refresh-nav-btn"
-              className="btn btn-ghost"
+            Sync Zerodha
+          </Button>
+          <Button variant="secondary" onClick={() => openCasImport(null)} disabled={casBusy}>
+            Import CAS PDF
+          </Button>
+          {hasCasInvestments ? (
+            <Button
+              variant="ghost"
               onClick={handleRefreshNav}
+              loading={refreshing}
               disabled={refreshing}
             >
-              {refreshing ? '⏳ Refreshing…' : '🔄 Refresh NAV'}
-            </button>
-          )}
-          <button
-            type="button"
-            id="import-cas-btn"
-            className="btn btn-ghost"
-            onClick={() => setCasOpen(true)}
+              Refresh NAV
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {hasPortfolio ? (
+        <div className="investments-metrics">
+          <MetricCard
+            label="Current value"
+            value={formatINR(totals.current)}
+            hint="Portfolio value today, converted to INR using current FX rates. Mixed-currency totals are a known limitation (DATA-7)."
+          />
+          <MetricCard
+            label="Invested"
+            value={formatINR(totals.invested)}
+            hint="What you put in, summed across every holding and converted to INR."
+          />
+          <MetricCard
+            label="Unrealised P&L"
+            value={<span className={pnlClass}>{formatINR(totals.amount)}</span>}
+            deltaText={totals.percent == null ? '—' : formatPercent(totals.percent)}
+            deltaTone={pnlTone}
+            hint="Current value minus invested value, shown in rupees and as a percentage of invested value. Not XIRR."
+          />
+          <MetricCard
+            label="Liquid vs locked"
+            value={formatINR(liquidValue)}
+            deltaText={`${formatRatio(liquidPercent)} of portfolio is liquid`}
+            deltaTone="neutral"
+            hint="Liquid holdings carry the LIQUID tag and can be accessed quickly; everything else counts as locked."
           >
-            📄 Import CAS
-          </button>
-          <button type="button" className="btn btn-primary" onClick={openAdd}>
-            + Add Investment
-          </button>
-        </div>
-      </div>
-
-      {zerodhaStatus && (
-        <div role="status" style={{ marginBottom: '1rem' }}>
-          {zerodhaStatus}
-        </div>
-      )}
-
-      <div className="form-group" style={{ marginBottom: '1rem' }}>
-        <label className="form-label" htmlFor="investment-search">
-          Search investments
-        </label>
-        <input
-          id="investment-search"
-          className="form-input"
-          type="search"
-          placeholder="Search by name, category, or type"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-      </div>
-
-      {isMobile && (
-        <div className="investment-mobile-sort" aria-label="Sort investments">
-          <span>Sort:</span> {sortButton('name', 'Name')} {sortButton('current', 'Current')}{' '}
-          {sortButton('gain', 'Gain / Loss')}
-        </div>
-      )}
-
-      {filteredList.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">📈</div>
-            <div className="empty-title">
-              {searchTerm
-                ? 'No matching investments'
-                : activeFilter
-                  ? `No ${activeFilter} investments`
-                  : 'No investments yet'}
+            <div className="investments-split">
+              <div
+                className="investments-split__track"
+                role="img"
+                aria-label={`Liquid ${formatRatio(liquidPercent)}, locked ${formatRatio(lockedPercent)}`}
+              >
+                <span
+                  className="investments-split__liquid"
+                  style={{ width: `${liquidPercent}%` }}
+                />
+                <span
+                  className="investments-split__locked"
+                  style={{ width: `${lockedPercent}%` }}
+                />
+              </div>
+              <div className="investments-split__legend">
+                <span>
+                  <span
+                    className="investments-split__dot investments-split__dot--liquid"
+                    aria-hidden="true"
+                  />
+                  Liquid {formatINR(liquidValue)} · {formatRatio(liquidPercent)}
+                </span>
+                <span>
+                  <span
+                    className="investments-split__dot investments-split__dot--locked"
+                    aria-hidden="true"
+                  />
+                  Locked {formatINR(lockedValue)} · {formatRatio(lockedPercent)}
+                </span>
+              </div>
             </div>
-            <div className="empty-desc">
-              {searchTerm
-                ? 'Try another name, category, or type, or clear the search.'
-                : activeFilter
-                  ? `No investments tagged with ${activeFilter}.`
-                  : 'Add mutual funds, stocks, NPS, FDs and more — or import your CAS PDF for live NAV pricing.'}
+          </MetricCard>
+        </div>
+      ) : null}
+
+      {showImportStrip ? (
+        <div className="investments-import">
+          <ImportStrip
+            state={importState.state}
+            action={importState.action}
+            message={importState.message}
+            summary={importState.summary}
+            onSyncZerodha={connectZerodha}
+            onImportCas={openCasImport}
+            onRetry={retryImport}
+          />
+        </div>
+      ) : null}
+
+      {hasPortfolio ? (
+        <section className="investments-controls" aria-label="Find and filter holdings">
+          <div className="investments-controls__top">
+            {searchControl}
+            <SegmentedControl
+              options={SOURCE_OPTIONS}
+              value={sourceFilter}
+              onChange={setSourceFilter}
+              ariaLabel="Filter by source"
+              className="investments-source"
+            />
+          </div>
+
+          <div className="investments-controls__row">
+            <span className="investments-controls__caption">Type</span>
+            <div className="investments-controls__chips">
+              <FilterChipRow label="Filter by asset type">
+                <FilterChip active={!typeGroupKey} onClick={() => setTypeGroupKey('')}>
+                  All types
+                </FilterChip>
+                {GROUP_DEFS.map(group => (
+                  <FilterChip
+                    key={group.key}
+                    active={typeGroupKey === group.key}
+                    onClick={() => setTypeGroupKey(group.key)}
+                  >
+                    {group.label}
+                  </FilterChip>
+                ))}
+              </FilterChipRow>
             </div>
           </div>
+
+          <div className="investments-controls__row">
+            <span className="investments-controls__caption">Category</span>
+            <div className="investments-controls__chips">
+              <FilterChipRow label="Filter by category">
+                <FilterChip active={!categoryFilter} onClick={() => selectCategory('')}>
+                  All categories
+                </FilterChip>
+                {CATEGORY_FILTERS.map(category => (
+                  <FilterChip
+                    key={category}
+                    active={categoryFilter === category}
+                    onClick={() => selectCategory(category)}
+                  >
+                    {humanizeCategory(category)}
+                  </FilterChip>
+                ))}
+              </FilterChipRow>
+            </div>
+            <div className="investments-sort">
+              <label className="investments-sort__label" htmlFor="investments-sort">
+                Sort
+              </label>
+              <select
+                id="investments-sort"
+                className="investments-sort__select"
+                value={sortBy}
+                onChange={handleSortChange}
+              >
+                {SORT_OPTIONS.map(option => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="investments-sort__direction"
+                aria-label={directionLabel}
+                onClick={toggleDirection}
+                disabled={sortBy === 'default'}
+              >
+                <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
+      {!hasPortfolio ? (
+        <div className="investments-empty">
+          <EmptyState
+            icon="◇"
+            title="No investments yet"
+            description="Add holdings by hand, sync Zerodha, or import your CAS PDF to start tracking your portfolio."
+            action={
+              <div className="investments-empty__actions">
+                <Button onClick={openAdd}>Add holding</Button>
+                <Button variant="secondary" onClick={connectZerodha} loading={zerodhaBusy}>
+                  Sync Zerodha
+                </Button>
+                <Button variant="secondary" onClick={() => openCasImport(null)}>
+                  Import CAS PDF
+                </Button>
+              </div>
+            }
+          />
+        </div>
+      ) : groups.length === 0 ? (
+        <div className="investments-empty">
+          <EmptyState
+            icon="⌕"
+            title="No holdings match"
+            description="Try a different search or clear the filters to see your whole portfolio."
+            action={<Button onClick={clearFilters}>Clear filters</Button>}
+          />
         </div>
       ) : (
-        groups.map(([type, investments]) => {
-          const invested = investments.reduce(
-            (sum, inv) => sum + (inv.investedValueINR ?? inv.investedValue ?? 0),
-            0,
-          )
-          const current = investments.reduce(
-            (sum, inv) => sum + (inv.currentValueINR ?? inv.currentValue ?? 0),
-            0,
-          )
-          const groupGain = current - invested
-          const expanded = !!expandedTypes[type]
-          return (
-            <section className="investment-group" key={type}>
-              <button
-                className="investment-group-header"
-                type="button"
-                aria-expanded={expanded}
-                onClick={() =>
-                  setExpandedTypes(previous => ({ ...previous, [type]: !previous[type] }))
-                }
-              >
-                <GroupName type={type} count={investments.length} />
-                <span className="investment-group-stat">
-                  <small>Invested</small>
-                  <strong>{formatINR(invested)}</strong>
-                </span>
-                <span className="investment-group-stat">
-                  <small>Current value</small>
-                  <strong>{formatINR(current)}</strong>
-                </span>
-                <span className="investment-group-stat">
-                  <small>Allocation</small>
-                  <strong>{allocation(current)}</strong>
-                </span>
-                <span
-                  className={`investment-group-stat ${groupGain >= 0 ? 'text-gain' : 'text-loss'}`}
-                >
-                  <small>Gain / Loss</small>
-                  <strong>
-                    {groupGain >= 0 ? '+' : ''}
-                    {formatINR(groupGain)}
-                  </strong>
-                </span>
-              </button>
-              {expanded &&
-                (isMobile ? (
-                  <div className="accordion-list">
-                    {investments.map(inv => {
-                      const invInr = inv.investedValueINR ?? inv.investedValue ?? 0
-                      const curInr = inv.currentValueINR ?? inv.currentValue ?? 0
-                      const gain = curInr - invInr
-                      const pct = invInr ? (gain / invInr) * 100 : 0
-                      const isCas = inv.source === 'CAS_IMPORT'
-                      return (
-                        <MobileAccordionRow
-                          key={inv.id}
-                          summaryLeft={
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '0.25rem',
-                                alignItems: 'flex-start',
-                              }}
-                            >
-                              <span style={{ fontWeight: 600 }}>
-                                {inv.name}
-                                <NavBadge inv={inv} />
-                              </span>
-                              <span
-                                className={typeBadge(inv.investmentType)}
-                                style={{ alignSelf: 'flex-start' }}
-                              >
-                                {inv.investmentType}
-                              </span>
-                            </div>
-                          }
-                          summaryRight={
-                            <span>
-                              {formatINR(curInr)} · {allocation(curInr)}
-                            </span>
-                          }
-                          actions={
-                            <>
-                              {isCas && inv.transactionsLinked && (
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => setTxnModal({ open: true, investment: inv })}
-                                >
-                                  📜 Txns
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="btn btn-ghost btn-sm"
-                                onClick={() => openEdit(inv)}
-                              >
-                                {isCas ? '🏷️ Tags' : 'Edit'}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn btn-danger btn-sm"
-                                onClick={() => del(inv.id)}
-                              >
-                                Del
-                              </button>
-                            </>
-                          }
-                        >
-                          <span className="accordion-detail-label">Invested</span>
-                          <span>{formatCompact(inv.investedValue, inv.currency)}</span>
-
-                          <span className="accordion-detail-label">Current (INR)</span>
-                          <span>{formatINR(curInr)}</span>
-
-                          {isCas && inv.units != null && (
-                            <>
-                              <span className="accordion-detail-label">Units</span>
-                              <span>{inv.units?.toFixed(3)}</span>
-                              <span className="accordion-detail-label">Latest NAV</span>
-                              <span>{inv.latestNav ? `₹${inv.latestNav.toFixed(4)}` : '—'}</span>
-                            </>
-                          )}
-
-                          <span className="accordion-detail-label">Currency</span>
-                          <span>{inv.currency}</span>
-
-                          <span className="accordion-detail-label">Categories</span>
-                          <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                            {(inv.categories || []).map(c => (
-                              <span key={c} className="badge badge--default">
-                                {c}
-                              </span>
-                            ))}
-                          </div>
-
-                          <span className="accordion-detail-label">Gain / Loss</span>
-                          <span className={gain >= 0 ? 'text-gain' : 'text-loss'}>
-                            {formatINR(gain)} ({formatPercent(pct)})
-                          </span>
-                        </MobileAccordionRow>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th
-                            aria-sort={
-                              sortBy === 'name'
-                                ? sortDirection === 'asc'
-                                  ? 'ascending'
-                                  : 'descending'
-                                : 'none'
-                            }
-                          >
-                            {sortButton('name', 'Name')}
-                          </th>
-                          <th>Type</th>
-                          <th>Invested</th>
-                          <th
-                            aria-sort={
-                              sortBy === 'current'
-                                ? sortDirection === 'asc'
-                                  ? 'ascending'
-                                  : 'descending'
-                                : 'none'
-                            }
-                          >
-                            {sortButton('current', 'Current (INR)')}
-                          </th>
-                          <th>Allocation</th>
-                          <th>Currency</th>
-                          <th>Categories</th>
-                          <th
-                            aria-sort={
-                              sortBy === 'gain'
-                                ? sortDirection === 'asc'
-                                  ? 'ascending'
-                                  : 'descending'
-                                : 'none'
-                            }
-                          >
-                            {sortButton('gain', 'Gain / Loss')}
-                          </th>
-                          <th aria-label="Actions" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {investments.map(inv => {
-                          const invInr = inv.investedValueINR ?? inv.investedValue ?? 0
-                          const curInr = inv.currentValueINR ?? inv.currentValue ?? 0
-                          const gain = curInr - invInr
-                          const pct = invInr ? (gain / invInr) * 100 : 0
-                          const isCas = inv.source === 'CAS_IMPORT'
-                          return (
-                            <tr key={inv.id}>
-                              <td style={{ fontWeight: 600 }}>
-                                {inv.name}
-                                <NavBadge inv={inv} />
-                                {isCas && inv.amc && (
-                                  <div
-                                    style={{
-                                      fontSize: '0.7rem',
-                                      color: 'var(--color-text-secondary)',
-                                      marginTop: 2,
-                                    }}
-                                  >
-                                    {inv.amc}
-                                  </div>
-                                )}
-                              </td>
-                              <td>
-                                <span className={typeBadge(inv.investmentType)}>
-                                  {inv.investmentType}
-                                </span>
-                              </td>
-                              <td>{formatCompact(inv.investedValue, inv.currency)}</td>
-                              <td>
-                                {formatINR(curInr)}
-                                {isCas && inv.navDate && (
-                                  <div
-                                    style={{
-                                      fontSize: '0.7rem',
-                                      color: 'var(--color-text-secondary)',
-                                    }}
-                                  >
-                                    {inv.units?.toFixed(3)} units @ ₹{inv.latestNav?.toFixed(4)}
-                                  </div>
-                                )}
-                              </td>
-                              <td>{allocation(curInr)}</td>
-                              <td style={{ color: 'var(--color-text-secondary)' }}>
-                                {inv.currency}
-                              </td>
-                              <td>
-                                <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                                  {(inv.categories || []).map(c => (
-                                    <span key={c} className="badge badge--default">
-                                      {c}
-                                    </span>
-                                  ))}
-                                </div>
-                              </td>
-                              <td className={gain >= 0 ? 'text-gain' : 'text-loss'}>
-                                {formatINR(gain)} ({formatPercent(pct)})
-                              </td>
-                              <td>
-                                <div className="actions-cell">
-                                  {isCas && inv.transactionsLinked && (
-                                    <button
-                                      type="button"
-                                      className="btn btn-ghost btn-sm"
-                                      onClick={() => setTxnModal({ open: true, investment: inv })}
-                                    >
-                                      📜 Txns
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() => openEdit(inv)}
-                                  >
-                                    {isCas ? '🏷️ Tags' : 'Edit'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-danger btn-sm"
-                                    onClick={() => del(inv.id)}
-                                  >
-                                    Del
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-            </section>
-          )
-        })
+        <div className="investments-groups">
+          {groups.map((group, index) => (
+            <HoldingGroup
+              key={group.key}
+              type={group.key}
+              holdings={group.holdings}
+              defaultOpen={index === 0}
+              onHistory={openHistory}
+              onEdit={openEdit}
+              onDelete={askDelete}
+            />
+          ))}
+        </div>
       )}
 
-      {/* Add/Edit Investment Modal */}
-      <Modal
-        open={modal.open}
-        title={
-          modal.casEdit
-            ? '🏷️ Edit Type & Categories'
-            : modal.item
-              ? 'Edit Investment'
-              : 'Add Investment'
-        }
-        onClose={close}
-      >
-        <div className="form-grid">
-          {/* Name — read-only for CAS */}
-          <div className="form-field form-field--span2">
-            <label htmlFor="name" className="form-label">
-              Name {!modal.casEdit && '*'}
-            </label>
-            <input
-              id="name"
-              className="form-input"
-              placeholder="e.g. Mutual funds"
-              value={form.name}
-              readOnly={modal.casEdit}
-              style={modal.casEdit ? { opacity: 0.55, cursor: 'not-allowed' } : {}}
-              onChange={e => !modal.casEdit && setForm(f => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-
-          {/* Type — always editable */}
-          <div className="form-field">
-            <label htmlFor="type" className="form-label">
-              Type *
-            </label>
-            <select
-              id="type"
-              className="form-select"
-              value={form.investmentType}
-              onChange={e => setForm(f => ({ ...f, investmentType: e.target.value }))}
-            >
-              {TYPES.map(t => (
-                <option key={t} value={t}>
-                  {t}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Currency — read-only for CAS */}
-          <div className="form-field">
-            <label htmlFor="currency" className="form-label">
-              Currency
-            </label>
-            <input
-              id="currency"
-              className="form-input"
-              placeholder="INR"
-              value={form.currency}
-              maxLength={3}
-              readOnly={modal.casEdit}
-              style={modal.casEdit ? { opacity: 0.55, cursor: 'not-allowed' } : {}}
-              onChange={e =>
-                !modal.casEdit && setForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))
-              }
-            />
-          </div>
-
-          {/* Invested / Current — hidden for CAS (NAV-managed) */}
-          {!modal.casEdit && (
-            <>
-              <div className="form-field">
-                <label htmlFor="invested-value" className="form-label">
-                  Invested Value *
-                </label>
-                <input
-                  id="invested-value"
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  value={form.investedValue}
-                  onChange={e => setForm(f => ({ ...f, investedValue: e.target.value }))}
-                />
-              </div>
-              <div className="form-field">
-                <label htmlFor="current-value-in" className="form-label">
-                  Current Value * (in {form.currency || 'INR'})
-                </label>
-                <input
-                  id="current-value-in"
-                  className="form-input"
-                  type="number"
-                  min="0"
-                  placeholder="0"
-                  value={form.currentValue}
-                  onChange={e => setForm(f => ({ ...f, currentValue: e.target.value }))}
-                />
-              </div>
-            </>
-          )}
-
-          {/* CAS info note */}
-          {modal.casEdit && (
-            <div className="form-field form-field--span2">
-              <div
-                style={{
-                  padding: '0.6rem 0.875rem',
-                  borderRadius: 8,
-                  fontSize: '0.8rem',
-                  background: 'rgba(99,102,241,0.08)',
-                  border: '1px solid rgba(99,102,241,0.2)',
-                  color: 'var(--color-text-secondary)',
-                }}
-              >
-                ⚡ Values and units are managed automatically via live NAV. Only{' '}
-                <strong>Type</strong> and <strong>Categories</strong> can be customised.
-              </div>
-            </div>
-          )}
-
-          {/* Categories — always editable */}
-          <div className="form-field form-field--span2">
-            <span className="form-label">Categories</span>
-            <div className="categories-grid">
-              {CATS.map(cat => (
-                <label
-                  key={cat}
-                  className={`category-check${form.categories.includes(cat) ? ' checked' : ''}`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={form.categories.includes(cat)}
-                    onChange={() => toggle(cat)}
-                  />
-                  {cat}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-        {err && <div className="form-error">{err}</div>}
-        <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={close}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : modal.item ? 'Update' : 'Add'}
-          </button>
-        </div>
-      </Modal>
-
-      {/* CAS Import Modal */}
-      <CasDropZone open={casOpen} onClose={() => setCasOpen(false)} onImported={() => reload()} />
-
-      {/* Transaction History Modal */}
-      <TransactionHistoryModal
-        open={txnModal.open}
-        investment={txnModal.investment}
-        onClose={() => setTxnModal({ open: false, investment: null })}
+      <InvestmentFormModal
+        open={formState.open}
+        initial={formState.initial}
+        onClose={closeForm}
+        onSubmit={handleFormSubmit}
+        submitting={formState.submitting}
+        error={formState.error}
       />
-    </>
+
+      <ConfirmDialog
+        open={confirm.open}
+        title="Delete investment?"
+        message={
+          confirm.holding ? `Delete ${confirm.holding.name}? This can't be undone.` : undefined
+        }
+        confirmLabel="Delete"
+        destructive
+        busy={confirm.busy}
+        onConfirm={confirmDelete}
+        onCancel={cancelDelete}
+      />
+
+      <TransactionHistoryModal
+        open={history.open}
+        investment={history.holding}
+        onClose={closeHistory}
+      />
+
+      <CasDropZone
+        open={casOpen}
+        initialFile={casFile}
+        onClose={closeCas}
+        onImported={reload}
+        onStatus={handleCasStatus}
+      />
+    </div>
   )
 }

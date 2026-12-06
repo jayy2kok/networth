@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import * as profileApi from '../../services/profile'
 import Modal from './Modal'
 
@@ -8,11 +8,13 @@ import Modal from './Modal'
  * and calls the /api/cas/import endpoint.
  *
  * Props:
- *   open     — boolean
- *   onClose  — fn()
- *   onImported — fn(result) called after successful import
+ *   open        — boolean
+ *   initialFile — optional File to pre-load (e.g. dropped on the ImportStrip)
+ *   onClose     — fn()
+ *   onImported  — fn(result) called after successful import
+ *   onStatus    — fn({ state, message, summary }) reporting upload progress
  */
-export default function CasDropZone({ open, onClose, onImported }) {
+export default function CasDropZone({ open, initialFile, onClose, onImported, onStatus }) {
   const [file, setFile] = useState(null)
   const [password, setPassword] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -21,6 +23,29 @@ export default function CasDropZone({ open, onClose, onImported }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
+
+  // Seed (or clear) the chosen file each time the dialog opens.
+  useEffect(() => {
+    if (!open) return
+    setResult(null)
+    setProgress(0)
+    setError(null)
+    if (!initialFile) {
+      setFile(null)
+      return
+    }
+    if (!initialFile.name.toLowerCase().endsWith('.pdf')) {
+      setFile(null)
+      setError('Only PDF files are supported.')
+      return
+    }
+    if (initialFile.size > 20 * 1024 * 1024) {
+      setFile(null)
+      setError('File is too large (max 20 MB).')
+      return
+    }
+    setFile(initialFile)
+  }, [open, initialFile])
 
   const reset = () => {
     setFile(null)
@@ -78,20 +103,33 @@ export default function CasDropZone({ open, onClose, onImported }) {
     setUploading(true)
     setError(null)
     setProgress(10)
+    onStatus?.({ state: 'uploading', message: 'Uploading your CAS PDF…' })
 
     // Simulate progress while waiting
     const ticker = setInterval(() => {
       setProgress(p => Math.min(p + 10, 85))
     }, 600)
+    const parsingTimer = window.setTimeout(() => {
+      onStatus?.({ state: 'parsing', message: 'Parsing your statement…' })
+    }, 1200)
 
     try {
       const res = await profileApi.importCAS(file, password.trim())
+      window.clearTimeout(parsingTimer)
       clearInterval(ticker)
       setProgress(100)
       setResult(res)
+      const summary = `${(res.schemesImported || 0) + (res.schemesUpdated || 0)} schemes, ${res.transactionsAdded || 0} transactions`
+      onStatus?.({
+        state: res.warnings?.length > 0 ? 'partial' : 'success',
+        summary,
+      })
     } catch (e) {
+      window.clearTimeout(parsingTimer)
       clearInterval(ticker)
-      setError(e.response?.data?.message || 'Import failed. Check the password or try again.')
+      const message = e.response?.data?.message || 'Import failed. Check the password or try again.'
+      setError(message)
+      onStatus?.({ state: 'error', message })
     } finally {
       setUploading(false)
     }
