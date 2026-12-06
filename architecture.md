@@ -1,8 +1,8 @@
 # Personal Net Worth Calculator — Architecture
 
-**Status:** living document, reflects the implemented system (branch `master`, 2026-12-06).
-The original phased build plan and historical design notes are archived under
-[`docs/`](docs/README.md). Detailed plans for in-flight work live in `docs/plans/`.
+**Status:** living document, reflects the implemented system (2026-12; production deployed
+and E2E verified). The original phased build plan and historical design notes are archived
+under [`docs/`](docs/README.md). Detailed plans for in-flight work live in `docs/plans/`.
 
 Companion living documents: [`requirements.md`](requirements.md) (functional scope & status),
 [`ERD.md`](ERD.md) (data model), [`TODO.md`](TODO.md) (open work).
@@ -17,7 +17,7 @@ AI-assistant access, and a scheduled news analyzer.
 
 ```mermaid
 flowchart LR
-    subgraph Prod["Production (target topology)"]
+    subgraph Prod["Production (live: Vercel + Coolify/Oracle + Atlas)"]
         Vercel["Vercel<br/>React SPA"]
         Traefik["Coolify Traefik<br/>(Oracle ARM64, DuckDNS TLS)"]
         subgraph Coolify["Coolify stack"]
@@ -325,13 +325,13 @@ Two topologies:
 - **Local dev** (`docker-compose.yml`): frontend :5050, backend :6060 (`SPRING_PROFILES_ACTIVE=dev` —
   dummy user, no OAuth required), sidecar :7070, mcp-server :8080 (loopback-bound), MongoDB
   external via `.env`.
-- **Production** (`deploy/coolify/docker-compose.yml`): Coolify on Oracle Free ARM64 runs
-  backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`; frontend on Vercel with
-  `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI` (read/write) and
-  `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`, Swagger disabled,
-  healthchecks on `/api/health`. Full provisioning + verification checklist:
-  [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md)
-  and [TODO.md](TODO.md) milestone 1.
+- **Production — live & E2E verified** (`deploy/coolify/docker-compose.yml`): Coolify on
+  Oracle Free ARM64 runs backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`;
+  frontend on Vercel with `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI`
+  (read/write) and `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`,
+  Swagger disabled, healthchecks on `/api/health`. Verified end-to-end (2026-12): Google
+  sign-in with the allowlisted account, zero CORS errors, and CAS PDF uploads through Coolify
+  to Atlas. Reference: [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md).
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
 transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via

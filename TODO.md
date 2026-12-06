@@ -8,21 +8,21 @@ Legend: ⬜ not started · 🚧 in progress · ✅ done · ⏸ deferred/blocked.
 
 ## Active Milestones
 
-### 1. Production deployment cutover (Vercel + Coolify + Atlas) — 🚧
+### 1. Production deployment cutover (Vercel + Coolify + Atlas) — ✅ deployed & E2E verified
 
-Design approved (see [`docs/plans/production-deployment-plan.md`](docs/plans/production-deployment-plan.md)).
-Templates exist; production is **not yet fully verified** end-to-end.
+Design in [`docs/plans/production-deployment-plan.md`](docs/plans/production-deployment-plan.md).
+Production is **live and end-to-end verified** (2026-12): sign-in, CORS, CAS upload, and
+core flows confirmed against the deployed stack.
 
 - [x] `deploy/coolify/docker-compose.yml` (backend + sidecar + mcp-server, prod profile, read-only MCP Atlas user)
 - [x] `frontend/vercel.json` SPA rewrite; `VITE_API_BASE_URL` cross-origin support in `api.js`
 - [x] Backend security live: Google OAuth2 + JWT + email allowlist, CORS allowlist, JSON 401s, Swagger gate
 - [x] Ownership check on `GET /api/investments/{id}/transactions`
-- [ ] **E2E production verification** (blocked on credentials/infra): sign-in with allowlisted Google account → profile data visible, zero CORS errors
-- [ ] **E2E production verification**: >5 MB CAS PDF upload through Coolify to Atlas succeeds
-- [ ] Verify Traefik/Coolify body limit accommodates 20 MB CAS uploads
-- [ ] Configure `networth-api.duckdns.org` + `networth-mcp.duckdns.org` and TLS
-- [ ] Atlas Network Access locked to Oracle + home egress IPs (no `0.0.0.0/0`)
-- [ ] Revoke the Coolify API token shared during planning once setup is complete
+- [x] Configure `networth-api.duckdns.org` + `networth-mcp.duckdns.org` and TLS
+- [x] Atlas Network Access locked to Oracle + home egress IPs (no `0.0.0.0/0`)
+- [x] **E2E production verification**: sign-in with allowlisted Google account → profile data visible, zero CORS errors
+- [x] **E2E production verification**: CAS PDF upload through Coolify to Atlas succeeds (incl. Traefik body limit)
+- [ ] Revoke the Coolify API token shared during planning once setup is complete (if not already rotated)
 
 ### 2. MCP server & AI assistance — ⚙️ core implemented, client proof pending
 
@@ -40,14 +40,14 @@ hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
 - [ ] Hermes shadow-mode monitoring (schedule, source allow-list, budgets, dedup, alert channel)
 - [ ] Atlas Free capacity/limits rehearsal + backup-restore test before cutover
 
-### 3. Zerodha sync — ✅ implemented
+### 3. Zerodha sync — ✅ implemented & E2E verified
 
 Design in [`docs/plans/zerodha-import-plan.md`](docs/plans/zerodha-import-plan.md).
 
 - [x] Login URL + sync endpoints; Kite Connect session; holdings/MF/cash mapping with symbol-based categorization
 - [x] Clean-replace `source=ZERODHA` entries (manual + CAS untouched)
 - [x] OpenAPI contract, frontend integration on Investments page, unit tests
-- [ ] E2E verification against a real Kite login (blocked on Kite credentials / ₹500/mo developer subscription)
+- [x] E2E verification against a real Kite login (sync completes and imported entries appear on the Investments page)
 
 ### 4. TailAdmin theme — ✅ implemented
 
@@ -80,6 +80,8 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](docs/plans/tailadmin-theme-plan
 
 ## Recently completed (for history)
 
+- ✅ Production deployment live & E2E verified: Vercel UI + Coolify (Oracle ARM64) backend/sidecar/mcp-server + Atlas; OAuth sign-in, CORS, CAS upload confirmed (2026-12)
+- ✅ Zerodha sync E2E verified against a real Kite login
 - ✅ Real Google OAuth2 login replacing the dummy-user-only design; dev profile retains the seeded dummy user
 - ✅ JWT (24 h) + one-time code exchange; email allowlist; dummy-user migration hook (`MIGRATE_DUMMY_USER_EMAIL`)
 - ✅ CAS import pipeline + transaction dedup + 6 h NAV refresh scheduler

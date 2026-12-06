@@ -1,12 +1,12 @@
 # Production Deployment Plan — Vercel (UI) + Coolify / Oracle ARM64 (Backend & MCP)
 
-> **Status:** 🚧 **Approved design; templates done; production not yet executed.** Security,
-> CORS, ownership checks, `vercel.json`, `VITE_API_BASE_URL`, and `deploy/coolify/docker-compose.yml`
-> are implemented. The remaining external provisioning + post-deploy verification is tracked in
-> [TODO.md](../../TODO.md) — see [architecture.md](../../architecture.md) §8.
+> **Status:** ✅ **Deployed & E2E verified (2026-12).** Sign-in with the allowlisted Google
+> account, CORS behavior, and CAS PDF upload through Coolify to Atlas are confirmed in
+> production. `deploy/coolify/docker-compose.yml`, `frontend/vercel.json`, and the security
+> stack are live. See [architecture.md](../../architecture.md) §8 and
+> [TODO.md](../../TODO.md) milestone 1 for the one remaining hygiene item (token rotation).
 
-**Date:** 2026-12-05  
-**Status:** Approved design plan; **not yet executed**.  
+**Date:** 2026-12-05 (deployed & verified 2026-12 — see status above)  
 **Goal:** Deploy Networth to production at **$0/month** infrastructure cost using **Vercel Hobby** for the React UI, **Coolify** on the existing **Oracle Cloud Free Tier (`arm64`)** instance for the backend, CAS sidecar, and MCP server, **DuckDNS** for HTTPS domains, **Google OAuth 2.0 + JWT** for authentication, and **MongoDB Atlas M0** for storage.
 
 ---

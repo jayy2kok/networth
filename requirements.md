@@ -40,7 +40,7 @@ and automated portfolio-news monitoring.
 | ID | Requirement | Status |
 |---|---|---|
 | IMP-1 | CAS PDF import: upload consolidated account statement to a FastAPI sidecar (`casparser`), parse MF holdings and transactions, deduplicate on re-import, and link transactions to investments. | ✅ |
-| IMP-2 | Zerodha Kite Connect sync: import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. | ✅ |
+| IMP-2 | Zerodha Kite Connect sync: import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. E2E verified against a real Kite login. | ✅ |
 | IMP-3 | Live MF NAV pricing from mfapi.in, cached in `mf_nav_cache`; scheduled refresh every 6 h plus on-demand refresh endpoint. | ✅ |
 | IMP-4 | FX rates for INR conversion from open.er-api.com with 1 h cache; fallback to stored value on failure. | ✅ |
 
@@ -95,7 +95,7 @@ and automated portfolio-news monitoring.
 |---|---|---|
 | NFR-1 | **Security**: JWT-protected `/api/**` (JSON 401, not redirects), stateless sessions, CORS restricted to configured origins, Swagger toggleable via env for prod. | ✅ |
 | NFR-2 | **Contract-first API**: `backend/api/networth-api.yaml` is the source of truth; build-time OpenAPI model generation; springdoc Swagger UI. | ✅ |
-| NFR-3 | **Self-hosted / $0 infra**: Vercel Hobby (UI) + Coolify on Oracle Free ARM64 (backend, sidecar, MCP) + MongoDB Atlas M0 + DuckDNS TLS. | 🚧 (templates ready; production verification pending) |
+| NFR-3 | **Self-hosted / $0 infra**: Vercel Hobby (UI) + Coolify on Oracle Free ARM64 (backend, sidecar, MCP) + MongoDB Atlas M0 + DuckDNS TLS. | ✅ (deployed; E2E verified 2026-12) |
 | NFR-4 | **Stack currency**: backend Java 25 / Spring Boot 4.1.x; mcp-server Spring Boot 3.5.8 (Spring AI 1.1.2 requirement); React 19 / Vite 6 / Tailwind v4 / MongoDB 7.x — no deprecated APIs. | ✅ |
 | NFR-5 | **Testing**: high-signal unit/integration tests for security, ownership, sync mapping, MCP keys, news matching; E2E verification before completion claims. | ✅ (backend suites) |
 | NFR-6 | **Documentation**: living docs at repo root (`requirements.md`, `architecture.md`, `ERD.md`, `TODO.md`) kept in sync with code, with Mermaid diagrams. | ✅ |
