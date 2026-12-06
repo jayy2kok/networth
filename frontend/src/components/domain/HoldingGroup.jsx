@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import useIsMobile from '../../hooks/useIsMobile'
 import { formatINR, formatPercent } from '../../utils/formatCurrency'
 import HoldingRow from './HoldingRow'
@@ -40,10 +40,13 @@ export default function HoldingGroup({
 }) {
   const isMobile = useIsMobile()
   const [open, setOpen] = useState(defaultOpen)
+  // Once the user toggles a group, later defaultOpen recalculations (e.g. the
+  // filter changing which groups exist) must not collapse their choice.
+  const userToggled = useRef(false)
   const panelId = useId()
 
   useEffect(() => {
-    setOpen(defaultOpen)
+    if (!userToggled.current) setOpen(defaultOpen)
   }, [defaultOpen])
 
   if (holdings.length === 0) return null
@@ -59,7 +62,10 @@ export default function HoldingGroup({
         className="holding-group__header"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen(current => !current)}
+        onClick={() => {
+          userToggled.current = true
+          setOpen(current => !current)
+        }}
       >
         <span className={`holding-group__chevron${chevronOpen}`} aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 20 20" fill="none">

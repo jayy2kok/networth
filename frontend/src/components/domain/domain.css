@@ -782,6 +782,36 @@
   text-decoration: underline;
 }
 
+/* Names break only between words unless a word truly cannot fit; keep the
+   holding-name column wide enough that "Opportunities" never splits (v2a). */
+.holding-row__title {
+  overflow-wrap: break-word;
+}
+
+.holding-table th:first-child,
+.holding-table td:first-child {
+  min-width: 9rem;
+}
+
+/* Touch targets for domain-specific controls (design.md §14). */
+@media (max-width: 767px), (pointer: coarse) {
+  .holding-group__header {
+    min-height: var(--tap-target);
+  }
+
+  .news-title--button {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap-target);
+  }
+
+  .news-footer .news-open {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap-target);
+  }
+}
+
 /* ── MCP key row ─────────────────────────────────────────────────────────── */
 .mcp-key-row {
   display: flex;

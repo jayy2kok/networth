@@ -603,6 +603,7 @@ export default function DashboardPage() {
                       paddingAngle={2}
                       stroke="var(--color-surface-card)"
                       strokeWidth={2}
+                      animationBegin={0}
                       animationDuration={200}
                     >
                       {expenseChartData.map(item => (

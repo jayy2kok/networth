@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import Navbar from './Navbar'
 import Sidebar, { NavIcon } from './Sidebar'
@@ -28,6 +28,11 @@ export default function PageContainer({ children }) {
   const { pathname } = useLocation()
   const { isDark, toggleTheme } = useTheme()
   const { user, hasToken, logout } = useAuth()
+
+  // SPA navigations keep the previous scroll offset; start each route at the top.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
 
   const moreActive = MORE_ROUTES.some(
     route => pathname === route || pathname.startsWith(`${route}/`),

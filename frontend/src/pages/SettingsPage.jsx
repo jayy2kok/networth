@@ -288,6 +288,7 @@ function AppearanceSection({ reducedMotion, onReducedMotionChange }) {
           Theme
         </span>
         <div
+          id="settings-theme"
           className="settings-theme-row__control"
           role="group"
           aria-labelledby="settings-theme-label"

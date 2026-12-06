@@ -210,6 +210,9 @@
 }
 
 .news-detail__footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
   padding-top: var(--space-3);
   color: var(--color-positive);
   font-size: var(--text-body-sm);
