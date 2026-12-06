@@ -44,6 +44,23 @@
   margin-top: var(--space-2);
 }
 
+/* Theme switcher — labelled control group (SegmentedControl has no single
+ * focusable element, so a group labelled by the theme label replaces the
+ * broken Field htmlFor link; design.md §11.9). */
+.settings-theme-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--tap-target);
+  margin-top: var(--space-3);
+}
+
+.settings-theme-row .field__label {
+  margin: 0;
+}
+
 /* FIRE formula helpers */
 .settings-formula-list {
   display: grid;
@@ -76,70 +93,16 @@
 }
 
 /* MCP keys */
-.settings-key-cell {
+.settings-key-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.settings-key-label {
-  font-weight: 600;
-}
-
-.settings-key-id {
-  font-family: var(--font-mono);
-  font-size: var(--text-label-sm);
-  color: var(--color-text-muted);
-  overflow-wrap: anywhere;
-}
-
-.settings-key-scopes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.settings-key-scopes--static {
-  margin-top: var(--space-3);
+  gap: var(--space-2);
 }
 
 .settings-key-loading {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.settings-modal-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.settings-secret__warning {
-  margin: 0 0 var(--space-3);
-  font-size: var(--text-body-sm);
-  font-weight: 600;
-  color: var(--color-warning);
-}
-
-.settings-secret__code {
-  display: block;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-high);
-  font-family: var(--font-mono);
-  font-size: var(--text-body-sm);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-.settings-secret__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-4);
 }
 
 .settings-link {
@@ -168,13 +131,4 @@
     flex-direction: column;
     align-items: stretch;
   }
-}
-
-/* Reduced motion (Settings > Appearance) — kills decorative animation app-wide. */
-html[data-reduced-motion='true'] *,
-html[data-reduced-motion='true'] *::before,
-html[data-reduced-motion='true'] *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
 }
