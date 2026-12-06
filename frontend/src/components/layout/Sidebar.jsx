@@ -1,5 +1,8 @@
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import { useDashboard } from '../../hooks/useDashboard'
+import { useTheme } from '../../hooks/useTheme'
+import { formatINR } from '../../utils/formatCurrency'
 
 /*
  * Adapted from TailAdmin's app-layout/sidebar at revision
@@ -97,6 +100,13 @@ const ICONS = {
       <path d="M21 12H9" />
     </>
   ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.4" />
+      <circle cx="12" cy="12" r="1.4" />
+      <circle cx="19" cy="12" r="1.4" />
+    </>
+  ),
 }
 
 export function NavIcon({ name }) {
@@ -117,20 +127,43 @@ export function NavIcon({ name }) {
   )
 }
 
+function NavItem({ item }) {
+  return (
+    <NavLink
+      to={item.to}
+      end={item.end}
+      className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
+      aria-label={item.label}
+      title={item.label}
+    >
+      <span className="nav-icon">
+        <NavIcon name={item.icon} />
+      </span>
+      <span className="nav-label">{item.label}</span>
+    </NavLink>
+  )
+}
+
 export default function Sidebar() {
   const { user, hasToken, logout } = useAuth()
+  const { theme, isDark, toggleTheme } = useTheme()
+  const { summary, loading: netWorthLoading } = useDashboard()
+
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || 'Account'
     : 'Account'
   const initial = (user?.firstName?.[0] || user?.email?.[0] || 'U').toUpperCase()
   const showSignOut = Boolean(user || hasToken)
 
+  const fireProgress =
+    summary && typeof summary.fireProgress === 'number' ? summary.fireProgress : null
+
   return (
-    <nav className="sidebar">
+    <nav className="sidebar" aria-label="Primary">
       {/* Logo */}
       <div className="sidebar-logo">
         <div className="sidebar-logo-mark">₹</div>
-        <div>
+        <div className="sidebar-logo-copy">
           <div className="sidebar-logo-name">NetWorth</div>
           <span className="sidebar-logo-tagline">Finance Tracker</span>
         </div>
@@ -140,17 +173,7 @@ export default function Sidebar() {
       <div className="sidebar-section">
         <div className="sidebar-section-label">Main</div>
         {MAIN_NAV.map(item => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
-          >
-            <span className="nav-icon">
-              <NavIcon name={item.icon} />
-            </span>
-            {item.label}
-          </NavLink>
+          <NavItem key={item.to} item={item} />
         ))}
       </div>
 
@@ -160,21 +183,51 @@ export default function Sidebar() {
       <div className="sidebar-section">
         <div className="sidebar-section-label">Account</div>
         {ACCOUNT_NAV.map(item => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            className={({ isActive }) => (isActive ? 'nav-item active' : 'nav-item')}
-          >
-            <span className="nav-icon">
-              <NavIcon name={item.icon} />
-            </span>
-            {item.label}
-          </NavLink>
+          <NavItem key={item.to} item={item} />
         ))}
       </div>
 
-      {/* User chip */}
       <div className="sidebar-footer">
+        {/* Live net-worth mini card */}
+        <NavLink
+          to="/"
+          end
+          className="sidebar-networth"
+          aria-label="Open dashboard"
+          title="Open dashboard"
+        >
+          <span className="sidebar-networth-label">Net worth</span>
+          {netWorthLoading ? (
+            <div className="skeleton sidebar-networth-skeleton" aria-hidden="true" />
+          ) : (
+            <div className="sidebar-networth-value">{formatINR(summary?.netWorth)}</div>
+          )}
+          {fireProgress != null && (
+            <div className="sidebar-networth-meta is-positive">
+              {fireProgress.toFixed(1)}% to FIRE
+            </div>
+          )}
+        </NavLink>
+
+        {/* Theme control */}
+        <div className="sidebar-theme-row">
+          <span className="sidebar-theme-label">
+            <span className="sidebar-theme-label-text">Appearance</span>
+            <span className="sr-only">{isDark ? 'Dark theme' : 'Light theme'}</span>
+          </span>
+          <button
+            type="button"
+            className="sidebar-theme-btn"
+            onClick={toggleTheme}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={theme === 'dark'}
+          >
+            {isDark ? '☀' : '☾'}
+          </button>
+        </div>
+
+        {/* User chip */}
         <NavLink to="/profile" className="user-chip" aria-label={`Open profile for ${displayName}`}>
           {user?.avatarUrl ? (
             <img
@@ -192,11 +245,17 @@ export default function Sidebar() {
         </NavLink>
 
         {showSignOut && (
-          <button type="button" className="sidebar-signout" onClick={logout}>
+          <button
+            type="button"
+            className="sidebar-signout"
+            onClick={logout}
+            aria-label="Sign out"
+            title="Sign out"
+          >
             <span className="nav-icon">
               <NavIcon name="logout" />
             </span>
-            Sign Out
+            <span className="signout-label">Sign Out</span>
           </button>
         )}
       </div>
