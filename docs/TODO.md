@@ -10,7 +10,7 @@ Legend: ⬜ not started · 🚧 in progress · ✅ done · ⏸ deferred/blocked.
 
 ### 1. Production deployment cutover (Vercel + Coolify + Atlas) — ✅ deployed & E2E verified
 
-Design in [`docs/plans/production-deployment-plan.md`](docs/plans/production-deployment-plan.md).
+Design in [`docs/plans/production-deployment-plan.md`](plans/production-deployment-plan.md).
 Production is **live and end-to-end verified** (2026-12): sign-in, CORS, CAS upload, and
 core flows confirmed against the deployed stack.
 
@@ -29,7 +29,7 @@ core flows confirmed against the deployed stack.
 Implemented: stateless Spring AI MCP server (`/mcp`), read-only tools
 (`getFinancialSummary`, `getPortfolioHoldings`, `getNetworthHistory`), home-issued
 hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
-[`docs/plans/ai-portfolio-mcp-plan.md`](docs/plans/ai-portfolio-mcp-plan.md).
+[`docs/plans/ai-portfolio-mcp-plan.md`](plans/ai-portfolio-mcp-plan.md).
 
 - [x] MCP server reads `MCP_MONGO_URI` (read-only Atlas role) in Coolify compose
 - [x] Hermes local-dev connection path documented (`docs/mcp-client-setup.md`)
@@ -42,7 +42,7 @@ hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
 
 ### 3. Zerodha sync — ✅ implemented & E2E verified
 
-Design in [`docs/plans/zerodha-import-plan.md`](docs/plans/zerodha-import-plan.md).
+Design in [`docs/plans/zerodha-import-plan.md`](plans/zerodha-import-plan.md).
 
 - [x] Login URL + sync endpoints; Kite Connect session; holdings/MF/cash mapping with symbol-based categorization
 - [x] Clean-replace `source=ZERODHA` entries (manual + CAS untouched)
@@ -51,7 +51,7 @@ Design in [`docs/plans/zerodha-import-plan.md`](docs/plans/zerodha-import-plan.m
 
 ### 4. TailAdmin theme — ✅ implemented
 
-Design in [`docs/plans/tailadmin-theme-plan.md`](docs/plans/tailadmin-theme-plan.md).
+Design in [`docs/plans/tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md).
 
 - [x] Theme tokens + adapted layout/dashboard styles; `nw-theme`/`data-theme` preserved
 - [x] Light/dark across pages; attribution + MIT notice retained
@@ -74,7 +74,7 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](docs/plans/tailadmin-theme-plan
   `ZerodhaService`); decide whether to add the tag.
 - [ ] Expected-open questions requiring owner input: audit actual cross-currency totals in
   liabilities; decide whether to represent them as "unavailable" rather than mixed.
-- [ ] Keep `graft build` current after code changes (index refresh), and keep the repo-root
+- [ ] Keep `graft build` current after code changes (index refresh), and keep the `docs/`
   living docs ([`requirements.md`](requirements.md), [`architecture.md`](architecture.md),
   [`ERD.md`](ERD.md)) in sync with each migration.
 

@@ -16,8 +16,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * All financial calculations (Sections 7.1 – 7.11 of architecture.md). Reads live profile + user
- * settings; returns a DashboardSummary POJO.
+ * All financial calculations (Sections 7.1 – 7.11 of docs/architecture.md). Reads
+ * live profile + user settings; returns a DashboardSummary POJO.
  */
 @Slf4j
 @Service

@@ -98,6 +98,6 @@ and automated portfolio-news monitoring.
 | NFR-3 | **Self-hosted / $0 infra**: Vercel Hobby (UI) + Coolify on Oracle Free ARM64 (backend, sidecar, MCP) + MongoDB Atlas M0 + DuckDNS TLS. | ✅ (deployed; E2E verified 2026-12) |
 | NFR-4 | **Stack currency**: backend Java 25 / Spring Boot 4.1.x; mcp-server Spring Boot 3.5.8 (Spring AI 1.1.2 requirement); React 19 / Vite 6 / Tailwind v4 / MongoDB 7.x — no deprecated APIs. | ✅ |
 | NFR-5 | **Testing**: high-signal unit/integration tests for security, ownership, sync mapping, MCP keys, news matching; E2E verification before completion claims. | ✅ (backend suites) |
-| NFR-6 | **Documentation**: living docs at repo root (`requirements.md`, `architecture.md`, `ERD.md`, `TODO.md`) kept in sync with code, with Mermaid diagrams. | ✅ |
+| NFR-6 | **Documentation**: living docs under `docs/` (`requirements.md`, `architecture.md`, `ERD.md`, `TODO.md`; plans in `docs/plans/`) kept in sync with code, with Mermaid diagrams. | ✅ |
 | NFR-7 | **Secrets hygiene**: no secrets in git; env-driven configuration (`.env` / Coolify env). | ✅ |
 | NFR-8 | **Responsive UI**: desktop/tablet/mobile layouts, keyboard-accessible modals, light/dark themes. | ✅ |

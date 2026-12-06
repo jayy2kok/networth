@@ -4,7 +4,7 @@
 > hashed API keys (`/api/mcp-keys`), Settings UI, and `deploy/oracle/` templates are live.
 > Outstanding gates: real Hermes connection against the deployed endpoint, interactive-client
 > proof, remaining tools, and Hermes shadow-mode monitoring. Track progress in
-> [TODO.md](../../TODO.md); see [architecture.md](../../architecture.md) §6 and
+> [TODO.md](../TODO.md); see [architecture.md](../architecture.md) §6 and
 > [mcp-client-setup.md](../mcp-client-setup.md).
 
 **Date:** 2026-11-01  

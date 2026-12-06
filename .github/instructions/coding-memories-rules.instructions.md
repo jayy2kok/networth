@@ -21,7 +21,7 @@ applyTo: "**/*"
    - Prefer **RESTful APIs** by default.
    - Always write and maintain **OpenAPI specifications**. Keep OpenAPI specs synchronized immediately with any API or schema modifications.
 4. **Context & Scope Tracking**:
-   - Always check `plan.md` or `architecture.md` for project scope, goals, and architectural guidelines. Keep these documents updated with project changes.
+   - Always check `docs/plan.md` or `docs/architecture.md` for project scope, goals, and architectural guidelines. Keep these documents updated with project changes.
 5. **Testing Philosophy**:
    - Prefer **integration tests and end-to-end tests** over isolated unit tests.
 6. **Domain Skills & Best Practices**:

@@ -2,7 +2,7 @@
 
 **Status:** living document, reflects the implemented system (2026-12; production deployed
 and E2E verified). The original phased build plan and historical design notes are archived
-under [`docs/`](docs/README.md). Detailed plans for in-flight work live in `docs/plans/`.
+under [`docs/plans/`](plans/). Detailed plans for in-flight work live in `docs/plans/`.
 
 Companion living documents: [`requirements.md`](requirements.md) (functional scope & status),
 [`ERD.md`](ERD.md) (data model), [`TODO.md`](TODO.md) (open work).
@@ -60,7 +60,7 @@ the compose file for reference.
 
 **Mermaid diagrams for the subsystems** live in this document: authentication (§4.2),
 the data model ([ERD.md](ERD.md)), and the topology diagram above. Operational guides and
-plan-specific detail live under [`docs/`](docs/README.md)
+plan-specific detail live under [`docs/`](README.md)
 (`docs/mcp-client-setup.md`, `docs/plans/*`).
 
 ---
@@ -277,7 +277,7 @@ No model key, no chat state, no caches, no write tools. Reads use `MCP_MONGO_URI
 `https://networth-mcp.duckdns.org`, hardened (`read_only`, tmpfs, no-new-privileges).
 
 Planned-but-not-implemented tools and the Hermes monitoring workflow are tracked in
-[docs/plans/ai-portfolio-mcp-plan.md](docs/plans/ai-portfolio-mcp-plan.md) and [TODO.md](TODO.md).
+[docs/plans/ai-portfolio-mcp-plan.md](plans/ai-portfolio-mcp-plan.md) and [TODO.md](TODO.md).
 
 ---
 
@@ -331,7 +331,7 @@ Two topologies:
   (read/write) and `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`,
   Swagger disabled, healthchecks on `/api/health`. Verified end-to-end (2026-12): Google
   sign-in with the allowlisted account, zero CORS errors, and CAS PDF uploads through Coolify
-  to Atlas. Reference: [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md).
+  to Atlas. Reference: [docs/plans/production-deployment-plan.md](plans/production-deployment-plan.md).
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
 transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via
@@ -349,5 +349,5 @@ environment.
 - Frontend: `npm run lint && npx prettier --check .`, `npm run build`.
 - E2E: `docker compose up -d` local flows (login, CRUD, imports, news, MCP handshake);
   production verification checklist:
-  [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md) §5 and
+  [docs/plans/production-deployment-plan.md](plans/production-deployment-plan.md) §5 and
   [TODO.md](TODO.md) milestone 1.

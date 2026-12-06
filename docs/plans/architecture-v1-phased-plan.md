@@ -4,7 +4,7 @@
 > feature build (auth deferred to Phase 5, planned OpenAPI inheritance strategy, planned
 > frontend/backend structure). The implemented system — real Google OAuth2 + JWT, MongoDB
 > Atlas, Zerodha sync, News analyzer, standalone MCP server, Coolify/Vercel deployment — is
-> described in the current [`architecture.md`](../../architecture.md) and [`ERD.md`](../../ERD.md).
+> described in the current [`architecture.md`](../architecture.md) and [`ERD.md`](../ERD.md).
 > Kept here as a record of design decisions and the Excel-to-app mapping.
 
 # Personal Net Worth Calculator — Architecture Document

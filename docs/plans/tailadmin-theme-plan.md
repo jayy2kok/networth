@@ -1,7 +1,7 @@
 # TailAdmin React theme integration plan
 
 > **Status:** ✅ **Implemented.** Theme tokens, adapted layout and dashboard styles are in the
-> frontend (see [architecture.md](../../architecture.md) §5). This page is the original
+> frontend (see [architecture.md](../architecture.md) §5). This page is the original
 > planning/checklist record.
 
 ## Approach
@@ -33,7 +33,7 @@ The design direction is **refined financial operations**: TailAdmin's blue-accen
 5. [ ] Integrate template theme switching with `useTheme.js` and `main.jsx`, preserving existing `nw-theme` preferences, system defaults, and reload behavior. Check for incorrect initial-theme flashes.
 6. [ ] Apply suitable template dashboard cards and layout to `DashboardPage.jsx`, keeping existing data and Recharts. Make chart colors, tooltips, legends, and grids readable in both themes.
 7. [ ] Reuse suitable template controls and styles across Investments, Assets, Liabilities, Budget, Profile, and Settings, plus shared modals, tables, forms, upload controls, and feedback states. Preserve functionality and mobile presentation.
-8. [ ] Remove obsolete or conflicting styles after migration; update `architecture.md` (repo root) if theme architecture changes. Record imported upstream files and local adaptations for future updates.
+8. [ ] Remove obsolete or conflicting styles after migration; update `docs/architecture.md` if theme architecture changes. Record imported upstream files and local adaptations for future updates.
 9. [ ] Run the frontend production build and relevant existing tests; rebuild with Docker Compose if available. Check all routes and interactions in both themes at approximately 375px, 768px, and 1440px, including keyboard navigation, contrast, reduced motion, and horizontal overflow. Document untested areas.
 
 ## Acceptance criteria
