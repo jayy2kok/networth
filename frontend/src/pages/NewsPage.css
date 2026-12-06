@@ -31,6 +31,19 @@
   min-height: 240px;
 }
 
+/* Pin toggle — radius-md (6px) and a 44px touch target (design.md §5, §14).
+ * Overrides the 999px pill in App.css; this stylesheet loads after it. */
+.news-pin {
+  min-height: var(--tap-target);
+  border-radius: var(--radius-md);
+}
+
+.news-detail__weight {
+  color: var(--color-accent);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
 /* ── Article detail modal ────────────────────────────────────────────────── */
 .news-detail {
   display: flex;
@@ -224,14 +237,17 @@
     margin-right: 0;
   }
 
+  /* Let chips wrap on phones so a label never clips mid-word (design.md §11.7
+   * permits wrap or scroll; wrap keeps every filter fully legible). */
   .news-page__filters .filter-chip-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding: 0 var(--space-4);
-    scroll-padding: 0 var(--space-4);
-    scroll-snap-type: x proximity;
-    -webkit-mask-image: linear-gradient(to right, #000 0, #000 92%, transparent 100%);
-    mask-image: linear-gradient(to right, #000 0, #000 92%, transparent 100%);
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+    overflow: visible;
+    padding: 0;
+    scroll-padding: 0;
+    scroll-snap-type: none;
+    -webkit-mask-image: none;
+    mask-image: none;
   }
 
   .news-page__filters .filter-chip {
