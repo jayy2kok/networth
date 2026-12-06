@@ -1,5 +1,12 @@
 # AI Portfolio Analysis and Market Monitoring Plan
 
+> **Status:** 🚧 **Partially implemented.** The standalone Spring AI MCP server, home-issued
+> hashed API keys (`/api/mcp-keys`), Settings UI, and `deploy/oracle/` templates are live.
+> Outstanding gates: real Hermes connection against the deployed endpoint, interactive-client
+> proof, remaining tools, and Hermes shadow-mode monitoring. Track progress in
+> [TODO.md](../TODO.md); see [architecture.md](../architecture.md) §6 and
+> [mcp-client-setup.md](../mcp-client-setup.md).
+
 **Date:** 2026-11-01  
 **Status:** Proposed design; implementation is not authorized by this document.  
 **Goal:** Let compatible assistants analyze Networth data alongside market news, and let a Hermes financial specialist run bounded, read-only checks and send useful alerts.  

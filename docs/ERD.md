@@ -1,0 +1,206 @@
+# NetWorth — Database Schema (ERD)
+
+**MongoDB.** This living document mirrors the Spring Data `@Document` classes in
+`backend/src/main/java/com/networth/model/document/`; keep it in sync with every schema or
+entity migration.
+
+Collections: `users`, `financial_profiles`, `snapshots`, `mf_nav_cache`,
+`mutual_fund_transactions`, `mcp_api_keys`, `news_articles`.
+
+## 1. Entity Relationship
+
+```mermaid
+erDiagram
+    USERS {
+        ObjectId _id PK
+        string googleId UK
+        string email UK
+        string firstName
+        string lastName
+        string avatarUrl
+        object settings "UserSettingsDocument (embedded)"
+        datetime createdAt
+        datetime updatedAt
+    }
+    USER_SETTINGS {
+        string dateOfBirth "YYYY-MM-DD"
+        string currencyCode "e.g. INR"
+        int retirementAge
+        double expectedReturnRate
+        double inflationRate
+    }
+    FINANCIAL_PROFILES {
+        ObjectId _id PK
+        string userId UK "FK -> users._id"
+        array investments "InvestmentEntry[] (embedded)"
+        array assets "AssetEntry[] (embedded)"
+        array liabilities "LiabilityEntry[] (embedded)"
+        array incomes "IncomeEntry[] (embedded)"
+        array expenses "ExpenseEntry[] (embedded)"
+        datetime updatedAt
+    }
+    SNAPSHOTS {
+        ObjectId _id PK
+        string userId "FK -> users._id"
+        date snapshotDate
+        double totalAssets
+        double totalLiabilities
+        double netWorth
+        double liquidAssets
+        double totalInvestments
+        double totalRealEstate
+        double savingsRate "percent"
+        map liabilitiesBreakdown "homeLoans / personalLoans / otherDebts"
+        double fireAmount
+        double fireDiff
+        double runwayMonths
+        datetime createdAt
+    }
+    MF_NAV_CACHE {
+        ObjectId _id PK
+        string schemeCode "AMFI code (indexed)"
+        string schemeName
+        string fundHouse
+        string schemeCategory
+        string isinGrowth
+        double latestNav
+        string navDate
+        datetime fetchedAt
+    }
+    MUTUAL_FUND_TRANSACTIONS {
+        ObjectId _id PK
+        string investmentId "FK -> financial_profiles.investments[].id"
+        string userId "FK -> users._id"
+        string date
+        string description
+        double amount
+        double units
+        double nav
+        double balance
+        string type "PURCHASE | PURCHASE_SIP | REDEMPTION | ..."
+        double dividendRate
+        datetime importedAt
+    }
+    MCP_API_KEYS {
+        ObjectId _id PK
+        string keyId UK "public random ID"
+        string secretHash "SHA-256 digest of secret"
+        string userId "FK -> users._id"
+        string label
+        array scopes "financial:summary / portfolio:read / history:read / budget:read"
+        datetime expiresAt
+        datetime revokedAt
+        datetime createdAt
+        datetime updatedAt
+    }
+    NEWS_ARTICLES {
+        ObjectId _id PK
+        string userId "FK -> users._id (indexed)"
+        string source "e.g. Moneycontrol, NSE"
+        string title
+        string link
+        string summary
+        datetime publishedAt
+        datetime fetchedAt
+        datetime expiresAt "retention (7 days)"
+        bool pinned
+        int relevanceScore
+        array matchedHoldings
+        array matchedTopics
+        string analysisStatus
+        string analysisSummary
+        string sentiment
+        array affectedHoldings "holding/stance/hypothesis/horizon"
+        array evidence
+        string caveats
+        string errorMessage
+    }
+
+    USERS ||--|| USER_SETTINGS : "embeds settings"
+    USERS ||--o{ FINANCIAL_PROFILES : "1 : 1 (userId unique)"
+    USERS ||--o{ SNAPSHOTS : "1 : N"
+    USERS ||--o{ MUTUAL_FUND_TRANSACTIONS : "1 : N"
+    USERS ||--o{ MCP_API_KEYS : "1 : N"
+    USERS ||--o{ NEWS_ARTICLES : "1 : N"
+    FINANCIAL_PROFILES ||--o{ MUTUAL_FUND_TRANSACTIONS : "investmentId -> investments[].id"
+    FINANCIAL_PROFILES ||--o{ MF_NAV_CACHE : "schemeCode (ref) — not enforced"
+```
+
+## 2. Embedded entry shapes (`financial_profiles`)
+
+Because these are arrays inside one profile document, they have no Mongo `_id` of their own;
+their `id` is a client-generated UUID used for targeted CRUD and cross-references (e.g.
+`mutual_fund_transactions.investmentId`).
+
+### InvestmentEntry — `investments[]`
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | UUID, client CRUD key |
+| `name` | string | display name |
+| `investmentType` | string | EQUITY · BONDS · DEBT · ETF · RETIRALS · FIXED_DEPOSITS · CASH_EQUIVALENT |
+| `investedValue` / `investedValueINR` | double | cost basis (+ INR equiv.) |
+| `currentValue` / `currentValueINR` | double | current (+ INR equiv.) |
+| `currency` | string | ISO 4217 |
+| `source` | string | MANUAL · CAS_IMPORT · ZERODHA (default MANUAL) |
+| `transactionsLinked` | bool | CAS-linked transactions exist |
+| `categories` | string[] | METALS · LIQUID · DOMESTIC · INTERNATIONAL (can overlap) |
+| `amfiCode`, `isin`, `folio`, `amc`, `schemeRtaCode` | string | MF-only (null for manual) |
+| `units`, `latestNav`, `navDate`, `navUpdatedAt` | double/string/Instant | MF-only |
+| `createdAt` / `updatedAt` | Instant | |
+
+### AssetEntry — `assets[]`
+
+`id`, `name`, `type` (e.g. REAL_ESTATE), `acquisitionCost`, `currentValue`,
+`currentValueINR`, `currency`, `percentChange`, `createdAt`, `updatedAt`.
+
+### LiabilityEntry — `liabilities[]`
+
+`id`, `name`, `type` (e.g. HOME_LOAN), `outstandingAmount`, `emi`, `roi`, `loanType`
+(OD · REGULAR), `currency`, `firstEmiDate` (LocalDate), `tenureYears`, `remainingEmis`,
+`createdAt`, `updatedAt`.
+
+### IncomeEntry — `incomes[]`
+
+`id`, `source` (SALARY · RENTAL · ...), `amount`, `currency`, `amountInr`, `frequency`
+(MONTHLY · YEARLY · ...), `createdAt`, `updatedAt`.
+
+### ExpenseEntry — `expenses[]`
+
+`id`, `name`, `category` (NEED · WANT · SAVINGS), `amount`, `frequency`, `currency`,
+`monthlyAmountINR`, `annualAmountINR`, `isProjected`, `includeInRunway`, `includeInFIRE`.
+
+## 3. Key relationships & constraints
+
+- **users → financial_profiles**: 1:1 enforced by a unique index on `financial_profiles.userId`.
+  All aggregations run inside the single profile document; no JOINs.
+- **users → snapshots / mutual_fund_transactions / mcp_api_keys / news_articles**: 1:N,
+  always filtered by `userId` (ownership). `mutual_fund_transactions` is indexed on both
+  `investmentId` and `userId`.
+- **CAS-imported investments** carry MF fields (`amfiCode`, `isin`, `folio`, units, NAV) and
+  reference their transactions via `transactionsLinked` + `mutual_fund_transactions.investmentId`.
+- **mf_nav_cache** is a shared cache (one doc per AMFI `schemeCode`), refreshed every 6 h by
+  `NavRefreshScheduler`; overwritten in place (no TTL).
+- **mcp_api_keys**: the plaintext secret is never stored — only `secretHash` (SHA-256).
+  `keyId` is the public prefix used by the MCP bearer credential (`keyId.secret`).
+- **news_articles**: retention enforced by `expiresAt` (default 7 days) with a scheduled
+  cleanup run in `NewsScheduler`.
+- **Currency**: monetary fields normally carry an INR equivalent (`*INR`). Where FX is
+  unavailable the original value is used (INR column) — see
+  [requirements.md](requirements.md) DATA-7 for the mixed-currency caveat.
+
+## 4. Indexes
+
+| Collection | Index | Unique |
+|---|---|---|
+| `users` | `googleId` | ✅ |
+| `users` | `email` | ✅ |
+| `financial_profiles` | `userId` | ✅ |
+| `snapshots` | `(userId, snapshotDate)` compound `user_date_idx` | ✅ |
+| `mutual_fund_transactions` | `investmentId` | ❌ |
+| `mutual_fund_transactions` | `userId` | ❌ |
+| `mutual_fund_transactions` | `(investmentId, date, amount, units, description)` compound `dedup_idx` | ✅ |
+| `mf_nav_cache` | `schemeCode` | ✅ |
+| `mcp_api_keys` | `keyId` | ✅ |
+| `news_articles` | `userId` | ❌ |
+| `news_articles` | `(userId, link)` compound `user_link_unique` | ✅ |

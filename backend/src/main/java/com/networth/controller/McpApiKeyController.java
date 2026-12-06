@@ -26,8 +26,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Temporary local-only management endpoint. It uses the existing dummy owner solely for the
- * non-public host workflow until OIDC replaces that filter.
+ * Owner-scoped MCP API key management: create (show-once secret), list, and revoke. Requires
+ * JWT authentication outside the {@code dev} profile; all operations resolve the owner from
+ * {@link com.networth.security.AuthConstants#CURRENT_USER_ID_ATTR}. Not designed for
+ * multi-user tenancy.
  */
 @RestController
 @RequestMapping("/api/mcp-keys")

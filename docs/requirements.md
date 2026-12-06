@@ -1,0 +1,103 @@
+# Personal Net Worth Calculator — Requirements
+
+Derived from the implemented system and the original product brief (Excel-tracker replacement).
+Status markers: ✅ implemented · 🚧 partial · ⬜ pending.
+
+## 1. Product Goal
+
+A full-stack web application that tracks personal net worth, investments, assets, liabilities,
+budget expenses, and F.I.R.E. (Financial Independence, Retire Early) progress — replacing an
+Excel-based workflow. Single-owner, self-hosted deployment with AI-assistant (MCP) read access
+and automated portfolio-news monitoring.
+
+## 2. Functional Requirements
+
+### 2.1 Authentication & Identity
+
+| ID | Requirement | Status |
+|---|---|---|
+| AUTH-1 | Sign in with Google OAuth 2.0 (authorization-code flow via Spring Security). | ✅ |
+| AUTH-2 | Issue a stateless JWT (24 h) to the frontend after a one-time code exchange; frontend sends `Authorization: Bearer` on every API call. | ✅ |
+| AUTH-3 | Reject logins from accounts whose email is not on the configurable allowlist (`AUTH_ALLOWED_EMAILS`); require verified emails. | ✅ |
+| AUTH-4 | One-time migration of the seeded `dummy-local-dev` user to the real Google identity (`MIGRATE_DUMMY_USER_EMAIL`) preserving all linked records. | ✅ |
+| AUTH-5 | Dev profile bypass: `dev` Spring profile permits all requests and seeds a dummy user; production (`prod`) never runs it. | ✅ |
+| AUTH-6 | Logout endpoint clearing client token. | ✅ |
+
+### 2.2 Financial Data Management (CRUD)
+
+| ID | Requirement | Status |
+|---|---|---|
+| DATA-1 | Investments CRUD with type (EQUITY, BONDS, DEBT, ETF, RETIRALS, FIXED_DEPOSITS, CASH_EQUIVALENT), invested/current values, currency, and category tags (METALS, LIQUID, DOMESTIC, INTERNATIONAL — multi-tag allowed). | ✅ |
+| DATA-2 | Assets CRUD with acquisition cost, current value, currency, % change. | ✅ |
+| DATA-3 | Liabilities/loans CRUD with outstanding amount, EMI, ROI, loan type (OD/REGULAR), first EMI date, tenure, remaining EMIs. | ✅ |
+| DATA-4 | Income sources CRUD with amount, currency, frequency (MONTHLY/YEARLY/...). | ✅ |
+| DATA-5 | Expenses CRUD with Need/Want/Savings category, amount, frequency, server-computed monthly/annual INR amounts. | ✅ |
+| DATA-6 | All monetary entries carry a currency with server-computed INR equivalents. | ✅ |
+| DATA-7 | Liability amounts and FX-fallback totals may mix currencies; consolidated mixed-currency totals are a known limitation. | 🚧 |
+
+### 2.3 Imports & Live Pricing
+
+| ID | Requirement | Status |
+|---|---|---|
+| IMP-1 | CAS PDF import: upload consolidated account statement to a FastAPI sidecar (`casparser`), parse MF holdings and transactions, deduplicate on re-import, and link transactions to investments. | ✅ |
+| IMP-2 | Zerodha Kite Connect sync: import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. E2E verified against a real Kite login. | ✅ |
+| IMP-3 | Live MF NAV pricing from mfapi.in, cached in `mf_nav_cache`; scheduled refresh every 6 h plus on-demand refresh endpoint. | ✅ |
+| IMP-4 | FX rates for INR conversion from open.er-api.com with 1 h cache; fallback to stored value on failure. | ✅ |
+
+### 2.4 Dashboard & Calculations
+
+| ID | Requirement | Status |
+|---|---|---|
+| CALC-1 | Net worth = assets + investments − liabilities (INR-normalized where possible). | ✅ |
+| CALC-2 | KPIs: total assets, total liabilities, income PA, savings PA, emergency fund (6-months target vs liquid assets), runway (liquid assets ÷ monthly NEED expenses, months/years), liquid assets. | ✅ |
+| CALC-3 | F.I.R.E. amount (25× annual non-SAVINGS expenses flagged `includeInFIRE`), FIRE gap, years-to-FIRE from real rate of return and monthly SAVINGS-category expenses. | ✅ |
+| CALC-4 | Investment category breakdown with per-category share of total (filter-independent denominator). | ✅ |
+| CALC-5 | Retirement countdown from configurable retirement age and DOB. | ✅ |
+| CALC-6 | Dashboard charts: net-worth-over-time line, category pie, expense breakdown, FIRE gauge. | ✅ |
+
+### 2.5 Historical Tracking
+
+| ID | Requirement | Status |
+|---|---|---|
+| HIST-1 | Manual snapshot endpoint and snapshot listing for the net-worth-over-time chart. | ✅ |
+| HIST-2 | Monthly auto-snapshot (1st of month at 00:05). | ✅ |
+
+### 2.6 Portfolio News Analyzer
+
+| ID | Requirement | Status |
+|---|---|---|
+| NEWS-1 | Scheduled daily ingestion (cron, Asia/Kolkata) from configured RSS/HTML/NSE feeds with per-run article caps and retention-based expiry (7 days). | ✅ |
+| NEWS-2 | Relevance matching of articles against the user's holdings and macro topics, with relevance scoring and matched-holding/topic tags. | ✅ |
+| NEWS-3 | Optional AI analysis (configurable OpenAI-compatible endpoint) producing summary, sentiment, affected holdings with stance/hypothesis/horizon, evidence, and caveats. Graceful degradation when no API key is configured. | ✅ |
+| NEWS-4 | News listing UI with pin/unpin, manual refresh, and per-article detail. | ✅ |
+
+### 2.7 AI Assistant Access (MCP)
+
+| ID | Requirement | Status |
+|---|---|---|
+| MCP-1 | Standalone, stateless Spring AI MCP server (Streamable HTTP, port 8080) reading the same MongoDB with a separate (read-only) URI. | ✅ |
+| MCP-2 | Bounded, read-only tools: `getFinancialSummary`, `getPortfolioHoldings`, `getNetworthHistory` with owner-scoped queries. | ✅ |
+| MCP-3 | Home-issued API keys (`mcp_api_keys`): show-once plaintext, hashed storage, `keyId.secret` bearer format, expiry, revocation, scopes validated at creation; management UI in Settings. | ✅ |
+| MCP-4 | Additional tools (`get_budget_and_liabilities`, scenario evaluation) from the MCP plan. | ⬜ |
+| MCP-5 | Interactive client (ChatGPT/Gemini) connection proof and Hermes shadow-mode monitoring. | ⬜ |
+
+### 2.8 User Profile & Settings
+
+| ID | Requirement | Status |
+|---|---|---|
+| USER-1 | Profile page: Google avatar, editable first/last name; email read-only. | ✅ |
+| USER-2 | Settings: DOB, currency code, retirement age, expected return rate, inflation rate. | ✅ |
+| USER-3 | Light/dark theme toggle persisted as `nw-theme` (TailAdmin-based design). | ✅ |
+
+## 3. Non-Functional Requirements
+
+| ID | Requirement | Status |
+|---|---|---|
+| NFR-1 | **Security**: JWT-protected `/api/**` (JSON 401, not redirects), stateless sessions, CORS restricted to configured origins, Swagger toggleable via env for prod. | ✅ |
+| NFR-2 | **Contract-first API**: `backend/api/networth-api.yaml` is the source of truth; build-time OpenAPI model generation; springdoc Swagger UI. | ✅ |
+| NFR-3 | **Self-hosted / $0 infra**: Vercel Hobby (UI) + Coolify on Oracle Free ARM64 (backend, sidecar, MCP) + MongoDB Atlas M0 + DuckDNS TLS. | ✅ (deployed; E2E verified 2026-12) |
+| NFR-4 | **Stack currency**: backend Java 25 / Spring Boot 4.1.x; mcp-server Spring Boot 3.5.8 (Spring AI 1.1.2 requirement); React 19 / Vite 6 / Tailwind v4 / MongoDB 7.x — no deprecated APIs. | ✅ |
+| NFR-5 | **Testing**: high-signal unit/integration tests for security, ownership, sync mapping, MCP keys, news matching; E2E verification before completion claims. | ✅ (backend suites) |
+| NFR-6 | **Documentation**: living docs under `docs/` (`requirements.md`, `architecture.md`, `ERD.md`, `TODO.md`; plans in `docs/plans/`) kept in sync with code, with Mermaid diagrams. | ✅ |
+| NFR-7 | **Secrets hygiene**: no secrets in git; env-driven configuration (`.env` / Coolify env). | ✅ |
+| NFR-8 | **Responsive UI**: desktop/tablet/mobile layouts, keyboard-accessible modals, light/dark themes. | ✅ |

@@ -1,5 +1,10 @@
 # Zerodha Portfolio Import — Design & Implementation Plan
 
+> **Status:** ✅ **Implemented & E2E verified** against a real Kite login (2026-12). Live in
+> `backend` (ZerodhaController/ZerodhaService), the OpenAPI contract, and the frontend
+> Investments page. See [architecture.md](../architecture.md) §7.2 for the implemented
+> flow; the `INTERNATIONAL` tagging question is tracked in [TODO.md](../TODO.md) quality debt.
+
 ## 1. Overview & Purpose
 
 Enable users to directly import their Zerodha portfolio (Equities, ETFs, SGBs, Coin Mutual Funds, and Trading Cash Balance) into the NetWorth dashboard using Zerodha's official Java client (`com.zerodhatech.kiteconnect:kiteconnect:4.0.1`).

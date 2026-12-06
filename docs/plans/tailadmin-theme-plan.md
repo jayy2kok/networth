@@ -1,5 +1,9 @@
 # TailAdmin React theme integration plan
 
+> **Status:** ✅ **Implemented.** Theme tokens, adapted layout and dashboard styles are in the
+> frontend (see [architecture.md](../architecture.md) §5). This page is the original
+> planning/checklist record.
+
 ## Approach
 
 Integrate the free [TailAdmin React dashboard template](https://github.com/TailAdmin/free-react-tailwind-admin-dashboard). Reuse its theme styles, layout, and applicable components rather than recreating the design; connect them to the existing net-worth pages and data. Use the [React demo](https://free-react-demo.tailadmin.com/) as the primary visual reference, and the [original demo](https://free-demo.tailadmin.com/) as a secondary reference where equivalent free React features exist.

@@ -25,4 +25,9 @@ This implementation provides the plan's first client target: Hermes. It is a **r
 
 ## Current limitation
 
-Key management currently follows the requested local-host workflow and uses the existing `DummyUserFilter`. **Do not expose `/api/mcp-keys` beyond the trusted home network.** Replace dummy identity with verified Google OIDC before enabling key management for multiple users or public access.
+Key management (`/api/mcp-keys`) is JWT-protected and owner-scoped in the `prod` profile
+(verified Google identity required) and falls back to the seeded dev user only under the
+`dev` profile. Keep `/api/mcp-keys` behind the authenticated API — it is not designed for
+multi-user tenancy; enabling key management for multiple users or public access needs real
+multi-user ownership semantics (see [architecture.md](../architecture.md) §4.2 and
+[`McpApiKeyController`](../backend/src/main/java/com/networth/controller/McpApiKeyController.java)).
