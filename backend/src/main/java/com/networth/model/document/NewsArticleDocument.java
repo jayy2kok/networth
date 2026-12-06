@@ -72,5 +72,11 @@ public class NewsArticleDocument {
 
     private String hypothesis;
     private String horizon;
+
+    /**
+     * Portfolio weight as a percentage of total investment value. Enriched on read; null when the
+     * holding could not be matched to an investment.
+     */
+    private Double weight;
   }
 }
