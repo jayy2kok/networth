@@ -87,6 +87,7 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 - [x] Final E2E: all routes render both themes at 375/768/1440 in Orca's embedded browser; 44px touch targets measured on dashboard/investments/budget/news; route scroll-to-top, CurrencySelect chevron, `#settings-theme` and immediate donut render verified (2026-12-07)
 - [x] Login flow: `DUMMY_AUTH_ENABLED=false` renders `/login`, redirects protected routes, and the API now returns 401 (SecurityConfig dev bypass is gated on the same flag) (2026-12-07)
 - [x] Residual review fixes: f3 polish items from `docs/plans/ui-review-w3-*.md` (2026-12-07)
+- [x] New-user usability pass (`docs/plans/user-test-ut-pass-1.md`): F1–F12 plus polish/copy items fixed and re-verified live at 1440/768/375 in both themes (2026-12-07)
 - N/A Mobile emulator `Pixel_9a_jayraj`: this milestone is the web UI; no Flutter client changes were made.
 
 ## Cross-cutting / quality debt
