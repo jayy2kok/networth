@@ -95,8 +95,10 @@ public class CasImportController {
     FinancialProfileDocument profile =
         financialProfileRepository
             .findByUserId(userId)
-            .orElseThrow(() ->
-                new ResourceNotFoundException("Financial profile not found for user: " + userId));
+            .orElseThrow(
+                () ->
+                    new ResourceNotFoundException(
+                        "Financial profile not found for user: " + userId));
     boolean owned =
         profile.getInvestments().stream()
             .anyMatch(investment -> investmentId.equals(investment.getId()));

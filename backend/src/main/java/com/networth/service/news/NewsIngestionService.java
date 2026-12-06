@@ -155,13 +155,14 @@ public class NewsIngestionService {
       document.setCaveats(analysis.caveats());
       document.setAffectedHoldings(
           analysis.holdings().stream()
-              .map(holding ->
-                  NewsArticleDocument.AffectedHolding.builder()
-                      .holding(holding.holding())
-                      .stance(holding.stance())
-                      .hypothesis(holding.hypothesis())
-                      .horizon(holding.horizon())
-                      .build())
+              .map(
+                  holding ->
+                      NewsArticleDocument.AffectedHolding.builder()
+                          .holding(holding.holding())
+                          .stance(holding.stance())
+                          .hypothesis(holding.hypothesis())
+                          .horizon(holding.horizon())
+                          .build())
               .toList());
     } catch (Exception e) {
       log.warn("News analysis failed for {}: {}", item.link(), e.getMessage());

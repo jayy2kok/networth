@@ -156,6 +156,7 @@
                     <failsOnError>true</failsOnError>
                     <linkXRef>false</linkXRef>
                     <violationSeverity>warning</violationSeverity>
+                    <includeTestSourceDirectory>true</includeTestSourceDirectory>
                     <excludes>**/generated/**</excludes>
                 </configuration>
                 <executions>

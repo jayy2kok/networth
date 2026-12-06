@@ -56,21 +56,25 @@ public class SecurityConfig {
         .cors(Customizer.withDefaults())
         .sessionManagement(
             session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(authorize -> {
-          authorize.requestMatchers(PUBLIC_PATHS).permitAll();
-          if (devProfile) {
-            authorize.anyRequest().permitAll();
-          } else {
-            authorize.anyRequest().authenticated();
-          }
-        })
-        .oauth2Login(oauth2 ->
-            oauth2
-                .authorizationEndpoint(endpoint ->
-                    endpoint.authorizationRequestRepository(authorizationRequestRepository))
-                .successHandler(oauth2SuccessHandler))
-        .exceptionHandling(exceptionHandling ->
-            exceptionHandling.authenticationEntryPoint(unauthorizedEntryPoint()))
+        .authorizeHttpRequests(
+            authorize -> {
+              authorize.requestMatchers(PUBLIC_PATHS).permitAll();
+              if (devProfile) {
+                authorize.anyRequest().permitAll();
+              } else {
+                authorize.anyRequest().authenticated();
+              }
+            })
+        .oauth2Login(
+            oauth2 ->
+                oauth2
+                    .authorizationEndpoint(
+                        endpoint ->
+                            endpoint.authorizationRequestRepository(authorizationRequestRepository))
+                    .successHandler(oauth2SuccessHandler))
+        .exceptionHandling(
+            exceptionHandling ->
+                exceptionHandling.authenticationEntryPoint(unauthorizedEntryPoint()))
         .addFilterBefore(
             new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
     return http.build();

@@ -104,9 +104,10 @@ public class CalculationService {
     // ── 7.8  FIRE Amount (25× rule) ───────────────────────────────────
     double annualNonSavingsExp =
         profile.getExpenses().stream()
-            .filter(e ->
-                !"SAVINGS".equals(e.getCategory())
-                    && (e.getIncludeInFIRE() == null || e.getIncludeInFIRE()))
+            .filter(
+                e ->
+                    !"SAVINGS".equals(e.getCategory())
+                        && (e.getIncludeInFIRE() == null || e.getIncludeInFIRE()))
             .mapToDouble(e -> nvl(e.getAnnualAmountINR()))
             .sum();
     double fireAmount = annualNonSavingsExp * 25.0;

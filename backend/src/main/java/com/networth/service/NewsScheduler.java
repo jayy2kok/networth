@@ -23,12 +23,14 @@ public class NewsScheduler {
     ingestionService.cleanupExpired();
     profileRepository
         .findAll()
-        .forEach(profile -> {
-          try {
-            ingestionService.ingestForUser(profile.getUserId());
-          } catch (Exception e) {
-            log.warn("News refresh failed for user {}: {}", profile.getUserId(), e.getMessage());
-          }
-        });
+        .forEach(
+            profile -> {
+              try {
+                ingestionService.ingestForUser(profile.getUserId());
+              } catch (Exception e) {
+                log.warn(
+                    "News refresh failed for user {}: {}", profile.getUserId(), e.getMessage());
+              }
+            });
   }
 }
