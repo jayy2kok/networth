@@ -18,6 +18,8 @@ import * as profileApi from '../services/profile'
 import { formatINR, formatPercent } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
+import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
+import { ActionMenu } from './BudgetPage'
 import './AssetsPage.css'
 
 const TABS = [
@@ -42,6 +44,33 @@ function assetTypeLabel(type) {
 
 function assetValue(asset) {
   return asset.currentValueINR ?? asset.currentValue ?? 0
+}
+
+function assetCurrency(asset) {
+  return (asset.currency || 'INR').toUpperCase()
+}
+
+/**
+ * Acquisition cost normalised to INR for number-consistent appreciation
+ * (design.md §16). The backend applies one FX rate to currentValue to produce
+ * currentValueINR, so the same rate converts acquisitionCost. Falls back to the
+ * raw cost for INR-denominated assets; null when no conversion is possible.
+ */
+function acquisitionCostInr(asset) {
+  const current = asset.currentValue ?? 0
+  const currentInr = asset.currentValueINR
+  if (current > 0 && currentInr != null && Number.isFinite(currentInr) && currentInr !== 0) {
+    return ((asset.acquisitionCost ?? 0) * currentInr) / current
+  }
+  return assetCurrency(asset) === 'INR' ? (asset.acquisitionCost ?? 0) : null
+}
+
+/** Outstanding balance normalised to INR, or null when it cannot be converted. */
+function liabilityOutstandingInr(liability) {
+  if (!liability) return null
+  return (liability.currency || 'INR').toUpperCase() === 'INR'
+    ? (liability.outstandingAmount ?? 0)
+    : null
 }
 
 /**
@@ -100,6 +129,7 @@ export default function AssetsPage() {
       if (editing) await profileApi.updateAsset(editing.id, payload)
       else await profileApi.addAsset(payload)
       await reload()
+      invalidateFinancialData()
       closeForm()
     } catch (e) {
       setSaveError(e.response?.data?.error || 'Save failed. Please try again.')
@@ -114,6 +144,7 @@ export default function AssetsPage() {
     try {
       await profileApi.deleteAsset(deleting.id)
       await reload()
+      invalidateFinancialData()
       setDeleting(null)
     } catch {
       // Keep the dialog open so the person can retry or cancel.
@@ -123,9 +154,18 @@ export default function AssetsPage() {
   }
 
   const realEstateValue = realEstateAssets.reduce((sum, asset) => sum + assetValue(asset), 0)
-  const homeEquity = realEstateValue - (homeLoan?.outstandingAmount ?? 0)
+  /* Equity = INR property value minus INR normalised outstanding loan, so both
+   * sides use the same currency base (design.md §16). */
+  const outstandingHomeLoanInr = liabilityOutstandingInr(homeLoan)
+  const homeEquity =
+    outstandingHomeLoanInr == null ? null : realEstateValue - outstandingHomeLoanInr
 
-  const renderAppreciation = (current, acquired) => {
+  const renderAppreciation = asset => {
+    const current = assetValue(asset)
+    const acquired = acquisitionCostInr(asset)
+    if (acquired == null) {
+      return <span>—</span>
+    }
     const gain = current - acquired
     const pct = acquired > 0 ? formatPercent((gain / acquired) * 100) : '—'
     return (
@@ -152,7 +192,10 @@ export default function AssetsPage() {
       key: 'acquisition',
       header: 'Acquisition cost',
       align: 'right',
-      render: asset => formatINR(asset.acquisitionCost),
+      render: asset => {
+        const cost = acquisitionCostInr(asset)
+        return cost == null ? '—' : formatINR(cost)
+      },
     },
     {
       key: 'current',
@@ -164,7 +207,7 @@ export default function AssetsPage() {
       key: 'appreciation',
       header: 'Appreciation',
       align: 'right',
-      render: asset => renderAppreciation(assetValue(asset), asset.acquisitionCost ?? 0),
+      render: asset => renderAppreciation(asset),
     },
     {
       key: 'actions',
@@ -172,22 +215,16 @@ export default function AssetsPage() {
       align: 'right',
       render: asset => (
         <div className="actions-cell">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => openEdit(asset)}
-            aria-label={`Edit ${asset.name}`}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setDeleting(asset)}
-            aria-label={`Delete ${asset.name}`}
-          >
-            Delete
-          </Button>
+          <ActionMenu
+            triggerText="⋯"
+            triggerAriaLabel={`Actions for ${asset.name}`}
+            triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+            menuLabel={`Actions for ${asset.name}`}
+            items={[
+              { label: 'Edit', onSelect: () => openEdit(asset) },
+              { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
+            ]}
+          />
         </div>
       ),
     },
@@ -255,13 +292,19 @@ export default function AssetsPage() {
             </div>
             <div>
               <dt>Home equity</dt>
-              <dd className={homeEquity >= 0 ? 'text-gain' : 'text-loss'}>
-                {formatINR(homeEquity)}
+              <dd
+                className={
+                  homeEquity == null ? undefined : homeEquity >= 0 ? 'text-gain' : 'text-loss'
+                }
+              >
+                {homeEquity == null ? '—' : formatINR(homeEquity)}
               </dd>
             </div>
             <div>
               <dt>Outstanding home loan</dt>
-              <dd className="text-loss">{formatINR(homeLoan?.outstandingAmount ?? 0)}</dd>
+              <dd className="text-loss">
+                {outstandingHomeLoanInr == null ? '—' : formatINR(outstandingHomeLoanInr)}
+              </dd>
             </div>
           </dl>
         </section>
@@ -271,6 +314,7 @@ export default function AssetsPage() {
         <div className="accordion-list">
           {list.map(asset => {
             const current = assetValue(asset)
+            const acquired = acquisitionCostInr(asset)
             return (
               <MobileAccordionRow
                 key={asset.id}
@@ -280,26 +324,30 @@ export default function AssetsPage() {
                     <Badge variant={typeBadge(asset.type)}>{assetTypeLabel(asset.type)}</Badge>
                   </>
                 }
-                summaryRight={<span>{formatINR(current)}</span>}
+                summaryRight={<span className="assets-accordion-amount">{formatINR(current)}</span>}
                 actions={
-                  <>
-                    <Button variant="ghost" size="sm" onClick={() => openEdit(asset)}>
-                      Edit
-                    </Button>
-                    <Button variant="danger" size="sm" onClick={() => setDeleting(asset)}>
-                      Delete
-                    </Button>
-                  </>
+                  <ActionMenu
+                    triggerText="⋯"
+                    triggerAriaLabel={`Actions for ${asset.name}`}
+                    triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+                    menuLabel={`Actions for ${asset.name}`}
+                    items={[
+                      { label: 'Edit', onSelect: () => openEdit(asset) },
+                      { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
+                    ]}
+                  />
                 }
               >
                 <span className="accordion-detail-label">Acquisition cost</span>
-                <span>{formatINR(asset.acquisitionCost)}</span>
+                <span className="assets-accordion-amount">
+                  {acquired == null ? '—' : formatINR(acquired)}
+                </span>
 
                 <span className="accordion-detail-label">Current value</span>
-                <span>{formatINR(current)}</span>
+                <span className="assets-accordion-amount">{formatINR(current)}</span>
 
                 <span className="accordion-detail-label">Appreciation</span>
-                <span>{renderAppreciation(current, asset.acquisitionCost ?? 0)}</span>
+                <span className="assets-accordion-amount">{renderAppreciation(asset)}</span>
               </MobileAccordionRow>
             )
           })}
