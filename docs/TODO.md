@@ -64,6 +64,22 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md).
 - [ ] Tune relevance thresholds/caps against real feed noise
 - [ ] E2E verification with a live AI key (currently graceful-degrades without `NEWS_AI_API_KEY`)
 
+### 6. UX design migration (Stitch → design.md) — 🚧 design locked, Stitch light-parity blocked
+
+Design review of the Stitch UX against [`design.md`](design.md) (2026-12-06). Requirements
+inconsistencies R1–R18 and visual inconsistencies V1–V12 are resolved in the spec; both
+design systems (dark `Sikka Obsidian Wealth`, light `Sikka Daylight Wealth`) carry the
+final tokens, shape language, metric-honesty rules, and canonical sample data.
+
+- [x] `docs/design.md`: end-to-end spec (themes, tokens, IA, components, screen specs, metric/data contracts, DoD)
+- [x] Both Stitch design systems updated to full dark/light parity
+- [x] All 10 dark screens edited in Stitch: remove unsupported metrics (XIRR, qty/avg, sparklines, 50/30/20, risk buckets, auto-debit days), edge-to-edge nav, canonical data, as-of dates, FIRE labels — verified via `list_screens`/screenshots
+- [x] Duplicate mobile Budget dark screen hidden on the Stitch canvas
+- [x] Light pairs exist for: Dashboard desktop, Dashboard mobile, Budget mobile
+- [ ] **Blocked** — light pairs for Investments (d/m), Budget desktop, News (d/m), Assets & Liabilities (d/m): Stitch `generate_screen_from_text`/`generate_variants` timing out (4 attempts, 0 screens landed, 2026-12-06). Design.md §17 holds the exact briefs to re-run when the creation endpoint recovers.
+- [ ] **Blocked** — missing screens Liabilities, Profile, Settings/MCP keys, Login + callback, News detail, tablet layouts (both modes); specs in design.md §11/§17
+- [ ] Code follow-up: update OpenAPI `DashboardSummary` with §10 breakdown fields; replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); E2E both themes on every route (Playwright + Pixel_9a_jayraj)
+
 ## Cross-cutting / quality debt
 
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
@@ -75,8 +91,8 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md).
 - [ ] Expected-open questions requiring owner input: audit actual cross-currency totals in
   liabilities; decide whether to represent them as "unavailable" rather than mixed.
 - [ ] Keep `graft build` current after code changes (index refresh), and keep the `docs/`
-  living docs ([`requirements.md`](requirements.md), [`architecture.md`](architecture.md),
-  [`ERD.md`](ERD.md)) in sync with each migration.
+  living docs ([`requirements.md`](requirements.md), [`design.md`](design.md),
+  [`architecture.md`](architecture.md), [`ERD.md`](ERD.md)) in sync with each migration.
 
 ## Recently completed (for history)
 

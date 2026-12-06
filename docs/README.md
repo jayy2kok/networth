@@ -5,6 +5,7 @@ documents go in `docs/plans/`. Read these first and keep them in sync with code:
 
 | Document | Purpose |
 |---|---|
+| [`design.md`](design.md) | End-to-end UX design spec: theme architecture (dark/light parity), tokens, typography, component inventory, screen specs, metrics/data contracts, review findings, canonical sample dataset, Stitch update status. |
 | [`architecture.md`](architecture.md) | System design, backend/frontend/MCP/deployment architecture, integration flows (Mermaid). |
 | [`requirements.md`](requirements.md) | Functional & non-functional requirements with implementation status (✅/🚧/⬜). |
 | [`ERD.md`](ERD.md) | MongoDB schema, entity relationships, indexes, constraints (Mermaid `erDiagram`). |
