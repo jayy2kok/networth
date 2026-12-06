@@ -56,6 +56,7 @@ services:
     environment:
       - MONGO_URI=${DEV_MONGO_URI:-mongodb://mongodb:27017/networth}
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-dev}
+      - DUMMY_AUTH_ENABLED=${DUMMY_AUTH_ENABLED:-true}
       - CASPARSER_URL=http://casparser-sidecar:7070
       - MFAPI_BASE_URL=https://api.mfapi.in
       - KITE_API_KEY=${KITE_API_KEY:-}
