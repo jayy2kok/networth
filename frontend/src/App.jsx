@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import PageContainer from './components/layout/PageContainer'
+import ErrorBoundary from './components/common/ErrorBoundary'
 import DashboardPage from './pages/DashboardPage'
 import InvestmentsPage from './pages/InvestmentsPage'
 import NewsPage from './pages/NewsPage'
@@ -41,7 +42,10 @@ function App() {
         element={
           <RequireAuth>
             <PageContainer>
-              <Outlet />
+              {/* Route-level recovery card (design.md §11.11). */}
+              <ErrorBoundary>
+                <Outlet />
+              </ErrorBoundary>
             </PageContainer>
           </RequireAuth>
         }
