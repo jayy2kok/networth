@@ -1,0 +1,101 @@
+/* Assets page (design.md §11.5). Tokens only — both themes follow App.css. */
+
+.assets-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.assets-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* KPI row built from the shared MetricCard (design.md §9.2). */
+.assets-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+/* Equity-vs-debt panel — only when a REAL_ESTATE asset and a HOME_LOAN exist. */
+.equity-panel {
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.equity-panel__title {
+  font-family: var(--font-display);
+  font-size: var(--text-headline-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  margin-bottom: var(--space-4);
+}
+
+.equity-panel__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-4);
+}
+
+.equity-panel__stats dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-1);
+}
+
+.equity-panel__stats dd {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.assets-type-badge {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
+@media (max-width: 767px) {
+  /* 44px touch targets for the segmented switch (design.md §14). */
+  .assets-header-actions {
+    width: 100%;
+  }
+
+  .assets-header-actions .segmented {
+    display: flex;
+    flex: 1;
+  }
+
+  .assets-header-actions .segmented__option {
+    flex: 1;
+    min-height: var(--tap-target);
+  }
+
+  .assets-header-actions > .btn {
+    flex: 1;
+    min-height: var(--tap-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assets-header,
+  .assets-kpis,
+  .equity-panel {
+    transition: none;
+  }
+}
