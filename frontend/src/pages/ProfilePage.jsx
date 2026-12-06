@@ -4,7 +4,7 @@ import { useTheme } from '../hooks/useTheme'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import * as userApi from '../services/user'
-import { Button, Field, Skeleton, Switch } from '../components'
+import { Button, Field, Input, Skeleton, Switch } from '../components'
 import './ProfilePage.css'
 
 function formatDate(value) {
@@ -71,13 +71,6 @@ export default function ProfilePage() {
 
   return (
     <div className="profile-page">
-      <div className="page-header">
-        <div>
-          <div className="page-title">Profile</div>
-          <div className="page-meta">Your identity and preferences</div>
-        </div>
-      </div>
-
       {/* Identity */}
       <div className="card profile-identity">
         {user?.avatarUrl && !avatarFailed ? (
@@ -121,32 +114,25 @@ export default function ProfilePage() {
         <div className="card-sub">Your name appears in the sidebar and on reports.</div>
         <div className="form-grid">
           <div className="form-field">
-            <label htmlFor="first-name" className="form-label">
-              First name
-            </label>
-            <input
-              id="first-name"
-              className="form-input"
+            <Input
+              label="First name"
+              required
               value={form.firstName}
-              aria-invalid={validationError ? 'true' : undefined}
-              aria-describedby={validationError ? 'first-name-error' : undefined}
-              onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))}
+              error={validationError}
+              onChange={e => {
+                if (validationError) setValidationError(null)
+                setForm(f => ({ ...f, firstName: e.target.value }))
+              }}
             />
-            {validationError && (
-              <div className="form-error" id="first-name-error" role="alert">
-                {validationError}
-              </div>
-            )}
           </div>
           <div className="form-field">
-            <label htmlFor="last-name" className="form-label">
-              Last name
-            </label>
-            <input
-              id="last-name"
-              className="form-input"
+            <Input
+              label="Last name"
               value={form.lastName}
-              onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))}
+              onChange={e => {
+                if (validationError) setValidationError(null)
+                setForm(f => ({ ...f, lastName: e.target.value }))
+              }}
             />
           </div>
           <div className="form-field form-field--span2">
