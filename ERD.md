@@ -87,7 +87,7 @@ erDiagram
         string secretHash "SHA-256 digest of secret"
         string userId "FK -> users._id"
         string label
-        array scopes "e.g. read:portfolio"
+        array scopes "financial:summary / portfolio:read / history:read / budget:read"
         datetime expiresAt
         datetime revokedAt
         datetime createdAt
@@ -116,6 +116,7 @@ erDiagram
         string errorMessage
     }
 
+    USERS ||--|| USER_SETTINGS : "embeds settings"
     USERS ||--o{ FINANCIAL_PROFILES : "1 : 1 (userId unique)"
     USERS ||--o{ SNAPSHOTS : "1 : N"
     USERS ||--o{ MUTUAL_FUND_TRANSACTIONS : "1 : N"
@@ -123,7 +124,6 @@ erDiagram
     USERS ||--o{ NEWS_ARTICLES : "1 : N"
     FINANCIAL_PROFILES ||--o{ MUTUAL_FUND_TRANSACTIONS : "investmentId -> investments[].id"
     FINANCIAL_PROFILES ||--o{ MF_NAV_CACHE : "schemeCode (ref) — not enforced"
-    FINANCIAL_PROFILES ||--|| USERS : "embeds settings"
 ```
 
 ## 2. Embedded entry shapes (`financial_profiles`)
@@ -196,9 +196,11 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 | `users` | `googleId` | ✅ |
 | `users` | `email` | ✅ |
 | `financial_profiles` | `userId` | ✅ |
-| `snapshots` | `userId` | ❌ |
+| `snapshots` | `(userId, snapshotDate)` compound `user_date_idx` | ✅ |
 | `mutual_fund_transactions` | `investmentId` | ❌ |
 | `mutual_fund_transactions` | `userId` | ❌ |
+| `mutual_fund_transactions` | `(investmentId, date, amount, units, description)` compound `dedup_idx` | ✅ |
 | `mf_nav_cache` | `schemeCode` | ✅ |
 | `mcp_api_keys` | `keyId` | ✅ |
 | `news_articles` | `userId` | ❌ |
+| `news_articles` | `(userId, link)` compound `user_link_unique` | ✅ |

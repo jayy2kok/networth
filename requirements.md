@@ -49,8 +49,8 @@ and automated portfolio-news monitoring.
 | ID | Requirement | Status |
 |---|---|---|
 | CALC-1 | Net worth = assets + investments − liabilities (INR-normalized where possible). | ✅ |
-| CALC-2 | KPIs: total assets, total liabilities, income PA, savings PA, emergency fund (6-months target vs liquid assets), runway (months/years), liquid assets. | ✅ |
-| CALC-3 | F.I.R.E. amount (25× annual NEED+WANT expenses), FIRE gap, years-to-FIRE from real rate of return and monthly savings. | ✅ |
+| CALC-2 | KPIs: total assets, total liabilities, income PA, savings PA, emergency fund (6-months target vs liquid assets), runway (liquid assets ÷ monthly NEED expenses, months/years), liquid assets. | ✅ |
+| CALC-3 | F.I.R.E. amount (25× annual non-SAVINGS expenses flagged `includeInFIRE`), FIRE gap, years-to-FIRE from real rate of return and monthly SAVINGS-category expenses. | ✅ |
 | CALC-4 | Investment category breakdown with per-category share of total (filter-independent denominator). | ✅ |
 | CALC-5 | Retirement countdown from configurable retirement age and DOB. | ✅ |
 | CALC-6 | Dashboard charts: net-worth-over-time line, category pie, expense breakdown, FIRE gauge. | ✅ |
@@ -76,8 +76,8 @@ and automated portfolio-news monitoring.
 | ID | Requirement | Status |
 |---|---|---|
 | MCP-1 | Standalone, stateless Spring AI MCP server (Streamable HTTP, port 8080) reading the same MongoDB with a separate (read-only) URI. | ✅ |
-| MCP-2 | Bounded, read-only tools: `get_financial_summary`, `get_portfolio_holdings`, `get_networth_history` with owner-scoped queries. | ✅ |
-| MCP-3 | Home-issued API keys (`mcp_api_keys`): show-once plaintext, hashed storage, `keyId.secret` bearer format, expiry, revocation, scopes; management UI in Settings. | ✅ |
+| MCP-2 | Bounded, read-only tools: `getFinancialSummary`, `getPortfolioHoldings`, `getNetworthHistory` with owner-scoped queries. | ✅ |
+| MCP-3 | Home-issued API keys (`mcp_api_keys`): show-once plaintext, hashed storage, `keyId.secret` bearer format, expiry, revocation, scopes validated at creation; management UI in Settings. | ✅ |
 | MCP-4 | Additional tools (`get_budget_and_liabilities`, scenario evaluation) from the MCP plan. | ⬜ |
 | MCP-5 | Interactive client (ChatGPT/Gemini) connection proof and Hermes shadow-mode monitoring. | ⬜ |
 
@@ -96,7 +96,7 @@ and automated portfolio-news monitoring.
 | NFR-1 | **Security**: JWT-protected `/api/**` (JSON 401, not redirects), stateless sessions, CORS restricted to configured origins, Swagger toggleable via env for prod. | ✅ |
 | NFR-2 | **Contract-first API**: `backend/api/networth-api.yaml` is the source of truth; build-time OpenAPI model generation; springdoc Swagger UI. | ✅ |
 | NFR-3 | **Self-hosted / $0 infra**: Vercel Hobby (UI) + Coolify on Oracle Free ARM64 (backend, sidecar, MCP) + MongoDB Atlas M0 + DuckDNS TLS. | 🚧 (templates ready; production verification pending) |
-| NFR-4 | **Stack currency**: Java 25 / Spring Boot 4.1.x / React 19 / Vite 6 / Tailwind v4 / MongoDB 7.x — no deprecated APIs. | ✅ |
+| NFR-4 | **Stack currency**: backend Java 25 / Spring Boot 4.1.x; mcp-server Spring Boot 3.5.8 (Spring AI 1.1.2 requirement); React 19 / Vite 6 / Tailwind v4 / MongoDB 7.x — no deprecated APIs. | ✅ |
 | NFR-5 | **Testing**: high-signal unit/integration tests for security, ownership, sync mapping, MCP keys, news matching; E2E verification before completion claims. | ✅ (backend suites) |
 | NFR-6 | **Documentation**: living docs at repo root (`requirements.md`, `architecture.md`, `ERD.md`, `TODO.md`) kept in sync with code, with Mermaid diagrams. | ✅ |
 | NFR-7 | **Secrets hygiene**: no secrets in git; env-driven configuration (`.env` / Coolify env). | ✅ |

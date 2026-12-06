@@ -27,7 +27,7 @@ Templates exist; production is **not yet fully verified** end-to-end.
 ### 2. MCP server & AI assistance — ⚙️ core implemented, client proof pending
 
 Implemented: stateless Spring AI MCP server (`/mcp`), read-only tools
-(`get_financial_summary`, `get_portfolio_holdings`, `get_networth_history`), home-issued
+(`getFinancialSummary`, `getPortfolioHoldings`, `getNetworthHistory`), home-issued
 hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
 [`docs/plans/ai-portfolio-mcp-plan.md`](docs/plans/ai-portfolio-mcp-plan.md).
 
@@ -36,7 +36,7 @@ hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
 - [ ] **Prove a real Hermes connection against the deployed Oracle endpoint** (tool discovery, key auth, no-write DB role)
 - [ ] Interactive client proof (ChatGPT/Gemini) — blocked on client auth support / OAuth decision
 - [ ] Remaining planned tools: `get_budget_and_liabilities`, `evaluate_financial_scenario`, `get_investment_transactions` (implement only if a validated question requires them)
-- [ ] Replace dummy-user key management with verified Google/OIDC owner resolution before multi-user or public exposure
+- [x] `/api/mcp-keys` JWT-protected and owner-scoped in prod (verified Google identity required)
 - [ ] Hermes shadow-mode monitoring (schedule, source allow-list, budgets, dedup, alert channel)
 - [ ] Atlas Free capacity/limits rehearsal + backup-restore test before cutover
 
@@ -69,6 +69,9 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](docs/plans/tailadmin-theme-plan
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
   `backend/api/networth-api.yaml` stay aligned (OpenAPI models regenerate at build time but
   are not type-wired into the hand-written document classes today).
+- [ ] Confirm intended behavior: Zerodha `MON100`/`NASDAQ`/`S&P500` holdings set
+  `investmentType = ETF` but never get the `INTERNATIONAL` category tag (see
+  `ZerodhaService`); decide whether to add the tag.
 - [ ] Expected-open questions requiring owner input: audit actual cross-currency totals in
   liabilities; decide whether to represent them as "unavailable" rather than mixed.
 - [ ] Keep `graft build` current after code changes (index refresh), and keep the repo-root
@@ -82,4 +85,4 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](docs/plans/tailadmin-theme-plan
 - ✅ CAS import pipeline + transaction dedup + 6 h NAV refresh scheduler
 - ✅ Ownership checks on financial data queries; JSON 401 for unauthenticated API calls
 - ✅ `deploy/oracle/` Nginx/Docker sanitized templates; `deploy/coolify/` production compose
-- ✅ CI: GitHub Actions `checkstyle.yml` enforcing `mvn ... checkstyle:check` on backend and mcp-server (see `agent-server` note in workflow)
+- ✅ CI: GitHub Actions `checkstyle.yml` enforcing `mvn ... checkstyle:check` on backend and mcp-server

@@ -58,10 +58,10 @@ Local development uses `docker-compose.yml` at the repo root with the same servi
 is external (`.env` → `MONGO_URI`); the local Mongo service is commented out but retained in
 the compose file for reference.
 
-**Mermaid diagrams for the subsystems** live in the detailed docs: authentication
-(§4 below), [ERD.md](ERD.md), [docs/mcp-server.md](docs/mcp-server.md),
-[docs/news-analyzer.md](docs/news-analyzer.md), [docs/imports.md](docs/imports.md),
-[docs/deployment.md](docs/deployment.md).
+**Mermaid diagrams for the subsystems** live in this document: authentication (§4.2),
+the data model ([ERD.md](ERD.md)), and the topology diagram above. Operational guides and
+plan-specific detail live under [`docs/`](docs/README.md)
+(`docs/mcp-client-setup.md`, `docs/plans/*`).
 
 ---
 
@@ -76,7 +76,7 @@ the compose file for reference.
 | Auth | Spring Security OAuth2 client + JWT (jjwt 0.12.6) | — |
 | API contract | OpenAPI 3.0 + springdoc + openapi-generator-maven-plugin 7.26.0 | — |
 | Database | MongoDB (Atlas M0 in prod) | 7.x |
-| MCP server | Spring AI MCP server (webmvc starter) | Spring AI 1.1.2 |
+| MCP server | Spring AI MCP server (webmvc starter) | Spring AI 1.1.2 on Spring Boot 3.5.8 |
 | Sidecar | FastAPI + casparser (Python 3.12) | — |
 | Infra | Docker Compose, Coolify, Vercel, DuckDNS, Traefik | — |
 
@@ -101,10 +101,13 @@ graft/              Repo context graph (do not hand-edit)
 ```
 
 Contract-first flow: `backend/api/networth-api.yaml` → `openapi-generator-maven-plugin`
-(generate-sources phase) → `com.networth.model.generated` POJOs (never hand-edited) →
-hand-written request/response and MongoDB `model/document` classes. Controllers are annotated
-with springdoc `@Operation`/`@Tag` so Swagger UI (`/swagger-ui.html`, gated by
-`SWAGGER_ENABLED`) and the YAML stay aligned.
+(generate-sources phase) → `com.networth.model.generated` POJOs (never hand-edited).
+Note: the generated POJOs are **not yet type-wired** into the hand-written
+`model/document/` classes or controllers — the OpenAPI generator currently runs as a
+contract/validation gate, and document models are hand-written. Controllers carry
+springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, gated by
+`SWAGGER_ENABLED`) stays useful; closing the type-wiring gap is tracked in
+[TODO.md](TODO.md).
 
 ---
 
@@ -166,9 +169,10 @@ Key properties:
   injects the seeded `dev@networth.local` user when no JWT is present. In `prod` the filter
   and `DataSeeder` are not loaded.
 - **401 semantics**: unauthenticated API calls get JSON 401, never a login redirect.
-- **Known limitation** (documented in `McpApiKeyController`): key management (`/api/mcp-keys`)
-  currently works under the same single-owner trust model; until real multi-user resolution
-  exists, keep it private to the trusted home network.
+- **Key management hardening**: `/api/mcp-keys` is JWT-protected and owner-scoped in all
+  non-`dev` profiles (verified in `SecurityConfig` + `McpApiKeyService`), so a verified Google
+  identity is already required. The remaining caveat is single-owner scope — key management is
+  not designed for multi-user tenancy (see `docs/mcp-client-setup.md`).
 
 ### 4.3 REST API Surface
 
@@ -196,10 +200,12 @@ Swagger (dev), `/error`.
 - **Totals**: investments + assets (INR-normalized via `ExchangeRateService`, which falls back
   to the stored value when FX is unavailable) − liabilities (outstanding amounts).
 - **Liquid assets** = investments tagged LIQUID.
-- **Emergency fund** = 6 × monthly expenses vs liquid assets → surplus/deficit.
-- **Runway** = liquid assets ÷ monthly expenses.
-- **FIRE**: annual NEED+WANT expenses × 25; gap vs net worth; years-to-FIRE solved from the
-  monthly-savings annuity at the real rate of return `(1+expectedReturn)/(1+inflation) − 1`.
+- **Emergency fund** = 6 × monthly expenses (expenses with `includeInRunway`, default true) vs
+  liquid assets → surplus/deficit.
+- **Runway** = liquid assets ÷ monthly **NEED**-category expenses.
+- **FIRE**: annual non-SAVINGS expenses **with `includeInFIRE` true** × 25; gap vs net worth;
+  years-to-FIRE solved from the monthly **SAVINGS**-category expenses at the real rate of
+  return `(1+expectedReturn)/(1+inflation) − 1`.
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
   percentages use the full investment total as denominator regardless of filters).
 - Known limitation: liabilities and FX-fallback totals may mix currencies; see
@@ -229,8 +235,8 @@ frontend/src/
 │   ├── common/   Modal, CasDropZone, TransactionHistoryModal, MobileAccordionRow,
 │   │             GroupName
 │   └── layout/   Navbar, Sidebar, PageContainer
-├── context/      AuthContext
-├── hooks/        useAuth, useUser, useProfile, useDashboard, useSnapshots, useIsMobile, useTheme
+├── context/      AuthContext (AuthProvider + useAuth)
+├── hooks/        useUser, useProfile, useDashboard, useSnapshots, useIsMobile, useTheme
 ├── services/     api.js (axios + JWT interceptors), auth.js, profile.js, dashboard.js,
 │                 user.js, news.js, zerodha.js
 └── utils/        formatCurrency.js (formatINR / formatPercent / formatCompact)
@@ -252,16 +258,19 @@ AI analysis), Profile, Settings (incl. MCP key management).
 
 Standalone Spring Boot app (Spring AI MCP server, webmvc/Streamable HTTP, port 8080).
 Stateless and read-only: every request authenticates via `McpApiKeyFilter` (Bearer
-`keyId.secret`), verifies the SHA-256-hashed key against the `mcp_api_keys` collection
-(expiry, revocation, scopes), resolves the owner, then executes owner-scoped queries.
+`keyId.secret`), verifies the key against the `mcp_api_keys` collection (SHA-256 hash,
+expiry, revocation), resolves the owner, then executes owner-scoped queries. Note: the
+`scopes` recorded on a key are validated at key creation (`McpApiKeyService`); the
+filter itself does not re-check scopes per request.
 
-Tools exposed:
+Tools exposed (camelCase — [`@Tool`](https://docs.spring.io/spring-ai/) does not set a
+snake_case name):
 
 | Tool | Inputs | Output |
 |---|---|---|
-| `get_financial_summary` | — | Net worth, component totals, budget/savings, FIRE & runway from the live profile |
-| `get_portfolio_holdings` | optional `investmentType`; limit ≤ 100 | Stable holding IDs, type, values, currency, provenance |
-| `get_networth_history` | optional ISO date range; limit ≤ 100 | Snapshots with actual observation dates |
+| `getFinancialSummary` | — | `totalInvestments`, `totalAssets`, `totalLiabilities`, `netWorth` + metadata/warnings |
+| `getPortfolioHoldings` | optional `investmentType`; limit ≤ 100 | `id`, `name`, `investmentType`, `currentValueINR`, `currency`, `valuationDate` (`navDate`) |
+| `getNetworthHistory` | optional ISO date range; limit ≤ 100 | Snapshots: `snapshotDate`, `netWorth`, `totalAssets`, `totalLiabilities` + metadata/warnings |
 
 No model key, no chat state, no caches, no write tools. Reads use `MCP_MONGO_URI`
 (separate read-only Atlas user in prod). Deployment: Coolify service behind
@@ -287,8 +296,10 @@ from mfapi.in. Transactions endpoint is ownership-checked.
 `GET /api/zerodha/login-url` → Kite login → redirect with `request_token` →
 `POST /api/zerodha/sync` → `KiteConnect.generateSession` → holdings, MF holdings, margins →
 clean-replace `source=ZERODHA` investments (manual & CAS entries untouched) → ephemeral access
-token discarded. Symbol-based categorization (GOLDBEES→METALS, SGB*→METALS, MON100→INTERNATIONAL,
-cash→LIQUID CASH_EQUIVALENT).
+token discarded. Categorization: every Zerodha entry starts with `["LIQUID","DOMESTIC"]`; gold
+securities (SGB*, *GOLD*, *SILVER*) additionally get `METALS`; `MON100`/`NASDAQ`/`S&P500`
+symbols set `investmentType = ETF` but currently stay `["LIQUID","DOMESTIC"]` (no
+`INTERNATIONAL` tag — see [TODO.md](TODO.md) quality debt).
 
 ### 7.3 News analyzer
 
@@ -318,7 +329,9 @@ Two topologies:
   backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`; frontend on Vercel with
   `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI` (read/write) and
   `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`, Swagger disabled,
-  healthchecks on `/api/health`. Full checklist: [docs/deployment.md](docs/deployment.md).
+  healthchecks on `/api/health`. Full provisioning + verification checklist:
+  [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md)
+  and [TODO.md](TODO.md) milestone 1.
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
 transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via
@@ -335,4 +348,6 @@ environment.
 - MCP server: `mcp-server/src/test` protocol/tool tests.
 - Frontend: `npm run lint && npx prettier --check .`, `npm run build`.
 - E2E: `docker compose up -d` local flows (login, CRUD, imports, news, MCP handshake);
-  production verification checklist in [docs/deployment.md](docs/deployment.md).
+  production verification checklist:
+  [docs/plans/production-deployment-plan.md](docs/plans/production-deployment-plan.md) §5 and
+  [TODO.md](TODO.md) milestone 1.
