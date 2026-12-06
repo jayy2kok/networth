@@ -5,6 +5,7 @@ import com.networth.model.document.SnapshotDocument;
 import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,9 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class SnapshotService {
 
+  /** The product is India-first (INR, NSE feeds); "today" follows the app's market clock. */
+  private static final ZoneId APP_ZONE = ZoneId.of("Asia/Kolkata");
+
   private final SnapshotRepository snapshotRepo;
   private final CalculationService calculationService;
   private final UserRepository userRepo;
@@ -37,7 +41,7 @@ public class SnapshotService {
    * replaced (upsert semantics).
    */
   public SnapshotDocument takeSnapshot(String userId) {
-    LocalDate today = LocalDate.now();
+    LocalDate today = LocalDate.now(APP_ZONE);
 
     // Calculate current KPIs from live data
     DashboardSummary summary = calculationService.calculate(userId);
@@ -77,7 +81,7 @@ public class SnapshotService {
    *
    * <p>cron = "second minute hour day-of-month month day-of-week"
    */
-  @Scheduled(cron = "0 5 0 1 * *")
+  @Scheduled(cron = "0 5 0 1 * *", zone = "Asia/Kolkata")
   public void monthlyAutoSnapshot() {
     log.info("Running monthly auto-snapshot...");
     @SuppressWarnings("null")
