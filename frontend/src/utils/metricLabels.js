@@ -12,6 +12,34 @@ const METRICS = {
     label: 'Gross assets',
     hint: 'Physical assets plus investments, before subtracting liabilities.',
   },
+  totalLiabilities: {
+    label: 'Liabilities',
+    hint: 'Outstanding balance across every tracked loan.',
+  },
+  totalInvestments: {
+    label: 'Investments',
+    hint: 'Current value of all investments, including liquid and locked holdings.',
+  },
+  totalAssetValue: {
+    label: 'Physical assets',
+    hint: 'Current value of tracked physical assets, excluding investments.',
+  },
+  totalRealEstate: {
+    label: 'Real estate',
+    hint: 'Current value of assets categorised as real estate.',
+  },
+  savingsPA: {
+    label: 'Annual savings',
+    hint: 'Annual income minus expenses counted toward spending.',
+  },
+  monthlyExpenses: {
+    label: 'Monthly expenses',
+    hint: 'Recurring expenses normalised to a monthly amount. SAVINGS entries are excluded.',
+  },
+  investmentPnl: {
+    label: 'Unrealised P&L',
+    hint: 'Current value minus invested amount. Not XIRR.',
+  },
   totalMonthlyEmi: {
     label: 'Monthly EMI',
     hint: 'Sum of every liability’s monthly EMI.',
@@ -32,6 +60,14 @@ const METRICS = {
     label: 'Emergency fund',
     hint: 'Six months of NEED expenses measured against liquid assets.',
   },
+  emergencyFundTarget: {
+    label: 'Emergency fund target',
+    hint: 'Six months of essential NEED expenses.',
+  },
+  emergencySurplus: {
+    label: 'Emergency surplus',
+    hint: 'Liquid assets above the emergency fund target.',
+  },
   fireAmount: {
     label: 'FIRE target',
     hint: '25 × annual non-SAVINGS expenses.',
@@ -51,6 +87,14 @@ const METRICS = {
   yearsToRetirement: {
     label: 'Years to retirement',
     hint: 'Retirement age minus current age.',
+  },
+  currentAge: {
+    label: 'Age',
+    hint: 'Current age from your date of birth in Settings.',
+  },
+  retirementAge: {
+    label: 'Retirement age',
+    hint: 'The age you plan to retire, set in Settings.',
   },
 }
 
