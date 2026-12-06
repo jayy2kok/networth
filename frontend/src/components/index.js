@@ -21,6 +21,7 @@ export { default as ErrorState } from './ui/ErrorState'
 export { default as Table } from './ui/Table'
 export { default as ChartShell } from './ui/ChartShell'
 export { default as Modal } from './common/Modal'
+export { default as ErrorBoundary } from './common/ErrorBoundary'
 export { default as ConfirmDialog } from './ui/ConfirmDialog'
 
 /* Domain components (design.md §9.2). */

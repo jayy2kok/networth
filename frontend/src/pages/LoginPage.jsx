@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getBackendOrigin } from '../services/api'
 import { useTheme } from '../hooks/useTheme'
@@ -11,6 +11,7 @@ const ERROR_MESSAGES = {
   email_not_allowed: 'This Google account is not on the allowlist.',
   not_allowed: 'This Google account is not on the allowlist.',
   email_not_verified: 'Your Google email address is not verified.',
+  session_expired: 'Your session has expired. Please sign in again.',
 }
 
 /**
@@ -45,6 +46,7 @@ function GoogleIcon() {
 export default function LoginPage() {
   const { isAuthenticated, loading } = useAuth()
   const [searchParams] = useSearchParams()
+  const location = useLocation()
   const { isDark, toggleTheme } = useTheme()
   const [redirecting, setRedirecting] = useState(false)
   const [networkError, setNetworkError] = useState(false)
@@ -60,7 +62,12 @@ export default function LoginPage() {
     )
   }
 
-  if (isAuthenticated) return <Navigate to="/" replace />
+  if (isAuthenticated) {
+    // RequireAuth stores the attempted route in location.state.from — return
+    // the user there after a successful sign-in (review-c D9).
+    const from = location.state?.from
+    return <Navigate to={from || '/'} replace />
+  }
 
   const oauthError = searchParams.get('error')
   const errorMessage = networkError

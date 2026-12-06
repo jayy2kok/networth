@@ -1,7 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useDashboard } from '../../hooks/useDashboard'
-import { useTheme } from '../../hooks/useTheme'
 import { formatINR } from '../../utils/formatCurrency'
 
 /*
@@ -41,6 +40,15 @@ const ACCOUNT_NAV = [
   { to: '/profile', icon: 'user', label: 'Profile' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
+
+/** FIRE progress bands → sidebar tier label (design.md §15.1 V10). */
+function fireProgressLabel(progress) {
+  if (progress >= 100) return 'FIRE achieved'
+  if (progress >= 75) return 'Coast'
+  if (progress >= 50) return 'Pro'
+  if (progress >= 25) return 'Builder'
+  return 'Starter'
+}
 
 const ICONS = {
   dashboard: (
@@ -146,8 +154,7 @@ function NavItem({ item }) {
 
 export default function Sidebar() {
   const { user, hasToken, logout } = useAuth()
-  const { theme, isDark, toggleTheme } = useTheme()
-  const { summary, loading: netWorthLoading } = useDashboard()
+  const { summary } = useDashboard()
 
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(' ') || user.email || 'Account'
@@ -157,6 +164,9 @@ export default function Sidebar() {
 
   const fireProgress =
     summary && typeof summary.fireProgress === 'number' ? summary.fireProgress : null
+
+  // FIRE progress bands (design.md §15.1 V10) double as the sidebar tier label.
+  const fireTier = fireProgress == null ? null : fireProgressLabel(fireProgress)
 
   return (
     <nav className="sidebar" aria-label="Primary">
@@ -188,44 +198,19 @@ export default function Sidebar() {
       </div>
 
       <div className="sidebar-footer">
-        {/* Live net-worth mini card */}
-        <NavLink
-          to="/"
-          end
-          className="sidebar-networth"
-          aria-label="Open dashboard"
-          title="Open dashboard"
-        >
-          <span className="sidebar-networth-label">Net worth</span>
-          {netWorthLoading ? (
-            <div className="skeleton sidebar-networth-skeleton" aria-hidden="true" />
-          ) : (
-            <div className="sidebar-networth-value">{formatINR(summary?.netWorth)}</div>
-          )}
-          {fireProgress != null && (
-            <div className="sidebar-networth-meta is-positive">
-              {fireProgress.toFixed(1)}% to FIRE
-            </div>
-          )}
-        </NavLink>
-
-        {/* Theme control */}
-        <div className="sidebar-theme-row">
-          <span className="sidebar-theme-label">
-            <span className="sidebar-theme-label-text">Appearance</span>
-            <span className="sr-only">{isDark ? 'Dark theme' : 'Light theme'}</span>
-          </span>
-          <button
-            type="button"
-            className="sidebar-theme-btn"
-            onClick={toggleTheme}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={theme === 'dark'}
-          >
-            {isDark ? '☀' : '☾'}
-          </button>
-        </div>
+        {/* Compact FIRE-tier footer (design.md §8.1) — net worth lives on the
+            dashboard hero; the tier label comes from live FIRE progress. */}
+        {fireTier && (
+          <div className="sidebar-fire-tier">
+            <span className="sidebar-fire-tier__label">FIRE tier</span>
+            <span className="sidebar-fire-tier__value">{fireTier}</span>
+            {fireProgress != null && (
+              <span className="sidebar-fire-tier__progress">
+                {fireProgress.toFixed(1)}% · {formatINR(summary?.netWorth)}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* User chip */}
         <NavLink to="/profile" className="user-chip" aria-label={`Open profile for ${displayName}`}>
