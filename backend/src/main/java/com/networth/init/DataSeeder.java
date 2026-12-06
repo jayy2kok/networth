@@ -54,14 +54,29 @@ public class DataSeeder implements ApplicationRunner {
   @Override
   public void run(ApplicationArguments args) {
     UserDocument user = seedUser();
-    if (profileRepository.findByUserId(user.getId()).isPresent()) {
-      log.info("✅ Financial profile already exists — skipping §16 dataset seed");
+    FinancialProfileDocument existing = profileRepository.findByUserId(user.getId()).orElse(null);
+    if (existing != null && !isEmpty(existing)) {
+      log.info("✅ Financial profile already seeded — skipping §16 dataset seed");
       return;
     }
+    // ProfileService auto-creates an empty profile on read; populate it rather than skip.
     FinancialProfileDocument profile = buildProfile(user.getId());
+    if (existing != null) {
+      profile.setId(existing.getId());
+    }
     profileRepository.save(profile);
-    seedSnapshotHistory(user.getId());
+    if (snapshotRepository.findByUserIdOrderBySnapshotDateAsc(user.getId()).isEmpty()) {
+      seedSnapshotHistory(user.getId());
+    }
     log.info("✅ §16 canonical dataset seeded for user {}", user.getId());
+  }
+
+  private boolean isEmpty(FinancialProfileDocument profile) {
+    return profile.getInvestments().isEmpty()
+        && profile.getAssets().isEmpty()
+        && profile.getLiabilities().isEmpty()
+        && profile.getIncomes().isEmpty()
+        && profile.getExpenses().isEmpty();
   }
 
   // ─── User ────────────────────────────────────────────────────────────────
