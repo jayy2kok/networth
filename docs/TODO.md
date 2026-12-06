@@ -84,7 +84,10 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 - [x] Dev seed: DataSeeder populates the §16 canonical dataset (incl. 36-month snapshots) and fills an auto-created empty profile (2026-12-07)
 - [x] `DUMMY_AUTH_ENABLED=false` (dev only) lets the unauthenticated login flow be exercised locally (2026-12-07)
 - [x] Review + fix waves: three independent reviews (`docs/plans/ui-review-w3-*.md`) → f1-shared/f2a/f2b fixes (2026-12-07)
-- [ ] Final E2E: all routes both themes at 375/768/1440 after fix verification; login screen via `DUMMY_AUTH_ENABLED=false`; mobile emulator `Pixel_9a_jayraj`
+- [x] Final E2E: all routes render both themes at 375/768/1440 in Orca's embedded browser; 44px touch targets measured on dashboard/investments/budget/news; route scroll-to-top, CurrencySelect chevron, `#settings-theme` and immediate donut render verified (2026-12-07)
+- [x] Login flow: `DUMMY_AUTH_ENABLED=false` renders `/login`, redirects protected routes, and the API now returns 401 (SecurityConfig dev bypass is gated on the same flag) (2026-12-07)
+- [x] Residual review fixes: f3 polish items from `docs/plans/ui-review-w3-*.md` (2026-12-07)
+- N/A Mobile emulator `Pixel_9a_jayraj`: this milestone is the web UI; no Flutter client changes were made.
 
 ## Cross-cutting / quality debt
 
