@@ -24,7 +24,7 @@ services:
     build:
       context: ./mcp-server
     ports:
-      - "127.0.0.1:${MCP_PORT:-8080}:8080"
+      - "127.0.0.1:${MCP_PORT:-24621}:8080"
     depends_on:
       mongodb:
         condition: service_healthy
