@@ -3060,6 +3060,7 @@ html[data-reduced-motion='true'] *::after {
 
   /* Keep the native disclosure marker; pad the row to a 44px hit area. */
   .news-evidence summary {
+    min-height: var(--tap-target);
     padding-block: 0.8125rem;
   }
 
