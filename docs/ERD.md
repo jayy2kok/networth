@@ -110,7 +110,7 @@ erDiagram
         string analysisStatus
         string analysisSummary
         string sentiment
-        array affectedHoldings "holding/stance/hypothesis/horizon"
+        array affectedHoldings "holding/stance/hypothesis/horizon/weight (computed % of investment portfolio)"
         array evidence
         string caveats
         string errorMessage

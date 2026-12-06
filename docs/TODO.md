@@ -80,7 +80,11 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 - [ ] **Blocked** — missing screens Liabilities, Profile, Settings/MCP keys, Login + callback, News detail, tablet layouts (both modes); specs in design.md §11/§17
 - [x] Code follow-up: update OpenAPI `DashboardSummary` with §10 breakdown fields (logged 2026-12-06)
 - [x] Local dev env: containerized MongoDB in root `docker-compose.yml` (dev), prod/Coolify/Atlas untouched
-- [ ] Code follow-up: replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); E2E both themes on every route (Playwright + Pixel_9a_jayraj)
+- [x] Code follow-up: replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); rebuild all screens per design.md §11 (2026-12-07)
+- [x] Dev seed: DataSeeder populates the §16 canonical dataset (incl. 36-month snapshots) and fills an auto-created empty profile (2026-12-07)
+- [x] `DUMMY_AUTH_ENABLED=false` (dev only) lets the unauthenticated login flow be exercised locally (2026-12-07)
+- [x] Review + fix waves: three independent reviews (`docs/plans/ui-review-w3-*.md`) → f1-shared/f2a/f2b fixes (2026-12-07)
+- [ ] Final E2E: all routes both themes at 375/768/1440 after fix verification; login screen via `DUMMY_AUTH_ENABLED=false`; mobile emulator `Pixel_9a_jayraj`
 
 ## Cross-cutting / quality debt
 

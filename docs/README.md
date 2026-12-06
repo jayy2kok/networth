@@ -28,4 +28,8 @@ Each file carries a status header. Reference before starting related work, then 
 | [`tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md) | ✅ Implemented |
 | [`ai-portfolio-mcp-plan.md`](plans/ai-portfolio-mcp-plan.md) | 🚧 Partially implemented (MCP server + keys live; client proof & monitoring pending) |
 | [`production-deployment-plan.md`](plans/production-deployment-plan.md) | ✅ Deployed & E2E verified (2026-12) |
+| [`ui-rewrite-designmd-plan.md`](plans/ui-rewrite-designmd-plan.md) | 🚧 UI rewritten from design.md; review/fix waves in progress (2026-12-07) |
+| [`ui-review-w3-review-c.md`](plans/ui-review-w3-review-c.md) | 🔎 Review findings — shell, settings, cross-cutting (12 defects) |
+| [`ui-review-w3-visual-a.md`](plans/ui-review-w3-visual-a.md) | 🔎 Review findings — dashboard, investments (11 defects) |
+| [`ui-review-w3-visual-b.md`](plans/ui-review-w3-visual-b.md) | 🔎 Review findings — assets, liabilities, budget, news (12 defects) |
 | [`architecture-v1-phased-plan.md`](plans/architecture-v1-phased-plan.md) | 🗄️ Historical — original Phase 1–5 build plan, superseded by [`architecture.md`](architecture.md) |
