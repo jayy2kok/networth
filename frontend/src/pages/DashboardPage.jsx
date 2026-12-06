@@ -1,955 +1,690 @@
-import { useState, useRef } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  PieChart,
-  Pie,
+  Area,
+  AreaChart,
+  CartesianGrid,
   Cell,
-  Tooltip,
-  Legend,
+  Pie,
+  PieChart,
   ResponsiveContainer,
-  BarChart,
-  Bar,
+  Tooltip as ChartTooltip,
   XAxis,
   YAxis,
-  CartesianGrid,
-  LineChart,
-  Line,
-  ReferenceLine,
 } from 'recharts'
+import {
+  ChartShell,
+  EmptyState,
+  ErrorState,
+  FireGauge,
+  HeroNetWorth,
+  MetricCard,
+  SegmentedControl,
+  Skeleton,
+  Tooltip,
+} from '../components'
 import { useDashboard } from '../hooks/useDashboard'
-import { useUser } from '../hooks/useUser'
 import { useSnapshots } from '../hooks/useSnapshots'
-import { formatINR } from '../utils/formatCurrency'
-import * as userApi from '../services/user'
+import { formatCompact, formatINR } from '../utils/formatCurrency'
+import { metricHint, metricLabel } from '../utils/metricLabels'
+import './DashboardPage.css'
 
-/* ── Risk groupings ───────────────────────────────────────────────────────── */
-const HIGH_RISK = new Set(['EQUITY', 'ETF', 'CRYPTO'])
-const LOW_RISK = new Set(['RETIRALS', 'FIXED_DEPOSITS', 'BONDS', 'DEBT', 'CASH_EQUIVALENT'])
-const STABLE = new Set(['METALS'])
+const RANGE_OPTIONS = ['3M', '6M', '1Y', 'ALL']
+const RANGE_MONTHS = { '3M': 3, '6M': 6, '1Y': 12 }
+const MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
 
-const RISK_COLORS = {
-  'High Risk': 'var(--chart-red)',
-  'Low Risk': 'var(--color-accent)',
-  Stable: 'var(--chart-orange)',
+const CATEGORY_ORDER = [
+  { key: 'DOMESTIC', label: 'Domestic', tone: 'positive' },
+  { key: 'INTERNATIONAL', label: 'International', tone: 'info' },
+  { key: 'LIQUID', label: 'Liquid', tone: 'warning' },
+  { key: 'METALS', label: 'Metals', tone: 'muted' },
+]
+
+/* Investment types from CalculationService, grouped into the design.md §11.3 asset classes. */
+const TYPE_GROUPS = [
+  { label: 'Equity', keys: ['EQUITY'] },
+  { label: 'MF / ETF', keys: ['ETF', 'MUTUAL_FUND'] },
+  { label: 'Debt / Bonds', keys: ['BONDS', 'DEBT'] },
+  { label: 'Fixed deposits', keys: ['FIXED_DEPOSITS'] },
+  { label: 'Retirals', keys: ['RETIRALS'] },
+  { label: 'Cash equivalent', keys: ['CASH_EQUIVALENT'] },
+  { label: 'Metals', keys: ['METALS'] },
+  { label: 'Crypto', keys: ['CRYPTO'] },
+]
+
+const EXPENSE_ORDER = [
+  { key: 'NEED', label: 'Need', color: 'var(--color-info)' },
+  { key: 'WANT', label: 'Want', color: 'var(--color-warning)' },
+  { key: 'SAVINGS', label: 'Savings', color: 'var(--color-positive)' },
+]
+
+function toISODate(date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
-const EXP_COLORS = {
-  NEED: 'var(--color-accent)',
-  WANT: 'var(--chart-orange)',
-  SAVINGS: 'var(--chart-green)',
-}
-const DOM_COLORS = { Domestic: 'var(--color-accent)', International: 'var(--chart-purple)' }
-
-const metricIcons = {
-  worth: (
-    <>
-      <path d="M4 7h16v12H4z" />
-      <path d="M4 7V5h13M15 13h5M15 13a1 1 0 1 0 0 2h5" />
-    </>
-  ),
-  income: (
-    <>
-      <path d="M12 3v11m-4-4 4 4 4-4" />
-      <path d="M4 16v3h16v-3" />
-    </>
-  ),
-  savings: (
-    <>
-      <path d="M4 11a7 7 0 0 1 7-6h3a5 5 0 0 1 5 5h2v4h-2a6 6 0 0 1-2 3v2h-3v-1H9v1H6v-3a6 6 0 0 1-2-5Z" />
-      <path d="M8 5 6 3v4m9 4h.01" />
-    </>
-  ),
-  fire: (
-    <>
-      <circle cx="12" cy="12" r="8" />
-      <circle cx="12" cy="12" r="4" />
-      <path d="M12 12 20 4m-3 0h3v3" />
-    </>
-  ),
+function todayISO() {
+  return toISODate(new Date())
 }
 
-/* Adapted from TailAdmin's ecommerce metrics/metric-card.tsx and chart cards,
- * df1e9f37e56e0bf83030e8063f5353da2e0ecf18, MIT; see App.css for license. */
-function MetricCard({ icon, title, value, children }) {
-  return (
-    <div className="card dashboard-metric">
-      <span aria-hidden="true" className="dashboard-metric-icon">
-        <svg
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {metricIcons[icon]}
-        </svg>
-      </span>
-      <div className="dashboard-metric-content">
-        <span className="dashboard-metric-title">{title}</span>
-        <h4 className="dashboard-metric-value">{value}</h4>
-        <div className="dashboard-metric-detail">{children}</div>
-      </div>
-    </div>
+function formatFullDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
+function renderDateTick(value) {
+  if (!value) return ''
+  const [year, month] = String(value).split('-')
+  const monthName = MONTH_NAMES[Number(month) - 1]
+  if (!monthName || !year) return ''
+  return `${monthName} '${year.slice(2)}`
+}
+
+function renderInrTick(value) {
+  return formatCompact(value)
+}
+
+function sortSnapshotsAscending(snapshots) {
+  return [...snapshots].sort((a, b) =>
+    String(a.snapshotDate ?? '').localeCompare(String(b.snapshotDate ?? '')),
   )
 }
 
-/* ── FIRE Gauge (half-circle SVG) ─────────────────────────────────────────── */
-function FireGauge({ progress = 0 }) {
-  const pct = Math.min(100, Math.max(0, progress || 0))
-  const cx = 90
-  const cy = 90
-  const r = 66
-  const angleRad = ((180 - pct * 1.8) * Math.PI) / 180
-  const ex = cx + r * Math.cos(angleRad)
-  const ey = cy - r * Math.sin(angleRad)
-  const largeArc = 0
-  const color =
-    pct >= 100 ? 'var(--color-success)' : pct >= 50 ? 'var(--color-warning)' : 'var(--color-accent)'
-
-  return (
-    <svg
-      viewBox="0 0 180 100"
-      style={{ width: '100%', maxWidth: 220, display: 'block', margin: '0 auto' }}
-    >
-      <defs>
-        <linearGradient id="fireGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="var(--color-accent)" />
-          <stop offset="60%" stopColor="var(--color-warning)" />
-          <stop offset="100%" stopColor="var(--color-success)" />
-        </linearGradient>
-      </defs>
-      {/* Track */}
-      <path
-        d="M 24 90 A 66 66 0 0 1 156 90"
-        fill="none"
-        stroke="var(--color-border)"
-        strokeWidth="13"
-        strokeLinecap="round"
-      />
-      {/* Progress arc */}
-      {pct > 0.5 && (
-        <path
-          d={`M 24 90 A 66 66 0 ${largeArc} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`}
-          fill="none"
-          stroke="url(#fireGrad)"
-          strokeWidth="13"
-          strokeLinecap="round"
-        />
-      )}
-      <text x={cx} y={cy - 10} textAnchor="middle" fontSize="22" fontWeight="800" fill={color}>
-        {pct.toFixed(1)}%
-      </text>
-      <text
-        x={cx}
-        y={cy + 7}
-        textAnchor="middle"
-        fontSize="9.5"
-        fill="var(--color-text-secondary)"
-        letterSpacing="0.05em"
-        fontWeight="600"
-      >
-        FIRE ACHIEVED
-      </text>
-    </svg>
-  )
+function filterByRange(orderedSnapshots, range) {
+  const months = RANGE_MONTHS[range]
+  if (!months) return orderedSnapshots
+  const now = new Date()
+  const cutoff = toISODate(new Date(now.getFullYear(), now.getMonth() - months, 1))
+  return orderedSnapshots.filter(snapshot => String(snapshot.snapshotDate) >= cutoff)
 }
 
-/* ── Custom tooltip ────────────────────────────────────────────────────────── */
-const inrTooltip = ({ active, payload }) => {
-  if (!active || !payload?.length) return null
-  return (
-    <div
-      style={{
-        color: 'var(--color-text-primary)',
-        background: 'var(--color-surface-card)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 8,
-        padding: '0.5rem 0.875rem',
-        fontSize: '0.8125rem',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-      }}
-    >
-      <strong>{payload[0].name}</strong>: {formatINR(payload[0].value)}
-    </div>
-  )
-}
-
-const pctTooltip = ({ active, payload }) => {
-  if (!active || !payload?.length) return null
-  const total = payload[0]?.payload?.total || 1
-  const pct = ((payload[0].value / total) * 100).toFixed(1)
-  return (
-    <div
-      style={{
-        color: 'var(--color-text-primary)',
-        background: 'var(--color-surface-card)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 8,
-        padding: '0.5rem 0.875rem',
-        fontSize: '0.8125rem',
-        boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
-      }}
-    >
-      <strong>{payload[0].name}</strong>: {formatINR(payload[0].value)} ({pct}%)
-    </div>
-  )
+/** Delta versus the previous snapshot; returns null when there is nothing honest to compare. */
+function deltaOf(current, previous) {
+  if (previous == null || Number.isNaN(Number(previous))) return null
+  const diff = Number(current) - Number(previous)
+  if (Number.isNaN(diff)) return null
+  if (Math.abs(diff) < 1) return { text: 'No change vs previous snapshot', tone: 'neutral' }
+  const arrow = diff > 0 ? '↑' : '↓'
+  return {
+    text: `${arrow} ${formatINR(Math.abs(diff))} vs previous snapshot`,
+    tone: diff > 0 ? 'positive' : 'negative',
+  }
 }
 
 function NetWorthTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
+  const byKey = Object.fromEntries(payload.map(item => [item.dataKey, item.value]))
+  const rows = [
+    { key: 'netWorth', label: 'Net worth', color: 'var(--color-positive)' },
+    { key: 'assets', label: 'Gross assets', color: 'var(--color-info)' },
+    { key: 'liabilities', label: 'Liabilities', color: 'var(--color-negative)' },
+  ]
   return (
-    <div
-      style={{
-        background: 'var(--color-surface-card)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 8,
-        padding: '0.625rem 0.875rem',
-        fontSize: '0.8rem',
-        boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-        minWidth: 160,
-      }}
-    >
-      <div
-        style={{ fontWeight: 700, marginBottom: '0.375rem', color: 'var(--color-text-primary)' }}
-      >
-        {label}
-      </div>
-      {payload.map(p => (
-        <div
-          key={p.dataKey}
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            gap: '1rem',
-            color: p.color,
-            fontWeight: 600,
-            marginBottom: 2,
-          }}
-        >
-          <span style={{ color: 'var(--color-text-secondary)', fontWeight: 500 }}>{p.name}</span>
-          <span>{formatINR(p.value)}</span>
+    <div className="dashboard-tooltip">
+      <div className="dashboard-tooltip__date">{formatFullDate(label)}</div>
+      {rows.map(row => (
+        <div className="dashboard-tooltip__row" key={row.key}>
+          <span className="dashboard-tooltip__label">
+            <span
+              className="dashboard-tooltip__swatch"
+              style={{ background: row.color }}
+              aria-hidden="true"
+            />
+            {row.label}
+          </span>
+          <span className="dashboard-tooltip__value">{formatINR(byKey[row.key])}</span>
         </div>
       ))}
     </div>
   )
 }
 
-/* ── Pct Label inside bar ─────────────────────────────────────────────────── */
-function PctBarLabel({ x, y, width, height, value, total }) {
-  if (
-    !total ||
-    width < 40 ||
-    Number.isNaN(x) ||
-    Number.isNaN(y) ||
-    Number.isNaN(width) ||
-    Number.isNaN(height)
-  )
-    return null
-  const pct = ((value / total) * 100).toFixed(1)
+function ExpenseTooltip({ active, payload }) {
+  if (!active || !payload?.length) return null
+  const [item] = payload
   return (
-    <text
-      x={x + width / 2}
-      y={y + height / 2 + 4}
-      textAnchor="middle"
-      fontSize={11}
-      fontWeight={700}
-      fill="#fff"
-      opacity={0.9}
-    >
-      {pct}%
-    </text>
+    <div className="dashboard-tooltip">
+      <div className="dashboard-tooltip__row">
+        <span className="dashboard-tooltip__label">{item.name}</span>
+        <span className="dashboard-tooltip__value">{formatINR(item.value)}</span>
+      </div>
+      <div className="dashboard-tooltip__meta">
+        {Number(item.payload?.share ?? 0).toFixed(1)}% of annual expenses
+      </div>
+    </div>
   )
 }
 
-/* ── Pie label ────────────────────────────────────────────────────────────── */
-const renderPieLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }) => {
-  if (
-    percent < 0.05 ||
-    Number.isNaN(percent) ||
-    Number.isNaN(cx) ||
-    Number.isNaN(cy) ||
-    Number.isNaN(innerRadius) ||
-    Number.isNaN(outerRadius) ||
-    Number.isNaN(midAngle)
-  )
-    return null
-  const RADIAN = Math.PI / 180
-  const radius = innerRadius + (outerRadius - innerRadius) * 0.5
-  const x = cx + radius * Math.cos(-midAngle * RADIAN)
-  const y = cy + radius * Math.sin(-midAngle * RADIAN)
+function DashboardPanel({ title, hint, children, className = '' }) {
   return (
-    <text
-      x={x}
-      y={y}
-      textAnchor="middle"
-      dominantBaseline="central"
-      fontSize={11}
-      fontWeight={700}
-      fill="#fff"
-    >
-      {(percent * 100).toFixed(0)}%
-    </text>
+    <section className={`dashboard-panel ${className}`.trim()}>
+      <header className="dashboard-panel__head">
+        <h3 className="dashboard-panel__title">
+          {title}
+          {hint ? <Tooltip text={hint} label={`About ${title}`} /> : null}
+        </h3>
+      </header>
+      {children}
+    </section>
   )
 }
 
-/* ── Main Dashboard ────────────────────────────────────────────────────────── */
+function DashboardSkeleton() {
+  return (
+    <div className="dashboard-page dashboard-charts-theme" aria-busy="true">
+      <div className="dashboard-top">
+        <div className="dashboard-panel dashboard-skeleton">
+          <Skeleton variant="title" />
+          <Skeleton variant="text" className="dashboard-skeleton__hero" />
+          <Skeleton variant="text" />
+          <Skeleton variant="text" />
+        </div>
+        <div className="dashboard-panel dashboard-skeleton">
+          <Skeleton variant="title" />
+          <Skeleton variant="chart" />
+        </div>
+      </div>
+      <div className="dashboard-kpis">
+        {['savings', 'liquidity', 'investments', 'physical'].map(name => (
+          <Skeleton key={name} variant="card" />
+        ))}
+      </div>
+      <div className="dashboard-panel dashboard-skeleton">
+        <Skeleton variant="title" />
+        <Skeleton variant="chart" />
+      </div>
+      <div className="dashboard-analytics">
+        {['category', 'asset-class', 'expense'].map(name => (
+          <div className="dashboard-panel dashboard-skeleton" key={name}>
+            <Skeleton variant="title" />
+            <Skeleton variant="card" />
+          </div>
+        ))}
+      </div>
+      <div className="dashboard-panel dashboard-skeleton">
+        <Skeleton variant="title" />
+        <Skeleton variant="card" />
+      </div>
+    </div>
+  )
+}
+
 export default function DashboardPage() {
-  const { summary, loading, reload: reloadDash } = useDashboard()
-  const { user, reload: reloadUser } = useUser()
-  const { snapshots, taking, takeSnapshot } = useSnapshots()
-  const [editingRetAge, setEditingRetAge] = useState(false)
-  const [retAgeInput, setRetAgeInput] = useState('')
-  const [savingRetAge, setSavingRetAge] = useState(false)
-  const retAgeRef = useRef(null)
+  const { summary, loading, error, reload } = useDashboard()
+  const { snapshots, taking, takeSnapshot, loading: snapshotsLoading } = useSnapshots()
+  const [range, setRange] = useState('1Y')
   const navigate = useNavigate()
 
-  if (loading) {
+  if (loading || snapshotsLoading) return <DashboardSkeleton />
+
+  if (error || !summary) {
     return (
-      <div className="empty-state" style={{ padding: '4rem' }}>
-        <div className="empty-icon">⏳</div>
-        <div className="empty-title">Calculating your wealth…</div>
+      <div className="dashboard-page">
+        <ErrorState
+          title="Could not load your dashboard"
+          message="We could not load your financial summary. Check your connection and try again."
+          onRetry={reload}
+        />
       </div>
     )
   }
-  if (!summary) return null
 
   const s = summary
-
-  /* ── Retirement age inline edit ─────────────────────────────────────── */
-  const startEditRetAge = () => {
-    setRetAgeInput(String(s.retirementAge || 60))
-    setEditingRetAge(true)
-    setTimeout(() => retAgeRef.current?.select(), 30)
-  }
-  const saveRetAge = async () => {
-    const newAge = parseInt(retAgeInput, 10)
-    if (!Number.isNaN(newAge) && newAge >= 30 && newAge <= 80 && newAge !== s.retirementAge) {
-      setSavingRetAge(true)
-      try {
-        const settings = user?.settings || {}
-        await userApi.updateSettings({ ...settings, retirementAge: newAge })
-        await reloadUser()
-        await reloadDash()
-      } catch (e) {
-        console.error('Retirement age save failed', e)
-      } finally {
-        setSavingRetAge(false)
-      }
-    }
-    setEditingRetAge(false)
-  }
-
-  /* ── Chart data ─────────────────────────────────────────────────────── */
-
-  // 1) Domestic vs International (from investmentByCategory)
-  const domTotal =
-    (s.investmentByCategory?.DOMESTIC || 0) + (s.investmentByCategory?.INTERNATIONAL || 0)
-  const domIntlData =
-    domTotal > 0
-      ? [
-          {
-            name: 'Domestic',
-            value: s.investmentByCategory?.DOMESTIC || 0,
-            total: domTotal,
-            fill: DOM_COLORS.Domestic,
-          },
-          {
-            name: 'International',
-            value: s.investmentByCategory?.INTERNATIONAL || 0,
-            total: domTotal,
-            fill: DOM_COLORS.International,
-          },
-        ].filter(d => d.value > 0)
-      : []
-
-  // 2) Risk breakdown from investmentByType
-  const typeMap = s.investmentByType || {}
-  const highRisk = Object.entries(typeMap)
-    .filter(([k]) => HIGH_RISK.has(k))
-    .reduce((a, [, v]) => a + v, 0)
-  const lowRisk = Object.entries(typeMap)
-    .filter(([k]) => LOW_RISK.has(k))
-    .reduce((a, [, v]) => a + v, 0)
-  const stable = Object.entries(typeMap)
-    .filter(([k]) => STABLE.has(k))
-    .reduce((a, [, v]) => a + v, 0)
-  const riskTotal = highRisk + lowRisk + stable
-  const riskData = [
-    { name: 'High Risk', value: highRisk, total: riskTotal, fill: RISK_COLORS['High Risk'] },
-    { name: 'Low Risk', value: lowRisk, total: riskTotal, fill: RISK_COLORS['Low Risk'] },
-    { name: 'Stable', value: stable, total: riskTotal, fill: RISK_COLORS.Stable },
-  ].filter(d => d.value > 0)
-
-  // 3) Expense pie (NEED / WANT / SAVINGS)
-  const expData = Object.entries(s.expenseByCategory || {})
-    .map(([name, value]) => ({ name, value }))
-    .filter(d => d.value > 0)
-  const hasExpenses = expData.length > 0
-
-  // 4) Snapshots data
-  const snapshotChartData = snapshots.map(snap => ({
-    date: snap.snapshotDate,
-    netWorth: Math.round(snap.netWorth),
-    assets: Math.round(snap.totalAssets),
-    liabilities: Math.round(snap.totalLiabilities),
+  const today = todayISO()
+  const orderedSnapshots = sortSnapshotsAscending(snapshots)
+  const latestSnapshot =
+    orderedSnapshots.length > 0 ? orderedSnapshots[orderedSnapshots.length - 1] : null
+  const rangeSnapshots = filterByRange(orderedSnapshots, range)
+  const chartData = rangeSnapshots.map(snapshot => ({
+    date: snapshot.snapshotDate,
+    netWorth: Math.round(snapshot.netWorth),
+    assets: Math.round(snapshot.totalAssets),
+    liabilities: Math.round(snapshot.totalLiabilities),
   }))
+  const chartEmptyText =
+    orderedSnapshots.length > 0
+      ? 'No snapshots in this range. Choose a longer range or take a new snapshot.'
+      : 'Take a snapshot to start your history.'
+
+  const netWorthDeltaAmount = latestSnapshot ? s.netWorth - latestSnapshot.netWorth : null
+  const netWorthDeltaPercent =
+    latestSnapshot && latestSnapshot.netWorth !== 0
+      ? (netWorthDeltaAmount / Math.abs(latestSnapshot.netWorth)) * 100
+      : null
+  const previousPhysicalAssets = latestSnapshot
+    ? Number(latestSnapshot.totalAssets) - Number(latestSnapshot.totalInvestments)
+    : null
+  const liquidityDelta = deltaOf(s.liquidAssets, latestSnapshot?.liquidAssets)
+  const investmentsDelta = deltaOf(s.totalInvestments, latestSnapshot?.totalInvestments)
+  const physicalDelta = deltaOf(s.totalAssetValue, previousPhysicalAssets)
+
+  const categoryDenominator = Number(s.totalInvestments) || 0
+  const categoryRows = CATEGORY_ORDER.map(item => {
+    const value = Number(s.investmentByCategory?.[item.key]) || 0
+    return {
+      ...item,
+      value,
+      share: categoryDenominator > 0 ? (value / categoryDenominator) * 100 : 0,
+    }
+  })
+  const hasCategoryData =
+    categoryDenominator > 0 && categoryRows.some(category => category.value > 0)
+
+  const typeRows = TYPE_GROUPS.map(group => ({
+    label: group.label,
+    value: group.keys.reduce((sum, key) => sum + (Number(s.investmentByType?.[key]) || 0), 0),
+  }))
+    .filter(group => group.value > 0)
+    .sort((a, b) => b.value - a.value)
+  const typeMax = typeRows.reduce((max, group) => Math.max(max, group.value), 0)
+
+  const expenseRows = EXPENSE_ORDER.map(item => ({
+    ...item,
+    value: Number(s.expenseByCategory?.[item.key]) || 0,
+  }))
+  const expenseTotal = expenseRows.reduce((sum, item) => sum + item.value, 0)
+  const expenseChartData = expenseRows
+    .filter(item => item.value > 0)
+    .map(item => ({
+      name: item.label,
+      value: item.value,
+      share: expenseTotal > 0 ? (item.value / expenseTotal) * 100 : 0,
+      fill: item.color,
+    }))
+
+  const emergencyTarget = Number(s.emergencyFundTarget) || 0
+  const emergencySurplus = Number(s.emergencySurplus) || 0
+  const emergencyCoverage =
+    emergencyTarget > 0 ? (Number(s.liquidAssets) / emergencyTarget) * 100 : null
+  const emergencyCoverageBar = emergencyCoverage == null ? 0 : Math.min(100, emergencyCoverage)
+  const expenseAriaLabel = expenseRows
+    .filter(item => item.value > 0)
+    .map(item => `${item.label} ${formatINR(item.value)}`)
+    .join(', ')
+
+  const lastChartPoint = chartData.length > 0 ? chartData[chartData.length - 1] : null
 
   return (
-    <div className="dashboard-charts-theme">
-      {/* ── Primary KPI Cards ─────────────────────────────────────────────── */}
-      <div className="kpi-grid">
-        <MetricCard icon="worth" title="Net Worth" value={formatINR(s.netWorth)}>
-          Assets {formatINR(s.totalAssets)} – Liabilities {formatINR(s.totalLiabilities)}
-        </MetricCard>
-        <MetricCard icon="income" title="Annual Income" value={formatINR(s.incomePA)}>
-          {formatINR(s.incomePA / 12)}/month
-        </MetricCard>
+    <div className="dashboard-page dashboard-charts-theme">
+      <div className="dashboard-top">
+        <div className="dashboard-hero">
+          <HeroNetWorth
+            amount={s.netWorth}
+            deltaAmount={netWorthDeltaAmount}
+            deltaPercent={netWorthDeltaPercent}
+            grossAssets={s.totalAssets}
+            liabilities={s.totalLiabilities}
+            asOf={today}
+            onSnapshot={takeSnapshot}
+            snapshotting={taking}
+          />
+          <p className="dashboard-note">
+            Gross assets include investments ({formatINR(s.totalInvestments)}) plus physical assets
+            ({formatINR(s.totalAssetValue)}).
+            {latestSnapshot ? ` Last snapshot ${formatFullDate(latestSnapshot.snapshotDate)}.` : ''}
+          </p>
+        </div>
+
+        <DashboardPanel
+          title="FIRE progress"
+          hint={metricHint('fireProgress')}
+          className="dashboard-fire"
+        >
+          <FireGauge
+            achievedPct={s.fireProgress}
+            target={s.fireAmount}
+            stillNeed={s.fireDiff}
+            yearsToFire={s.yearsToFire}
+            runwayYears={s.runwayYears}
+            currentAge={s.currentAge}
+            retirementAge={s.retirementAge}
+            onEditRetirement={() => navigate('/settings')}
+          />
+          {s.runwayMonths != null ? (
+            <p className="dashboard-panel__note">
+              Liquid assets cover {Number(s.runwayMonths).toFixed(0)} months of essential NEED
+              expenses.
+            </p>
+          ) : null}
+        </DashboardPanel>
+      </div>
+
+      <div className="dashboard-kpis">
         <MetricCard
-          icon="savings"
-          title="Annual Savings"
+          label="Monthly net savings"
           value={
-            <span className={s.savingsPA < 0 ? 'text-loss' : undefined}>
-              {formatINR(s.savingsPA)}
+            <span className={s.savingsPA < 0 ? 'dashboard-tone-negative' : undefined}>
+              {formatINR(s.savingsPA / 12)}
             </span>
           }
+          hint="Income minus spending counted toward expenses, divided across twelve months."
         >
-          Rate: {s.savingsRate.toFixed(1)}% · EMI {formatINR(s.totalMonthlyEmi)}/mo
+          Savings rate {Number(s.savingsRate || 0).toFixed(1)}%
         </MetricCard>
-        <MetricCard icon="fire" title="FIRE Progress" value={`${s.fireProgress.toFixed(1)}%`}>
-          {formatINR(s.netWorth)} / {formatINR(s.fireAmount)} target
+        <MetricCard
+          label={metricLabel('liquidAssets')}
+          value={formatINR(s.liquidAssets)}
+          hint={metricHint('liquidAssets')}
+          deltaText={liquidityDelta?.text}
+          deltaTone={liquidityDelta?.tone}
+        />
+        <MetricCard
+          label={`${metricLabel('totalInvestments')} total`}
+          value={formatINR(s.totalInvestments)}
+          hint={metricHint('totalInvestments')}
+          deltaText={investmentsDelta?.text}
+          deltaTone={investmentsDelta?.tone}
+        />
+        <MetricCard
+          label={metricLabel('totalAssetValue')}
+          value={formatINR(s.totalAssetValue)}
+          hint={metricHint('totalAssetValue')}
+          deltaText={physicalDelta?.text}
+          deltaTone={physicalDelta?.tone}
+        >
+          Real estate {formatINR(s.totalRealEstate)}
         </MetricCard>
       </div>
 
-      {/* ── Secondary stat pills ──────────────────────────────────────────── */}
-      <div className="stat-row">
-        {/* Total Liquidity — clickable → /investments?filter=LIQUID */}
+      <ChartShell
+        title="Net worth over time"
+        hint="Net worth from your snapshots, with gross assets and liabilities for context."
+        tools={
+          <SegmentedControl
+            options={RANGE_OPTIONS}
+            value={range}
+            onChange={setRange}
+            ariaLabel="Net-worth history range"
+          />
+        }
+        isEmpty={chartData.length === 0}
+        emptyText={chartEmptyText}
+      >
         <div
-          className="stat-pill stat-pill--clickable"
-          role="button"
-          tabIndex={0}
-          onClick={() => navigate('/investments?filter=LIQUID')}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              navigate('/investments?filter=LIQUID')
-            }
-          }}
-          title="Click to view liquid investments"
-          id="total-liquidity-pill"
+          className="dashboard-chart"
+          role="img"
+          aria-label={`Net worth over time. Latest snapshot net worth ${formatINR(
+            lastChartPoint?.netWorth,
+          )}, gross assets ${formatINR(lastChartPoint?.assets)}, liabilities ${formatINR(
+            lastChartPoint?.liabilities,
+          )}.`}
         >
-          <div className="stat-pill-label">Total Liquidity 🔗</div>
-          <div className="stat-pill-value text-gain">{formatINR(s.liquidAssets)}</div>
-        </div>
-
-        <div className="stat-pill">
-          <div className="stat-pill-label">Runway (NEED only)</div>
-          <div
-            className={`stat-pill-value ${s.runwayYears < 1 ? 'text-loss' : s.runwayYears < 3 ? 'text-neutral' : 'text-gain'}`}
-          >
-            {s.runwayYears.toFixed(1)} yrs ({Math.round(s.runwayMonths)} mo)
-          </div>
-        </div>
-
-        <div className="stat-pill">
-          <div className="stat-pill-label">Investments</div>
-          <div className="stat-pill-value">{formatINR(s.totalInvestments)}</div>
-        </div>
-
-        <div className="stat-pill">
-          <div className="stat-pill-label">Real Estate</div>
-          <div className="stat-pill-value">{formatINR(s.totalRealEstate)}</div>
-        </div>
-
-        {/* Years to FIRE vs Retirement */}
-        <div className="stat-pill stat-pill--dual">
-          <div className="stat-pill-label">FIRE vs Retirement</div>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
-            <span className="stat-pill-value" style={{ fontSize: '0.9rem' }}>
-              {s.yearsToFire != null ? `🔥 ${s.yearsToFire.toFixed(1)} yrs` : '🔥 —'}
-            </span>
-            <span style={{ color: 'var(--color-text-muted)', fontSize: '0.75rem' }}>vs</span>
-            <span
-              className="stat-pill-value"
-              style={{ fontSize: '0.9rem', color: 'var(--color-info)' }}
-            >
-              {s.yearsToRetirement != null ? `🏖️ ${s.yearsToRetirement.toFixed(1)} yrs` : '🏖️ —'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Chart Grid Row 1: Dom/Intl + Risk Breakdown ───────────────────── */}
-      <div className="chart-grid" style={{ marginBottom: '1rem' }}>
-        {/* Chart 1: Domestic vs International Bar */}
-        <div className="card rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-card)] p-5 sm:p-6">
-          <div className="card-title">Investments: Domestic vs International</div>
-          <div className="card-sub">Geographic allocation by current value</div>
-          {domIntlData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={domIntlData} margin={{ left: 10, right: 20, top: 8, bottom: 4 }}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="var(--color-border)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 12, fill: 'var(--color-text-secondary)', fontWeight: 600 }}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: 'var(--color-text-secondary)' }}
-                  tickFormatter={v => formatINR(v)}
-                  width={68}
-                />
-                <Tooltip content={pctTooltip} />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={80}>
-                  {domIntlData.map(entry => (
-                    <Cell key={entry.name} fill={entry.fill} />
-                  ))}
-                  <PctBarLabel total={domTotal} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="empty-state">
-              <div className="empty-icon">🌏</div>
-              <div className="empty-title">No allocation data</div>
-              <div className="empty-desc">
-                Tag investments as DOMESTIC or INTERNATIONAL to see split.
-              </div>
-            </div>
-          )}
-          {domIntlData.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: '1.25rem',
-                justifyContent: 'center',
-                marginTop: '0.5rem',
-                flexWrap: 'wrap',
-              }}
-            >
-              {domIntlData.map(d => (
-                <span
-                  key={d.name}
-                  style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: d.fill,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: d.fill,
-                      display: 'inline-block',
-                    }}
-                  />
-                  {d.name} {domTotal > 0 ? ((d.value / domTotal) * 100).toFixed(1) : 0}%
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Chart 2: Risk Breakdown Bar */}
-        <div className="card rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-card)] p-5 sm:p-6">
-          <div className="card-title">Investments: Risk Profile</div>
-          <div className="card-sub">High risk · Low risk · Stable (by current value)</div>
-          {riskData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={riskData} margin={{ left: 10, right: 20, top: 8, bottom: 4 }}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="var(--color-border)"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: 'var(--color-text-secondary)', fontWeight: 600 }}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: 'var(--color-text-secondary)' }}
-                  tickFormatter={v => formatINR(v)}
-                  width={68}
-                />
-                <Tooltip content={pctTooltip} />
-                <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={80}>
-                  {riskData.map(entry => (
-                    <Cell key={entry.name} fill={entry.fill} />
-                  ))}
-                  <PctBarLabel total={riskTotal} />
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="empty-state">
-              <div className="empty-icon">⚖️</div>
-              <div className="empty-title">No investment data</div>
-              <div className="empty-desc">
-                Add investments with types (EQUITY, BONDS, etc.) to see risk profile.
-              </div>
-            </div>
-          )}
-          {riskData.length > 0 && (
-            <div
-              style={{
-                display: 'flex',
-                gap: '1.25rem',
-                justifyContent: 'center',
-                marginTop: '0.5rem',
-                flexWrap: 'wrap',
-              }}
-            >
-              {riskData.map(d => (
-                <span
-                  key={d.name}
-                  style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 600,
-                    color: d.fill,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: '50%',
-                      background: d.fill,
-                      display: 'inline-block',
-                    }}
-                  />
-                  {d.name} {riskTotal > 0 ? ((d.value / riskTotal) * 100).toFixed(1) : 0}%
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* ── Chart Grid Row 2: Expense Pie + FIRE Gauge ───────────────────── */}
-      <div className="chart-grid" style={{ marginBottom: '1rem' }}>
-        {/* Chart 3: Expense Pie */}
-        <div className="card rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-card)] p-5 sm:p-6">
-          <div className="card-title">Expense Breakdown</div>
-          <div className="card-sub">Annual NEED / WANT / SAVINGS split</div>
-          {hasExpenses ? (
-            <ResponsiveContainer width="100%" height={240}>
-              <PieChart>
-                <Pie
-                  data={expData}
-                  cx="50%"
-                  cy="50%"
-                  outerRadius={90}
-                  innerRadius={46}
-                  paddingAngle={3}
-                  dataKey="value"
-                  labelLine={false}
-                  label={renderPieLabel}
-                >
-                  {expData.map(entry => (
-                    <Cell
-                      key={entry.name}
-                      fill={EXP_COLORS[entry.name] || 'var(--color-text-secondary)'}
-                      stroke="var(--color-surface-card)"
-                    />
-                  ))}
-                </Pie>
-                <Tooltip content={inrTooltip} />
-                <Legend
-                  formatter={name => {
-                    const d = expData.find(x => x.name === name)
-                    const total = expData.reduce((a, x) => a + x.value, 0)
-                    const pct = total > 0 ? (((d?.value || 0) / total) * 100).toFixed(1) : '0.0'
-                    return `${name} ${pct}%`
-                  }}
-                  iconType="circle"
-                  iconSize={8}
-                  wrapperStyle={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="empty-state">
-              <div className="empty-icon">🥧</div>
-              <div className="empty-title">No expense data</div>
-              <div className="empty-desc">Add expenses categorised as NEED, WANT, or SAVINGS.</div>
-            </div>
-          )}
-        </div>
-
-        {/* Chart 4: FIRE Progress Gauge */}
-        <div className="card">
-          <div className="card-title">F.I.R.E. Progress</div>
-          <div className="card-sub">25× annual non-savings expenses</div>
-
-          <FireGauge progress={s.fireProgress} />
-
-          <div className="fire-sub-grid">
-            {[
-              ['Net Worth', formatINR(s.netWorth), s.netWorth >= 0 ? 'text-gain' : 'text-loss'],
-              ['FIRE Target', formatINR(s.fireAmount), ''],
-              ['Still Need', formatINR(s.fireDiff), 'text-loss'],
-              [
-                'Years to FIRE',
-                s.yearsToFire != null ? `${s.yearsToFire.toFixed(1)} yrs` : '—',
-                '',
-              ],
-            ].map(([label, value, cls]) => (
-              <div
-                key={label}
-                style={{
-                  padding: '0.5rem 0.75rem',
-                  background: 'var(--color-surface-secondary)',
-                  borderRadius: '8px',
-                  fontSize: '0.8125rem',
-                }}
-              >
-                <div
-                  style={{ color: 'var(--color-text-secondary)', fontWeight: 600, marginBottom: 2 }}
-                >
-                  {label}
-                </div>
-                <div className={cls} style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
-                  {value}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Retirement age editor */}
-          <div
-            style={{
-              marginTop: '0.875rem',
-              padding: '0.75rem',
-              background: 'color-mix(in srgb, var(--color-accent) 6%, var(--color-surface-card))',
-              border: '1px solid color-mix(in srgb, var(--color-accent) 25%, var(--color-border))',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.625rem',
-              flexWrap: 'wrap',
-            }}
-          >
-            <span className="retire-editor-text" style={{ color: 'var(--color-text-secondary)' }}>
-              Retire at:
-            </span>
-            {editingRetAge ? (
-              <input
-                ref={retAgeRef}
-                type="number"
-                min={30}
-                max={80}
-                value={retAgeInput}
-                onChange={e => setRetAgeInput(e.target.value)}
-                onBlur={saveRetAge}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') saveRetAge()
-                  if (e.key === 'Escape') setEditingRetAge(false)
-                }}
-                style={{
-                  width: 56,
-                  padding: '0.25rem 0.5rem',
-                  border: '1px solid var(--color-accent)',
-                  borderRadius: 6,
-                  background: 'var(--color-surface-primary)',
-                  color: 'var(--color-text-primary)',
-                  fontWeight: 700,
-                  fontSize: '0.9375rem',
-                  textAlign: 'center',
-                }}
+          <ResponsiveContainer width="100%" height={280}>
+            <AreaChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="netWorthAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="var(--color-positive)" stopOpacity={0.32} />
+                  <stop offset="100%" stopColor="var(--color-positive)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 4"
+                stroke="var(--color-border)"
+                strokeOpacity={0.6}
+                vertical={false}
               />
-            ) : (
-              <button
-                type="button"
-                onClick={startEditRetAge}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.25rem',
-                }}
-              >
-                <span
-                  style={{ fontWeight: 800, fontSize: '1.0625rem', color: 'var(--color-accent)' }}
-                >
-                  {savingRetAge ? '…' : s.retirementAge}
-                </span>
-                <span style={{ fontSize: '0.8125rem' }}>✏️</span>
-              </button>
-            )}
-            {s.currentAge != null && (
-              <span className="retire-editor-text" style={{ color: 'var(--color-text-muted)' }}>
-                · Age {s.currentAge}
-                {s.retirementMonthsLeft != null &&
-                  ` · ${Math.max(0, s.retirementMonthsLeft)} months left`}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Chart 5: Net Worth Over Time (full width) ─────────────────────── */}
-      <div className="card" style={{ marginBottom: '1rem' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            marginBottom: '0.25rem',
-          }}
-        >
-          <div>
-            <div className="card-title">Net Worth Over Time</div>
-            <div className="card-sub">Monthly snapshot history</div>
-          </div>
-          <button
-            type="button"
-            id="take-snapshot-btn"
-            onClick={takeSnapshot}
-            disabled={taking}
-            className="btn btn-primary btn-sm"
-            style={{ flexShrink: 0, marginTop: '0.125rem' }}
-          >
-            {taking ? '⏳ Saving…' : '📸 Snapshot'}
-          </button>
-        </div>
-
-        {snapshots.length > 0 ? (
-          <ResponsiveContainer width="100%" height={240}>
-            <LineChart data={snapshotChartData} margin={{ left: 8, right: 8, top: 8, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" />
               <XAxis
                 dataKey="date"
-                tick={{ fontSize: 10, fill: 'var(--color-text-secondary)' }}
-                tickFormatter={d => {
-                  if (!d) return ''
-                  const parts = d.split('-')
-                  const months = [
-                    'Jan',
-                    'Feb',
-                    'Mar',
-                    'Apr',
-                    'May',
-                    'Jun',
-                    'Jul',
-                    'Aug',
-                    'Sep',
-                    'Oct',
-                    'Nov',
-                    'Dec',
-                  ]
-                  return `${months[parseInt(parts[1], 10) - 1] ?? ''} '${parts[0]?.slice(2) ?? ''}`
-                }}
+                tickFormatter={renderDateTick}
+                tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
+                tickLine={false}
+                axisLine={{ stroke: 'var(--color-border)' }}
+                minTickGap={24}
               />
               <YAxis
-                tick={{ fontSize: 10, fill: 'var(--color-text-secondary)' }}
-                tickFormatter={v => {
-                  if (Math.abs(v) >= 10000000) return `₹${(v / 10000000).toFixed(1)}Cr`
-                  if (Math.abs(v) >= 100000) return `₹${(v / 100000).toFixed(0)}L`
-                  return `₹${(v / 1000).toFixed(0)}K`
-                }}
-                width={62}
+                tickFormatter={renderInrTick}
+                tick={{ fontSize: 11, fill: 'var(--color-text-muted)' }}
+                tickLine={false}
+                axisLine={false}
+                width={64}
               />
-              <Tooltip content={NetWorthTooltip} />
-              <ReferenceLine y={0} stroke="var(--color-border)" strokeDasharray="4 4" />
-              <Line
+              <ChartTooltip
+                content={<NetWorthTooltip />}
+                cursor={{ stroke: 'var(--color-border-strong)', strokeDasharray: '3 3' }}
+              />
+              <Area
                 type="monotone"
                 dataKey="netWorth"
-                name="Net Worth"
-                stroke="var(--color-accent)"
+                name="Net worth"
+                stroke="var(--color-positive)"
                 strokeWidth={2.5}
-                dot={{ r: 3.5, fill: 'var(--color-accent)' }}
+                fill="url(#netWorthAreaGradient)"
+                dot={chartData.length === 1 ? { r: 4, fill: 'var(--color-positive)' } : false}
                 activeDot={{ r: 5 }}
               />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="assets"
-                name="Total Assets"
-                stroke="var(--chart-green)"
+                name="Gross assets"
+                stroke="var(--color-info)"
                 strokeWidth={1.5}
-                strokeDasharray="4 2"
+                strokeDasharray="5 4"
+                fill="transparent"
+                fillOpacity={0}
                 dot={false}
               />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="liabilities"
                 name="Liabilities"
-                stroke="var(--chart-red)"
+                stroke="var(--color-negative)"
                 strokeWidth={1.5}
-                strokeDasharray="4 2"
+                strokeDasharray="5 4"
+                fill="transparent"
+                fillOpacity={0}
                 dot={false}
               />
-            </LineChart>
+            </AreaChart>
           </ResponsiveContainer>
-        ) : (
-          <>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))',
-                gap: '0.625rem',
-                marginBottom: '1rem',
-              }}
-            >
-              {[
-                { label: '📈 Investments', value: s.totalInvestments, cls: 'text-gain' },
-                { label: '🏠 Real Estate', value: s.totalRealEstate, cls: '' },
-                { label: '🎒 Other Assets', value: s.totalAssetValue - s.totalRealEstate, cls: '' },
-                { label: '💳 Liabilities', value: -s.totalLiabilities, cls: 'text-loss' },
-                {
-                  label: '🏦 Net Worth',
-                  value: s.netWorth,
-                  cls: s.netWorth >= 0 ? 'text-gain' : 'text-loss',
-                },
-              ].map(({ label, value, cls }) => (
-                <div
-                  key={label}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.5rem 0.75rem',
-                    background: 'var(--color-surface-secondary)',
-                    borderRadius: 8,
-                  }}
-                >
-                  <span style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>
-                    {label}
+        </div>
+        <div className="dashboard-legend" aria-hidden="true">
+          <span className="dashboard-legend__item">
+            <span className="dashboard-legend__swatch dashboard-tone-positive" />
+            Net worth
+          </span>
+          <span className="dashboard-legend__item">
+            <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-info" />
+            Gross assets
+          </span>
+          <span className="dashboard-legend__item">
+            <span className="dashboard-legend__swatch dashboard-legend__swatch--dashed dashboard-tone-negative" />
+            Liabilities
+          </span>
+        </div>
+      </ChartShell>
+
+      <div className="dashboard-analytics">
+        <DashboardPanel title="Category mix">
+          {hasCategoryData ? (
+            <>
+              <div className="dashboard-mix">
+                {categoryRows.map(category => (
+                  <div className="dashboard-mix__row" key={category.key}>
+                    <div className="dashboard-mix__name">
+                      <span className="dashboard-mix__label">{category.label}</span>
+                      <span className="dashboard-mix__value">{formatINR(category.value)}</span>
+                    </div>
+                    <div className="dashboard-mix__track" aria-hidden="true">
+                      <div
+                        className={`dashboard-mix__fill dashboard-tone-${category.tone}`}
+                        style={{ width: `${Math.min(100, category.share)}%` }}
+                      />
+                    </div>
+                    <span className="dashboard-mix__share">{category.share.toFixed(1)}%</span>
+                  </div>
+                ))}
+              </div>
+              <p className="dashboard-panel__note">
+                Shares can add up to more than 100% because one holding can carry several tags.
+              </p>
+            </>
+          ) : (
+            <EmptyState
+              icon="◎"
+              title="No tagged investments"
+              description="Tag holdings as Domestic, International, Liquid, or Metals to see the mix."
+            />
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel
+          title="Asset-class mix"
+          hint="Current value of your investments grouped by type."
+        >
+          {typeRows.length > 0 ? (
+            <div className="dashboard-bars">
+              {typeRows.map(group => (
+                <div className="dashboard-bar" key={group.label}>
+                  <span className="dashboard-bar__label">{group.label}</span>
+                  <span className="dashboard-bar__track" aria-hidden="true">
+                    <span
+                      className="dashboard-bar__fill"
+                      style={{ width: `${typeMax > 0 ? (group.value / typeMax) * 100 : 0}%` }}
+                    />
                   </span>
-                  <span className={cls} style={{ fontWeight: 700, fontSize: '0.875rem' }}>
-                    {formatINR(Math.abs(value))}
-                  </span>
+                  <span className="dashboard-bar__value">{formatINR(group.value)}</span>
                 </div>
               ))}
             </div>
-            <div className="empty-state" style={{ padding: '0.75rem 0.5rem' }}>
-              <div className="empty-icon" style={{ fontSize: '1.5rem' }}>
-                📈
+          ) : (
+            <EmptyState
+              icon="▤"
+              title="No investments yet"
+              description="Add holdings on the Investments page to see the asset-class mix."
+            />
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel
+          title="Expense split"
+          hint="Annual expenses split into needs, wants and savings commitments."
+        >
+          {expenseTotal > 0 ? (
+            <>
+              <div
+                className="dashboard-donut"
+                role="img"
+                aria-label={`Annual expenses ${formatINR(expenseTotal)}. ${expenseAriaLabel}.`}
+              >
+                <ResponsiveContainer width="100%" height={220}>
+                  <PieChart>
+                    <Pie
+                      data={expenseChartData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={60}
+                      outerRadius={86}
+                      paddingAngle={2}
+                      stroke="var(--color-surface-card)"
+                      strokeWidth={2}
+                    >
+                      {expenseChartData.map(item => (
+                        <Cell key={item.name} fill={item.fill} />
+                      ))}
+                    </Pie>
+                    <ChartTooltip content={<ExpenseTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="dashboard-donut__center" aria-hidden="true">
+                  <span className="dashboard-donut__total">{formatINR(expenseTotal)}</span>
+                  <span className="dashboard-donut__caption">per year</span>
+                </div>
               </div>
-              <div className="empty-title">No history yet</div>
-              <div className="empty-desc">
-                Click <strong>📸 Snapshot</strong> to record today&apos;s net worth. Take monthly
-                snapshots to see trends over time.
-              </div>
-            </div>
-          </>
-        )}
+              <ul className="dashboard-expense-legend">
+                {expenseRows.map(item => (
+                  <li className="dashboard-expense-legend__row" key={item.key}>
+                    <span
+                      className="dashboard-dot"
+                      style={{ color: item.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="dashboard-expense-legend__label">{item.label}</span>
+                    <span className="dashboard-expense-legend__value">{formatINR(item.value)}</span>
+                    <span className="dashboard-expense-legend__pct">
+                      {expenseTotal > 0
+                        ? `${((item.value / expenseTotal) * 100).toFixed(1)}%`
+                        : '0.0%'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <EmptyState
+              icon="◔"
+              title="No expenses recorded"
+              description="Add expenses in Budget to see the Need, Want, and Savings split."
+            />
+          )}
+        </DashboardPanel>
       </div>
+
+      <DashboardPanel title="Emergency fund" hint={metricHint('emergencyFund')}>
+        <div className="dashboard-emergency">
+          <div className="dashboard-emergency__stats">
+            <div className="dashboard-stat">
+              <span className="dashboard-stat__label">6-month target</span>
+              <span className="dashboard-stat__value">{formatINR(emergencyTarget)}</span>
+            </div>
+            <div className="dashboard-stat">
+              <span className="dashboard-stat__label">Liquid assets</span>
+              <span className="dashboard-stat__value">{formatINR(s.liquidAssets)}</span>
+            </div>
+            <div className="dashboard-stat">
+              <span className="dashboard-stat__label">Surplus over target</span>
+              <span
+                className={`dashboard-stat__value ${
+                  emergencySurplus < 0 ? 'dashboard-tone-negative' : 'dashboard-tone-positive'
+                }`}
+              >
+                {formatINR(emergencySurplus)}
+              </span>
+            </div>
+          </div>
+
+          <div className="dashboard-coverage">
+            <div className="dashboard-coverage__head">
+              <span className="dashboard-coverage__label">Coverage</span>
+              <span className="dashboard-coverage__value">
+                {emergencyCoverage == null ? '—' : `${emergencyCoverage.toFixed(0)}%`}
+              </span>
+            </div>
+            <div className="dashboard-coverage__track" aria-hidden="true">
+              <div
+                className={`dashboard-coverage__fill${
+                  emergencyCoverage != null && emergencyCoverage >= 100 ? ' is-funded' : ''
+                }`}
+                style={{ width: `${emergencyCoverageBar}%` }}
+              />
+            </div>
+            <p className="dashboard-panel__note">
+              Target is six months of essential NEED expenses (CALC-2). Coverage compares liquid
+              assets against that target.
+            </p>
+          </div>
+        </div>
+      </DashboardPanel>
     </div>
   )
 }
