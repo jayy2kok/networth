@@ -15,6 +15,8 @@ import {
 } from '../components'
 import { useDashboard } from '../hooks/useDashboard'
 import { useProfile } from '../hooks/useProfile'
+import useIsMobile from '../hooks/useIsMobile'
+import MobileAccordionRow from '../components/common/MobileAccordionRow'
 import * as profileApi from '../services/profile'
 import { formatINR } from '../utils/formatCurrency'
 import './BudgetPage.css'
@@ -63,11 +65,24 @@ const SOURCE_VARIANTS = {
 
 const EMPTY_BREAKDOWN = {}
 
-/** Mirrors the backend's annualisation for income entries. */
+/** Mirrors the backend's annualisation for income entries (design.md §11.6). */
 function annualIncomeMultiplier(frequency) {
-  if (frequency === 'YEARLY') return 1
-  if (frequency === 'QUARTERLY') return 4
-  return 12
+  switch ((frequency || '').toUpperCase()) {
+    case 'YEARLY':
+      return 1
+    case 'HALF_YEARLY':
+      return 2
+    case 'QUARTERLY':
+      return 4
+    case 'MONTHLY':
+      return 12
+    case 'BI_WEEKLY':
+      return 26
+    case 'WEEKLY':
+      return 52
+    default:
+      return 12
+  }
 }
 
 function frequencyLabel(frequency) {
@@ -84,7 +99,7 @@ function savingsTone(savingsRate) {
  * ActionMenu — button + keyboard-reachable menu used for the entry chooser and
  * per-row edit/delete actions (design.md §11.6).
  */
-function ActionMenu({
+export function ActionMenu({
   triggerText,
   triggerAriaLabel,
   triggerClassName = 'btn btn-secondary btn-sm',
@@ -183,6 +198,7 @@ export default function BudgetPage() {
     reload: reloadDashboard,
   } = useDashboard()
   const { toast } = useToast()
+  const isMobile = useIsMobile()
 
   const [period, setPeriod] = useState('mo')
   const [tab, setTab] = useState('expenses')
@@ -218,6 +234,9 @@ export default function BudgetPage() {
 
   const runwayText =
     runwayMonths > 0 ? `${runwayYears.toFixed(1)} yrs (${Math.round(runwayMonths)} mo)` : '—'
+
+  const incomeAmountFor = income =>
+    formatINR((income.amountInr ?? 0) * annualIncomeMultiplier(income.frequency) * factor)
 
   const allocation = useMemo(() => {
     const incomeAmount = incomePA * factor
@@ -387,6 +406,7 @@ export default function BudgetPage() {
         />
         <MetricCard
           label="Emergency runway"
+          className="budget-runway-card"
           value={runwayText}
           deltaText="Liquid assets ÷ monthly NEED spending"
           deltaTone={runwayYears >= 3 ? 'positive' : runwayYears >= 1 ? 'neutral' : 'negative'}
@@ -486,6 +506,60 @@ export default function BudgetPage() {
               action={<Button onClick={() => openExpenseForm(null)}>Add expense</Button>}
             />
           </div>
+        ) : isMobile ? (
+          <div>
+            <div className="accordion-list">
+              {expenses.map(expense => (
+                <MobileAccordionRow
+                  key={expense.id}
+                  summaryLeft={
+                    <>
+                      <span style={{ fontWeight: 600 }}>{expense.name}</span>
+                      <Badge variant={CATEGORY_VARIANTS[expense.category] || 'default'}>
+                        {CATEGORY_LABELS[expense.category] || expense.category}
+                      </Badge>
+                    </>
+                  }
+                  summaryRight={
+                    <span className="text-loss">
+                      {formatINR(
+                        (period === 'mo' ? expense.monthlyAmountINR : expense.annualAmountINR) ?? 0,
+                      )}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => openExpenseForm(expense)}>
+                        Edit
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setConfirming({ type: 'expense', item: expense })}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  }
+                >
+                  <span className="accordion-detail-label">Category</span>
+                  <span>{CATEGORY_LABELS[expense.category] || expense.category}</span>
+                  <span className="accordion-detail-label">Frequency</span>
+                  <span>{frequencyLabel(expense.frequency)}</span>
+                </MobileAccordionRow>
+              ))}
+            </div>
+            <div className="budget-totals">
+              <div>
+                <span>Total spending (excl. savings)</span>
+                <strong>{formatINR(spendingPA * factor)}</strong>
+              </div>
+              <div>
+                <span>Savings / SIP commitments</span>
+                <strong>{formatINR(savingsCommitmentPA * factor)}</strong>
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="budget-table-wrap">
             <table className="data-table budget-table">
@@ -560,6 +634,47 @@ export default function BudgetPage() {
             action={<Button onClick={() => openIncomeForm(null)}>Add income</Button>}
           />
         </div>
+      ) : isMobile ? (
+        <div>
+          <div className="accordion-list">
+            {incomes.map(income => (
+              <MobileAccordionRow
+                key={income.id}
+                summaryLeft={
+                  <Badge variant={SOURCE_VARIANTS[income.source] || 'default'}>
+                    {SOURCE_LABELS[income.source] || income.source}
+                  </Badge>
+                }
+                summaryRight={<span className="text-gain">{incomeAmountFor(income)}</span>}
+                actions={
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => openIncomeForm(income)}>
+                      Edit
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setConfirming({ type: 'income', item: income })}
+                    >
+                      Delete
+                    </Button>
+                  </>
+                }
+              >
+                <span className="accordion-detail-label">Source</span>
+                <span>{SOURCE_LABELS[income.source] || income.source}</span>
+                <span className="accordion-detail-label">Frequency</span>
+                <span>{frequencyLabel(income.frequency)}</span>
+              </MobileAccordionRow>
+            ))}
+          </div>
+          <div className="budget-totals">
+            <div>
+              <span>Total income</span>
+              <strong>{formatINR(incomePA * factor)}</strong>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="budget-table-wrap">
           <table className="data-table budget-table">
@@ -582,10 +697,7 @@ export default function BudgetPage() {
                     </Badge>
                   </td>
                   <td data-label="Amount" className="budget-table__num text-gain">
-                    {formatINR(
-                      (income.amountInr ?? 0) *
-                        (period === 'mo' ? 1 : annualIncomeMultiplier(income.frequency)),
-                    )}
+                    {incomeAmountFor(income)}
                   </td>
                   <td data-label="Frequency">
                     <span className="budget-frequency">{frequencyLabel(income.frequency)}</span>

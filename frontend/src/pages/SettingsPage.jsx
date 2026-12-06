@@ -6,82 +6,29 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import * as userApi from '../services/user'
 import {
-  Badge,
   Button,
   ConfirmDialog,
+  CreateMcpKeyModal,
   CurrencySelect,
   DatePicker,
   EmptyState,
   ErrorState,
-  Field,
   Input,
-  Modal,
+  McpKeyRow,
   SegmentedControl,
   Skeleton,
   Switch,
-  Table,
 } from '../components'
 import './SettingsPage.css'
 
 const REDUCED_MOTION_KEY = 'nw-reduced-motion'
-const THEME_SETTING_KEY = 'nw-theme'
-const MCP_SCOPES = ['financial:summary', 'portfolio:read', 'history:read', 'budget:read']
-const KEY_EXPIRY_OPTIONS = [
-  { value: 30, label: '30 days' },
-  { value: 90, label: '90 days' },
-  { value: 180, label: '180 days' },
-]
-
-function getThemeSetting() {
-  try {
-    const saved = localStorage.getItem(THEME_SETTING_KEY)
-    if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
-  } catch {
-    /* storage blocked */
-  }
-  return 'system'
-}
+const REDUCED_MOTION_EVENT = 'nw-reduced-motion-change'
 
 /**
- * Applies a Light/Dark/System preference without changing the useTheme
- * contract: Light/Dark go through setTheme; System removes the persisted key
- * and follows prefers-color-scheme (so useTheme's fallback takes over).
+ * Reduced-motion preference. main.jsx owns applying the effect globally; this
+ * hook only persists the choice and broadcasts it, so the toggle works from
+ * anywhere and survives reloads (review-c D2).
  */
-function useThemeSetting() {
-  const { setTheme } = useTheme()
-  const [setting, setSettingState] = useState(getThemeSetting)
-
-  const apply = useCallback(
-    next => {
-      setSettingState(next)
-      const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-      if (next === 'system') {
-        setTheme(media?.matches ? 'dark' : 'light')
-        try {
-          // setTheme persists the resolved mode; System must stay unpersisted
-          // so the next load derives from the OS again.
-          localStorage.removeItem(THEME_SETTING_KEY)
-        } catch {
-          /* storage blocked */
-        }
-      } else {
-        setTheme(next)
-      }
-    },
-    [setTheme],
-  )
-
-  useEffect(() => {
-    if (setting !== 'system') return undefined
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
-    const follow = () => apply('system')
-    media?.addEventListener('change', follow)
-    return () => media?.removeEventListener('change', follow)
-  }, [setting, apply])
-
-  return [setting, apply]
-}
-
 function useReducedMotion() {
   const [enabled, setEnabledState] = useState(() => {
     try {
@@ -91,14 +38,6 @@ function useReducedMotion() {
     }
   })
 
-  useEffect(() => {
-    if (enabled) {
-      document.documentElement.setAttribute('data-reduced-motion', 'true')
-    } else {
-      document.documentElement.removeAttribute('data-reduced-motion')
-    }
-  }, [enabled])
-
   const setEnabled = useCallback(value => {
     setEnabledState(value)
     try {
@@ -106,33 +45,27 @@ function useReducedMotion() {
     } catch {
       /* storage blocked */
     }
+    window.dispatchEvent(new CustomEvent(REDUCED_MOTION_EVENT, { detail: { enabled: value } }))
   }, [])
 
   return [enabled, setEnabled]
 }
 
-function formatDate(value) {
-  if (!value) return '—'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const DEFAULT_SETTINGS = {
+  dateOfBirth: '',
+  currencyCode: 'INR',
+  retirementAge: 60,
+  expectedReturnRate: 12,
+  inflationRate: 6,
 }
 
 export default function SettingsPage() {
   const { user, loading, reload } = useUser()
   const { logout } = useAuth()
   const { toast } = useToast()
-  const [themeSetting, setThemeSetting] = useThemeSetting()
   const [reducedMotion, setReducedMotion] = useReducedMotion()
 
-  const [form, setForm] = useState({
-    dateOfBirth: '',
-    currencyCode: 'INR',
-    retirementAge: 60,
-    expectedReturnRate: 12,
-    inflationRate: 6,
-  })
+  const [form, setForm] = useState(DEFAULT_SETTINGS)
   const [validation, setValidation] = useState({})
   const [saving, setSaving] = useState(false)
 
@@ -148,6 +81,17 @@ export default function SettingsPage() {
       })
     }
   }, [user])
+
+  const settings = user?.settings
+  const dirty = useMemo(
+    () =>
+      form.dateOfBirth !== (settings?.dateOfBirth ?? '') ||
+      form.currencyCode !== (settings?.currencyCode ?? 'INR') ||
+      Number(form.retirementAge) !== Number(settings?.retirementAge ?? 60) ||
+      Number(form.expectedReturnRate) !== Number(settings?.expectedReturnRate ?? 12) ||
+      Number(form.inflationRate) !== Number(settings?.inflationRate ?? 6),
+    [form, settings],
+  )
 
   const set = key => event => setForm(current => ({ ...current, [key]: event.target.value }))
 
@@ -176,6 +120,17 @@ export default function SettingsPage() {
     }
     setValidation(next)
     return Object.keys(next).length === 0
+  }
+
+  const cancel = () => {
+    setForm({
+      dateOfBirth: settings?.dateOfBirth ?? '',
+      currencyCode: settings?.currencyCode ?? 'INR',
+      retirementAge: settings?.retirementAge ?? 60,
+      expectedReturnRate: settings?.expectedReturnRate ?? 12,
+      inflationRate: settings?.inflationRate ?? 6,
+    })
+    setValidation({})
   }
 
   const save = async () => {
@@ -211,27 +166,17 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-page">
-      <div className="page-header">
-        <div>
-          <div className="page-title">Settings</div>
-          <div className="page-meta">Financial profile, appearance and API access</div>
-        </div>
-      </div>
-
       <FinancialProfileSection
         form={form}
         validation={validation}
         saving={saving}
+        dirty={dirty}
         set={set}
         onSave={save}
+        onCancel={cancel}
       />
 
-      <AppearanceSection
-        themeSetting={themeSetting}
-        onThemeChange={setThemeSetting}
-        reducedMotion={reducedMotion}
-        onReducedMotionChange={setReducedMotion}
-      />
+      <AppearanceSection reducedMotion={reducedMotion} onReducedMotionChange={setReducedMotion} />
 
       <McpKeysSection />
 
@@ -242,7 +187,7 @@ export default function SettingsPage() {
   )
 }
 
-function FinancialProfileSection({ form, validation, saving, set, onSave }) {
+function FinancialProfileSection({ form, validation, saving, dirty, set, onSave, onCancel }) {
   return (
     <section className="card" aria-labelledby="financial-profile-title">
       <div className="card-title" id="financial-profile-title">
@@ -318,23 +263,35 @@ function FinancialProfileSection({ form, validation, saving, set, onSave }) {
         ))}
       </dl>
       <div className="settings-actions">
-        <Button onClick={onSave} loading={saving}>
-          Save settings
+        <Button onClick={onSave} loading={saving} disabled={!dirty}>
+          {saving ? 'Saving…' : 'Save settings'}
+        </Button>
+        <Button variant="ghost" onClick={onCancel} disabled={!dirty || saving}>
+          Cancel
         </Button>
       </div>
     </section>
   )
 }
 
-function AppearanceSection({ themeSetting, onThemeChange, reducedMotion, onReducedMotionChange }) {
+function AppearanceSection({ reducedMotion, onReducedMotionChange }) {
+  const { theme, setTheme } = useTheme()
+
   return (
     <section className="card" aria-labelledby="appearance-title">
       <div className="card-title" id="appearance-title">
         Appearance
       </div>
       <div className="card-sub">Theme and motion preferences for this device.</div>
-      <div className="settings-row">
-        <Field label="Theme" htmlFor="settings-theme">
+      <div className="settings-theme-row">
+        <span className="field__label" id="settings-theme-label">
+          Theme
+        </span>
+        <div
+          className="settings-theme-row__control"
+          role="group"
+          aria-labelledby="settings-theme-label"
+        >
           <SegmentedControl
             ariaLabel="Theme"
             options={[
@@ -342,10 +299,10 @@ function AppearanceSection({ themeSetting, onThemeChange, reducedMotion, onReduc
               { value: 'dark', label: 'Dark' },
               { value: 'system', label: 'System' },
             ]}
-            value={themeSetting}
-            onChange={onThemeChange}
+            value={theme}
+            onChange={setTheme}
           />
-        </Field>
+        </div>
       </div>
       <div className="settings-row">
         <Switch
@@ -364,11 +321,9 @@ function McpKeysSection() {
   const [keys, setKeys] = useState([])
   const [keysState, setKeysState] = useState('loading') // loading | ready | error
   const [createOpen, setCreateOpen] = useState(false)
-  const [keyLabel, setKeyLabel] = useState('')
-  const [expiryDays, setExpiryDays] = useState(90)
   const [creating, setCreating] = useState(false)
-  const [createdSecret, setCreatedSecret] = useState(null)
-  const [copied, setCopied] = useState(false)
+  const [createError, setCreateError] = useState(null)
+  const [createdKey, setCreatedKey] = useState(null)
   const [revokeTarget, setRevokeTarget] = useState(null)
   const [revoking, setRevoking] = useState(false)
 
@@ -388,38 +343,24 @@ function McpKeysSection() {
 
   const closeCreate = () => {
     setCreateOpen(false)
-    setCreatedSecret(null)
-    setCopied(false)
-    setKeyLabel('')
-    setExpiryDays(90)
+    setCreateError(null)
+    setCreatedKey(null)
   }
 
-  const createKey = async () => {
+  const createKey = async payload => {
     setCreating(true)
+    setCreateError(null)
     try {
-      const expiresAt = new Date()
-      expiresAt.setDate(expiresAt.getDate() + expiryDays)
-      const result = await userApi.createMcpKey({
-        label: keyLabel.trim(),
-        scopes: MCP_SCOPES,
-        expiresAt: expiresAt.toISOString(),
-      })
-      setCreatedSecret(result.plaintextKey)
+      const result = await userApi.createMcpKey(payload)
+      setCreatedKey(result)
       await loadKeys()
       toast('API key created', 'success')
     } catch (e) {
-      toast(e.response?.data?.error || 'Failed to create key', 'error')
+      const message = e.response?.data?.error || 'Failed to create key'
+      setCreateError(message)
+      toast(message, 'error')
     } finally {
       setCreating(false)
-    }
-  }
-
-  const copySecret = async () => {
-    try {
-      await navigator.clipboard.writeText(createdSecret)
-      setCopied(true)
-    } catch {
-      /* clipboard blocked — the secret stays selectable in the modal */
     }
   }
 
@@ -436,55 +377,6 @@ function McpKeysSection() {
       setRevoking(false)
     }
   }
-
-  const columns = useMemo(
-    () => [
-      {
-        key: 'label',
-        header: 'Key',
-        render: key => (
-          <div className="settings-key-cell">
-            <span className="settings-key-label">{key.label}</span>
-            <span className="settings-key-id">{key.keyId}</span>
-          </div>
-        ),
-      },
-      {
-        key: 'scopes',
-        header: 'Scopes',
-        render: key => (
-          <div className="settings-key-scopes">
-            {key.scopes.map(scope => (
-              <Badge key={scope} variant="info">
-                {scope}
-              </Badge>
-            ))}
-          </div>
-        ),
-      },
-      { key: 'createdAt', header: 'Created', render: key => formatDate(key.createdAt) },
-      { key: 'expiresAt', header: 'Expires', render: key => formatDate(key.expiresAt) },
-      {
-        key: 'status',
-        header: 'Status',
-        align: 'right',
-        render: key =>
-          key.revokedAt ? (
-            <Badge variant="negative">Revoked</Badge>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setRevokeTarget(key)}
-              aria-label={`Revoke ${key.label}`}
-            >
-              Revoke
-            </Button>
-          ),
-      },
-    ],
-    [],
-  )
 
   return (
     <section className="card" aria-labelledby="mcp-keys-title">
@@ -518,92 +410,40 @@ function McpKeysSection() {
         />
       )}
 
-      {keysState === 'ready' && (
-        <Table
-          columns={columns}
-          rows={keys}
-          rowKey="id"
-          empty={
-            <EmptyState
-              icon="◇"
-              title="No API keys yet"
-              description="Create a key to connect an MCP client to your read-only financial data."
-              action={
-                <Button size="sm" onClick={() => setCreateOpen(true)}>
-                  Create key
-                </Button>
-              }
-            />
-          }
-        />
-      )}
-
-      {/* Create key */}
-      <Modal open={createOpen} title="Create MCP API key" onClose={closeCreate}>
-        {createdSecret ? (
-          <div className="settings-secret">
-            <p className="settings-secret__warning" role="alert">
-              Copy this key now — it will not be shown again.
-            </p>
-            <code className="settings-secret__code">{createdSecret}</code>
-            <div className="settings-secret__actions">
-              <Button onClick={copySecret}>{copied ? 'Copied' : 'Copy key'}</Button>
-              <Button variant="ghost" onClick={closeCreate}>
-                Done
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="settings-modal-form">
-              <Input
-                id="settings-key-label"
-                label="Key label"
-                value={keyLabel}
-                onChange={e => setKeyLabel(e.target.value)}
-                maxLength={80}
-                required
-                help="Name the client that will use this key, e.g. “Hermes laptop”"
-              />
-              <Field
-                label="Expires"
-                htmlFor="settings-key-expiry"
-                help="Read-only scopes are fixed."
-              >
-                <select
-                  id="settings-key-expiry"
-                  className="field__select"
-                  value={expiryDays}
-                  onChange={e => setExpiryDays(Number(e.target.value))}
-                >
-                  {KEY_EXPIRY_OPTIONS.map(option => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <div className="settings-key-scopes settings-key-scopes--static">
-              {MCP_SCOPES.map(scope => (
-                <Badge key={scope} variant="info">
-                  {scope}
-                </Badge>
-              ))}
-            </div>
-            <div className="settings-secret__actions">
-              <Button onClick={createKey} loading={creating} disabled={!keyLabel.trim()}>
+      {keysState === 'ready' &&
+        (keys.length === 0 ? (
+          <EmptyState
+            icon="◇"
+            title="No API keys yet"
+            description="Create a key to connect an MCP client to your read-only financial data."
+            action={
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
                 Create key
               </Button>
-              <Button variant="ghost" onClick={closeCreate} disabled={creating}>
-                Cancel
-              </Button>
-            </div>
-          </>
-        )}
-      </Modal>
+            }
+          />
+        ) : (
+          <div className="settings-key-list">
+            {keys.map(key => (
+              <McpKeyRow
+                key={key.id}
+                apiKey={key}
+                onRevoke={setRevokeTarget}
+                revoking={revoking && revokeTarget?.id === key.id}
+              />
+            ))}
+          </div>
+        ))}
 
-      {/* Revoke confirmation */}
+      <CreateMcpKeyModal
+        open={createOpen}
+        onClose={closeCreate}
+        onCreate={createKey}
+        creating={creating}
+        error={createError}
+        createdKey={createdKey}
+      />
+
       <ConfirmDialog
         open={Boolean(revokeTarget)}
         title="Revoke API key?"

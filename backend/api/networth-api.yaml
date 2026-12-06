@@ -1173,6 +1173,17 @@ components:
         horizon:
           type: string
           example: 1-5 years
+        weight:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          readOnly: true
+          nullable: true
+          description: >-
+            Portfolio weight of the matched holding as a percentage of total
+            investment value. Null when the holding could not be matched.
+          example: 12.5
 
     PinNewsRequest:
       type: object

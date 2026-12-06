@@ -16,10 +16,11 @@ function stanceVariant(stance) {
   return STANCE_VARIANTS[stance] || 'default'
 }
 
-function weightText(weight) {
+/** API `weight` is already a percentage (0–100); null when unmatched. */
+export function weightText(weight) {
   const value = Number(weight)
   if (weight == null || weight === '' || Number.isNaN(value)) return null
-  return `${(value <= 1 ? value * 100 : value).toFixed(1)}%`
+  return `${value.toFixed(1)}%`
 }
 
 /**

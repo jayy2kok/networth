@@ -15,6 +15,7 @@ import {
 } from '../components'
 import { relativeTime } from '../components/domain/formatDates'
 import { getNews, refreshNews, setPinned } from '../services/news'
+import { weightText } from '../components/domain/NewsCard'
 import './NewsPage.css'
 
 const HIGH_IMPACT_SCORE = 70
@@ -162,18 +163,24 @@ function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying }) {
           <section className="news-detail__section">
             <h4>Affected holdings</h4>
             <ul className="news-detail__holdings">
-              {item.affectedHoldings.map(holding => (
-                <li key={`${holding.holding}-${holding.stance}`} className="news-detail__holding">
-                  <div className="news-detail__row">
-                    <Badge variant={STANCES[holding.stance] || 'default'}>{holding.stance}</Badge>
-                    <strong>{holding.holding}</strong>
-                    {holding.horizon ? (
-                      <span className="news-detail__horizon">{holding.horizon}</span>
-                    ) : null}
-                  </div>
-                  {holding.hypothesis ? <p>{holding.hypothesis}</p> : null}
-                </li>
-              ))}
+              {item.affectedHoldings.map(holding => {
+                const weight = weightText(holding.weight)
+                return (
+                  <li key={`${holding.holding}-${holding.stance}`} className="news-detail__holding">
+                    <div className="news-detail__row">
+                      <Badge variant={STANCES[holding.stance] || 'default'}>{holding.stance}</Badge>
+                      <strong>{holding.holding}</strong>
+                      {weight ? (
+                        <span className="news-detail__weight">{weight} of portfolio</span>
+                      ) : null}
+                      {holding.horizon ? (
+                        <span className="news-detail__horizon">{holding.horizon}</span>
+                      ) : null}
+                    </div>
+                    {holding.hypothesis ? <p>{holding.hypothesis}</p> : null}
+                  </li>
+                )
+              })}
             </ul>
           </section>
         ) : null}

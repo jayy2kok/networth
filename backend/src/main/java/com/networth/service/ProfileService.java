@@ -241,19 +241,17 @@ public class ProfileService {
         fxService.toInr(
             expense.getAmount() != null ? expense.getAmount() : 0.0, expense.getCurrency());
     String freq = expense.getFrequency() != null ? expense.getFrequency().toUpperCase() : "MONTHLY";
-    switch (freq) {
-      case "YEARLY" -> {
-        expense.setAnnualAmountINR(amountInr);
-        expense.setMonthlyAmountINR(amountInr / 12.0);
-      }
-      case "QUARTERLY" -> {
-        expense.setAnnualAmountINR(amountInr * 4.0);
-        expense.setMonthlyAmountINR(amountInr * 4.0 / 12.0);
-      }
-      default -> { // MONTHLY
-        expense.setMonthlyAmountINR(amountInr);
-        expense.setAnnualAmountINR(amountInr * 12.0);
-      }
-    }
+    double annualMultiplier =
+        switch (freq) {
+          case "YEARLY" -> 1.0;
+          case "HALF_YEARLY" -> 2.0;
+          case "QUARTERLY" -> 4.0;
+          case "MONTHLY" -> 12.0;
+          case "BI_WEEKLY" -> 26.0;
+          case "WEEKLY" -> 52.0;
+          default -> 12.0;
+        };
+    expense.setAnnualAmountINR(amountInr * annualMultiplier);
+    expense.setMonthlyAmountINR(amountInr * annualMultiplier / 12.0);
   }
 }

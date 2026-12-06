@@ -57,6 +57,27 @@
   transform: none;
 }
 
+@media (min-width: 768px) {
+  /* At tablet widths the nine-column table scrolls horizontally; keep the loan
+   * name column pinned to the left (design.md §6). */
+  .liabilities-table .data-table th:first-child,
+  .liabilities-table .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-surface-card);
+  }
+
+  .liabilities-table .data-table thead th:first-child {
+    z-index: 2;
+    background: var(--color-surface-high);
+  }
+
+  .liabilities-table .data-table tbody tr:hover td:first-child {
+    background: var(--color-surface-hover);
+  }
+}
+
 @media (max-width: 767px) {
   .liabilities-header-actions {
     width: 100%;

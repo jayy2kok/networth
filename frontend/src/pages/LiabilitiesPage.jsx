@@ -18,6 +18,8 @@ import * as profileApi from '../services/profile'
 import { formatINR } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
+import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
+import { ActionMenu } from './BudgetPage'
 import './LiabilitiesPage.css'
 
 const TABS = [
@@ -111,6 +113,7 @@ export default function LiabilitiesPage() {
       if (editing) await profileApi.updateLiability(editing.id, payload)
       else await profileApi.addLiability(payload)
       await reload()
+      invalidateFinancialData()
       closeForm()
     } catch (e) {
       setSaveError(e.response?.data?.error || 'Save failed. Please try again.')
@@ -125,6 +128,7 @@ export default function LiabilitiesPage() {
     try {
       await profileApi.deleteLiability(deleting.id)
       await reload()
+      invalidateFinancialData()
       setDeleting(null)
     } catch {
       // Keep the dialog open so the person can retry or cancel.
@@ -194,22 +198,16 @@ export default function LiabilitiesPage() {
       align: 'right',
       render: liability => (
         <div className="actions-cell">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => openEdit(liability)}
-            aria-label={`Edit ${liability.name}`}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={() => setDeleting(liability)}
-            aria-label={`Delete ${liability.name}`}
-          >
-            Delete
-          </Button>
+          <ActionMenu
+            triggerText="⋯"
+            triggerAriaLabel={`Actions for ${liability.name}`}
+            triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+            menuLabel={`Actions for ${liability.name}`}
+            items={[
+              { label: 'Edit', onSelect: () => openEdit(liability) },
+              { label: 'Delete', danger: true, onSelect: () => setDeleting(liability) },
+            ]}
+          />
         </div>
       ),
     },
@@ -298,14 +296,16 @@ export default function LiabilitiesPage() {
                 <span className="text-loss">{formatINR(liability.outstandingAmount)}</span>
               }
               actions={
-                <>
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(liability)}>
-                    Edit
-                  </Button>
-                  <Button variant="danger" size="sm" onClick={() => setDeleting(liability)}>
-                    Delete
-                  </Button>
-                </>
+                <ActionMenu
+                  triggerText="⋯"
+                  triggerAriaLabel={`Actions for ${liability.name}`}
+                  triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+                  menuLabel={`Actions for ${liability.name}`}
+                  items={[
+                    { label: 'Edit', onSelect: () => openEdit(liability) },
+                    { label: 'Delete', danger: true, onSelect: () => setDeleting(liability) },
+                  ]}
+                />
               }
             >
               <span className="accordion-detail-label">Outstanding</span>
@@ -335,6 +335,7 @@ export default function LiabilitiesPage() {
         <Table
           columns={columns}
           rows={list}
+          className="liabilities-table"
           empty={
             <EmptyState
               icon="💳"

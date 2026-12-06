@@ -70,6 +70,12 @@
   vertical-align: middle;
 }
 
+/* Monetary values must never wrap inside the mobile accordion (design.md §6,
+ * visual-b defect). */
+.assets-accordion-amount {
+  white-space: nowrap;
+}
+
 @media (max-width: 767px) {
   /* 44px touch targets for the segmented switch (design.md §14). */
   .assets-header-actions {

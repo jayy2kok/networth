@@ -274,13 +274,18 @@ public class CalculationService {
     return list.stream().mapToDouble(fn::apply).sum();
   }
 
+  /** Annual multiplier for an income/expense frequency (design.md §11.6). */
   private static double freqMultiplier(String freq) {
     if (freq == null) {
       return 12;
     }
     return switch (freq.toUpperCase()) {
       case "YEARLY" -> 1;
+      case "HALF_YEARLY" -> 2;
       case "QUARTERLY" -> 4;
+      case "MONTHLY" -> 12;
+      case "BI_WEEKLY" -> 26;
+      case "WEEKLY" -> 52;
       default -> 12;
     };
   }
