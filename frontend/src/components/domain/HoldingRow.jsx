@@ -22,22 +22,28 @@ function fundDetail(holding) {
   return parts.join(' · ')
 }
 
-function SourceAndTags({ holding }) {
+function CategoryTags({ holding }) {
+  const categories = holding.categories || []
+  if (categories.length === 0) return null
+  return (
+    <span className="holding-row__tags">
+      {categories.map(category => (
+        <Badge key={category} variant={CATEGORY_VARIANTS[category] || 'default'}>
+          {category}
+        </Badge>
+      ))}
+    </span>
+  )
+}
+
+function SourceAndTags({ holding, showCategories = true }) {
   const source = holding.source || 'MANUAL'
   return (
     <span className="holding-row__meta">
       <Badge variant={SOURCE_VARIANTS[source] || 'default'}>
         {SOURCE_LABELS[source] || source}
       </Badge>
-      {(holding.categories || []).length > 0 ? (
-        <span className="holding-row__tags">
-          {holding.categories.map(category => (
-            <Badge key={category} variant={CATEGORY_VARIANTS[category] || 'default'}>
-              {category}
-            </Badge>
-          ))}
-        </span>
-      ) : null}
+      {showCategories ? <CategoryTags holding={holding} /> : null}
     </span>
   )
 }
@@ -174,7 +180,8 @@ export default function HoldingRow({ holding, variant, onHistory, onEdit, onDele
       <td>
         <span className="holding-row__name">
           <span className="holding-row__title">{name}</span>
-          <SourceAndTags holding={holding} />
+          {/* Desktop keeps tags in their own column (§11.4). */}
+          <SourceAndTags holding={holding} showCategories={false} />
           {fundLine ? <span className="holding-row__fund">{fundLine}</span> : null}
         </span>
       </td>
@@ -183,6 +190,13 @@ export default function HoldingRow({ holding, variant, onHistory, onEdit, onDele
       <td className={`holding-row__number holding-row__pnl is-${tone}`}>
         {formatINR(pnl.amount)}
         {percentText ? ` · ${percentText}` : ''}
+      </td>
+      <td className="holding-row__category">
+        {holding.categories?.length ? (
+          <CategoryTags holding={holding} />
+        ) : (
+          <span className="holding-row__category-empty">—</span>
+        )}
       </td>
       <td>
         <RowActions

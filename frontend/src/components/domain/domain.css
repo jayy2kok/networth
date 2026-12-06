@@ -554,6 +554,19 @@
   white-space: nowrap;
 }
 
+/* Separate Category column on the desktop table (design.md §11.4). */
+.holding-row__category {
+  white-space: nowrap;
+}
+
+.holding-row__category .holding-row__tags {
+  flex-wrap: nowrap;
+}
+
+.holding-row__category-empty {
+  color: var(--color-text-muted);
+}
+
 .holding-card__detail-label {
   font-size: var(--text-body-sm);
   color: var(--color-text-muted);

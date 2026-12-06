@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import {
@@ -21,6 +21,7 @@ import TransactionHistoryModal from '../components/common/TransactionHistoryModa
 import { groupTotals, holdingCurrentValue, holdingPnl } from '../components/domain/holdingMath'
 import useIsMobile from '../hooks/useIsMobile'
 import { useProfile } from '../hooks/useProfile'
+import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
 import * as profileApi from '../services/profile'
 import * as zerodhaApi from '../services/zerodha'
 import { formatINR, formatPercent } from '../utils/formatCurrency'
@@ -155,6 +156,10 @@ export default function InvestmentsPage() {
   const searchInputRef = useRef(null)
   const callbackHandled = useRef(false)
 
+  // Reload the shared profile *and* dashboard stores after any mutation so the
+  // Sidebar net-worth card and dashboard KPIs stay in sync (review-c D6).
+  const refreshData = useCallback(() => invalidateFinancialData(), [])
+
   // Keep the category filter in step with ?filter= links (Dashboard → Liquid).
   useEffect(() => {
     const fromUrl = searchParams.get('filter') || ''
@@ -211,7 +216,7 @@ export default function InvestmentsPage() {
     zerodhaApi
       .syncZerodhaPortfolio(token)
       .then(async result => {
-        await reload()
+        await refreshData()
         const summary = `${result.equitiesCount} equities, ${result.mutualFundsCount} funds`
         setImportState({ state: 'success', action: 'zerodha', message: null, summary })
         toast(`Zerodha synced: ${summary}`, 'success')
@@ -224,7 +229,7 @@ export default function InvestmentsPage() {
           summary: null,
         })
       })
-  }, [reload, toast])
+  }, [refreshData, toast])
 
   const list = profile?.investments || []
   const totals = groupTotals(list)
@@ -378,7 +383,7 @@ export default function InvestmentsPage() {
     setRefreshing(true)
     try {
       const result = await profileApi.refreshNav()
-      await reload()
+      await refreshData()
       toast(result.message || 'NAV refreshed', 'success')
     } catch (refreshError) {
       toast(refreshError.response?.data?.error || 'Could not refresh NAV', 'error')
@@ -403,7 +408,7 @@ export default function InvestmentsPage() {
       } else {
         await profileApi.addInvestment(payload)
       }
-      await reload()
+      await refreshData()
       toast(initial ? 'Investment updated' : 'Investment added', 'success')
       setFormState({ open: false, initial: null, submitting: false, error: null })
     } catch (saveError) {
@@ -425,7 +430,7 @@ export default function InvestmentsPage() {
     setConfirm(current => ({ ...current, busy: true }))
     try {
       await profileApi.deleteInvestment(holding.id)
-      await reload()
+      await refreshData()
       toast('Investment deleted', 'success')
       setConfirm({ open: false, holding: null, busy: false })
     } catch {
@@ -474,7 +479,7 @@ export default function InvestmentsPage() {
     )
   }
 
-  const showImportStrip = hasPortfolio || importState.state !== 'idle'
+  const showImportStrip = importState.state !== 'idle'
   const activeSortLabel = SORT_OPTIONS.find(option => option.value === sortBy)?.label
   const directionLabel =
     sortBy === 'default'
@@ -623,8 +628,7 @@ export default function InvestmentsPage() {
             action={importState.action}
             message={importState.message}
             summary={importState.summary}
-            onSyncZerodha={connectZerodha}
-            onImportCas={openCasImport}
+            showActions={false}
             onRetry={retryImport}
           />
         </div>
@@ -787,7 +791,7 @@ export default function InvestmentsPage() {
         open={casOpen}
         initialFile={casFile}
         onClose={closeCas}
-        onImported={reload}
+        onImported={refreshData}
         onStatus={handleCasStatus}
       />
     </div>

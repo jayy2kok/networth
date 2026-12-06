@@ -46,6 +46,7 @@ export default function ImportStrip({
   onSyncZerodha,
   onImportCas,
   onRetry,
+  showActions = true,
 }) {
   const fileRef = useRef(null)
   const busy = BUSY_STATES.has(state)
@@ -67,46 +68,50 @@ export default function ImportStrip({
 
   return (
     <section className="import-strip" aria-label="Import holdings">
-      <div className="import-strip__action">
-        <span className="import-strip__label">Zerodha</span>
-        <Button
-          variant="secondary"
-          onClick={onSyncZerodha}
-          disabled={busy || !onSyncZerodha}
-          loading={busy && action === 'zerodha'}
-        >
-          Sync Zerodha
-        </Button>
-        <span className="import-strip__help">Pulls your latest equity holdings.</span>
-      </div>
+      {showActions ? (
+        <>
+          <div className="import-strip__action">
+            <span className="import-strip__label">Zerodha</span>
+            <Button
+              variant="secondary"
+              onClick={onSyncZerodha}
+              disabled={busy || !onSyncZerodha}
+              loading={busy && action === 'zerodha'}
+            >
+              Sync Zerodha
+            </Button>
+            <span className="import-strip__help">Pulls your latest equity holdings.</span>
+          </div>
 
-      <div className="import-strip__divider" aria-hidden="true" />
+          <div className="import-strip__divider" aria-hidden="true" />
 
-      <div
-        className="import-strip__action"
-        onDragOver={event => event.preventDefault()}
-        onDrop={handleDrop}
-      >
-        <span className="import-strip__label">CAS statement</span>
-        <Button
-          variant="secondary"
-          onClick={() => fileRef.current?.click()}
-          disabled={busy || !onImportCas}
-          loading={busy && action === 'cas'}
-        >
-          Import CAS PDF
-        </Button>
-        <span className="import-strip__help">Drop a CAS PDF here or choose a file.</span>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/pdf,.pdf"
-          className="sr-only"
-          onChange={handleFile}
-          tabIndex={-1}
-          aria-hidden="true"
-        />
-      </div>
+          <div
+            className="import-strip__action"
+            onDragOver={event => event.preventDefault()}
+            onDrop={handleDrop}
+          >
+            <span className="import-strip__label">CAS statement</span>
+            <Button
+              variant="secondary"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy || !onImportCas}
+              loading={busy && action === 'cas'}
+            >
+              Import CAS PDF
+            </Button>
+            <span className="import-strip__help">Drop a CAS PDF here or choose a file.</span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              className="sr-only"
+              onChange={handleFile}
+              tabIndex={-1}
+              aria-hidden="true"
+            />
+          </div>
+        </>
+      ) : null}
 
       <div
         className={`import-strip__status${tone ? ` import-strip__status--${tone}` : ''}`}
