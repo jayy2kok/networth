@@ -662,6 +662,38 @@ h4 {
   white-space: nowrap;
 }
 
+/* Brand link in the top bar — mirrors the sidebar logo; hidden on desktop
+   where the sidebar already carries it. */
+.navbar-brand {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+  text-decoration: none;
+}
+
+.navbar-brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--color-positive);
+  color: var(--color-on-positive);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.navbar-brand-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
 .navbar-page-sub {
   font-size: var(--text-body-sm);
   color: var(--color-text-secondary);
@@ -1760,6 +1792,15 @@ h4 {
     display: none;
   }
 
+  /* Phones: brand replaces the page title in the top bar. */
+  .navbar-brand {
+    display: flex;
+  }
+
+  .navbar-titles {
+    display: none;
+  }
+
   .navbar-page-title {
     font-size: var(--text-headline-sm);
   }
@@ -2428,6 +2469,7 @@ h4 {
 
 .filter-chip {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-1);
   min-height: 32px;

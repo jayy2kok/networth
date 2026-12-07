@@ -8,8 +8,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../hooks/useTheme'
 
 const MOBILE_NAV = [
-  { to: '/', icon: 'dashboard', label: 'Home', end: true },
-  { to: '/investments', icon: 'chart', label: 'Invest' },
+  { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
+  { to: '/investments', icon: 'chart', label: 'Investments' },
   { to: '/budget', icon: 'budget', label: 'Budget' },
   { to: '/news', icon: 'news', label: 'News' },
 ]

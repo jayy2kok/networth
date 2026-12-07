@@ -49,7 +49,16 @@ export default function Navbar() {
 
   return (
     <header className="navbar">
-      <div>
+      {/* Mobile-only brand: the sidebar is hidden on phones, so the top bar
+          carries the NetWorth mark (design.md §8.3). */}
+      <NavLink to="/" className="navbar-brand" aria-label="NetWorth home">
+        <span className="navbar-brand-mark" aria-hidden="true">
+          ₹
+        </span>
+        <span className="navbar-brand-name">NetWorth</span>
+      </NavLink>
+
+      <div className="navbar-titles">
         <div className="navbar-page-title">{title}</div>
         {sub && <div className="navbar-page-sub">{sub}</div>}
       </div>
