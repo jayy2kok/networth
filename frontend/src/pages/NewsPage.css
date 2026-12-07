@@ -31,10 +31,16 @@
   min-height: 240px;
 }
 
-/* Pin toggle — radius-md (6px) and a 44px touch target (design.md §5, §14).
- * Overrides the 999px pill in App.css; this stylesheet loads after it. */
+/* Pin toggle — icon button (Bootstrap pin/pin-fill), radius-md (6px) and a
+ * 44px touch target (design.md §5, §14). Overrides the 999px pill in App.css;
+ * this stylesheet loads after it. */
 .news-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap-target);
   min-height: var(--tap-target);
+  padding: 0 var(--space-2);
   border-radius: var(--radius-md);
 }
 
