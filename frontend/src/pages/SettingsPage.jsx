@@ -5,6 +5,7 @@ import { useTheme } from '../hooks/useTheme'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import * as userApi from '../services/user'
+import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
 import {
   Button,
   ConfirmDialog,
@@ -145,6 +146,9 @@ export default function SettingsPage() {
         expectedReturnRate: Number(form.expectedReturnRate),
         inflationRate: Number(form.inflationRate),
       })
+      // Settings feed the dashboard summary (FIRE maths, age, runway), so the
+      // cached summary and profile must refetch right after a save.
+      await invalidateFinancialData()
       await reload()
       toast('Settings saved', 'success')
     } catch (e) {

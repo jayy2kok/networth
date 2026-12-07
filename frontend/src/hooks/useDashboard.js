@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useCallback } from 'react'
+import { useSyncExternalStore, useCallback, useEffect, useRef } from 'react'
 import { getDashboardSummary } from '../services/dashboard'
 
 /*
@@ -56,6 +56,22 @@ export function useDashboard() {
   if (snapshot.loading && snapshot.summary == null && snapshot.error == null && !inflight) {
     load()
   }
+
+  // Revalidate on re-entry: a consumer mounting while cached data exists
+  // (e.g. navigating back to Dashboard after editing settings or holdings)
+  // shows the cached value instantly and silently refetches in the
+  // background. Explicit invalidations after mutations remain the primary
+  // freshness mechanism; this catches the ones nobody wired up. The effect
+  // reads the module store rather than the component snapshot so it runs
+  // exactly once per consumer mount — the "navigated back here" event —
+  // and `load()` dedupes in-flight requests via the module `inflight` guard.
+  const lastSeen = useRef(0)
+  useEffect(() => {
+    if (state.summary != null && Date.now() - lastSeen.current > 2000) {
+      lastSeen.current = Date.now()
+      load()
+    }
+  }, [])
 
   return { summary: snapshot.summary, loading: snapshot.loading, error: snapshot.error, reload }
 }
