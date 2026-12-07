@@ -343,9 +343,6 @@ export default function DashboardPage() {
             <p className="dashboard-note">
               Gross assets include investments ({formatINR(s.totalInvestments)}) plus physical
               assets ({formatINR(s.totalAssetValue)}).
-              {latestSnapshot
-                ? ` Last snapshot ${formatFullDate(latestSnapshot.snapshotDate)}.`
-                : ''}
             </p>
           </HeroNetWorth>
         </div>
