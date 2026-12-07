@@ -61,6 +61,7 @@ services:
       - MFAPI_BASE_URL=https://api.mfapi.in
       - KITE_API_KEY=${KITE_API_KEY:-}
       - KITE_API_SECRET=${KITE_API_SECRET:-}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5050,http://omen.gazella-map.ts.net:5050,http://100.81.83.9:5050}
       - NEWS_AI_BASE_URL=${NEWS_AI_BASE_URL:-}
       - NEWS_AI_MODEL=${NEWS_AI_MODEL:-gpt-4o-mini}
       - NEWS_AI_API_KEY=${NEWS_AI_API_KEY:-}
