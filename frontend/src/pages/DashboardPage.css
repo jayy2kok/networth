@@ -35,8 +35,9 @@
   flex: 1;
 }
 
-.dashboard-hero .hero-networth__footer {
+.dashboard-hero .dashboard-note {
   margin-top: auto;
+  padding-top: var(--space-2);
 }
 
 .dashboard-networth {

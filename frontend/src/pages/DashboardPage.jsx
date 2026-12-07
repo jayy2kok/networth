@@ -339,12 +339,15 @@ export default function DashboardPage() {
             asOf={today}
             onSnapshot={takeSnapshot}
             snapshotting={taking}
-          />
-          <p className="dashboard-note">
-            Gross assets include investments ({formatINR(s.totalInvestments)}) plus physical assets
-            ({formatINR(s.totalAssetValue)}).
-            {latestSnapshot ? ` Last snapshot ${formatFullDate(latestSnapshot.snapshotDate)}.` : ''}
-          </p>
+          >
+            <p className="dashboard-note">
+              Gross assets include investments ({formatINR(s.totalInvestments)}) plus physical
+              assets ({formatINR(s.totalAssetValue)}).
+              {latestSnapshot
+                ? ` Last snapshot ${formatFullDate(latestSnapshot.snapshotDate)}.`
+                : ''}
+            </p>
+          </HeroNetWorth>
         </div>
 
         <ChartShell

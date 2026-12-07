@@ -25,6 +25,7 @@ export default function HeroNetWorth({
   onSnapshot,
   snapshotting = false,
   className = '',
+  children,
 }) {
   const hasDelta = deltaAmount != null || deltaPercent != null
   const tone = deltaToneOf(deltaAmount, deltaPercent)
@@ -76,6 +77,7 @@ export default function HeroNetWorth({
           </Button>
         ) : null}
       </div>
+      {children}
     </section>
   )
 }
