@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 
-export default function Modal({ open, title, onClose, children }) {
+export default function Modal({ open, title, onClose, children, size = 'md', sheet = false }) {
   const dialogRef = useRef(null)
   const closeRef = useRef(onClose)
   const titleId = useId()
@@ -8,6 +8,16 @@ export default function Modal({ open, title, onClose, children }) {
   useEffect(() => {
     closeRef.current = onClose
   }, [onClose])
+
+  // Scroll lock while the dialog is open (design.md §9.1).
+  useEffect(() => {
+    if (!open) return undefined
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = previousOverflow
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return undefined
@@ -60,6 +70,14 @@ export default function Modal({ open, title, onClose, children }) {
   }, [open])
 
   if (!open) return null
+  const dialogClass = [
+    'modal-box',
+    size === 'wide' ? 'modal-box--wide' : '',
+    sheet ? 'modal-box--sheet' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
@@ -69,7 +87,7 @@ export default function Modal({ open, title, onClose, children }) {
       }}
     >
       <div
-        className="modal-box"
+        className={dialogClass}
         ref={dialogRef}
         role="dialog"
         aria-modal="true"

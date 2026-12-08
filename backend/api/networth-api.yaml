@@ -302,6 +302,7 @@ components:
           type: string
           enum:
             - EQUITY
+            - MUTUAL_FUND
             - BONDS
             - DEBT
             - ETF
@@ -626,27 +627,41 @@ components:
     # ── Dashboard ─────────────────────────────────────────────────────────────
     DashboardSummary:
       type: object
+      description: >-
+        Computed dashboard summary returned by CalculationService. Not persisted —
+        calculated on every request from the live financial profile. Mirrors the
+        DashboardSummary domain model 1:1 (see backend/src/main/java/com/networth/model/DashboardSummary.java).
       properties:
-        asOnDate:
-          type: string
-          format: date
-          description: Date of the summary calculation
-          example: "2026-06-12"
-        netWorth:
-          type: number
-          format: double
-          description: Total Assets - Total Liabilities
-          example: 32837412
         totalAssets:
           type: number
           format: double
-          description: Sum of all investment current values + physical asset market values
+          description: Sum of all investment current values + physical asset market values (gross assets)
           example: 46392924
         totalLiabilities:
           type: number
           format: double
           description: Sum of all outstanding loan amounts
           example: 13555512
+        netWorth:
+          type: number
+          format: double
+          description: Total Assets - Total Liabilities
+          example: 32837412
+        totalInvestments:
+          type: number
+          format: double
+          description: Sum of all investment current values
+          example: 38640000
+        totalAssetValue:
+          type: number
+          format: double
+          description: Sum of physical asset market values (real estate, vehicles, commodities)
+          example: 7752924
+        totalRealEstate:
+          type: number
+          format: double
+          description: Sum of real-estate asset market values
+          example: 6000000
         liquidAssets:
           type: number
           format: double
@@ -657,20 +672,45 @@ components:
           format: double
           description: Total annual income
           example: 7471680
-        savingsPA:
+        expensePA:
           type: number
           format: double
-          description: Annual income minus annual expenses
-          example: 1996572
+          description: Total annual expenses
+          example: 5474994
         basicExpensePA:
           type: number
           format: double
           description: Annual expenses categorized as NEED
           example: 2078000
-        emergencySurplusDeficit:
+        savingsPA:
           type: number
           format: double
-          description: Liquid Assets minus 6 months of expenses. Positive = surplus, negative = deficit.
+          description: Annual income minus annual expenses
+          example: 1996572
+        savingsRate:
+          type: number
+          format: double
+          description: Savings as a percentage of income (savingsPA / incomePA × 100)
+          example: 26.7
+        monthlyExpenses:
+          type: number
+          format: double
+          description: Average monthly expenses (expensePA / 12)
+          example: 456249
+        totalMonthlyEmi:
+          type: number
+          format: double
+          description: Total monthly EMI / loan repayment outflow
+          example: 156000
+        emergencyFundTarget:
+          type: number
+          format: double
+          description: Monthly expenses × 6 (six months of expenses)
+          example: 2737494
+        emergencySurplus:
+          type: number
+          format: double
+          description: Liquid Assets - Emergency Fund Target. Positive = surplus, negative = deficit.
           example: 6950016
         runwayMonths:
           type: integer
@@ -699,17 +739,71 @@ components:
         yearsToFire:
           type: number
           format: double
-          description: Estimated years to reach FIRE amount at current investment rate
+          nullable: true
+          description: Estimated years to reach FIRE amount at current investment rate. Null when not computable.
           example: 5.2
+        retirementAge:
+          type: integer
+          description: User's configured target retirement age
+          example: 60
+        currentAge:
+          type: integer
+          nullable: true
+          description: User's current age derived from date of birth. Null when DOB not set.
+          example: 35
         retirementMonthsLeft:
           type: integer
-          description: (Retirement Age - Current Age) × 12
-          example: 62
-        investmentSIP:
+          nullable: true
+          description: (Retirement Age - Current Age) × 12. Null when age cannot be derived.
+          example: 300
+        yearsToRetirement:
           type: number
           format: double
-          description: Total monthly investment amount (from SAVINGS category expenses)
-          example: 475818
+          nullable: true
+          description: retirementMonthsLeft / 12. Null when DOB unknown.
+          example: 25.0
+        investmentByCategory:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+          description: Investment current values grouped by category (DOMESTIC, INTERNATIONAL, LIQUID, METALS)
+          example:
+            DOMESTIC: 21000000
+            INTERNATIONAL: 4800000
+            LIQUID: 8840000
+            METALS: 4000000
+        investmentByType:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+          description: Investment current values grouped by type (EQUITY, ETF, RETIRALS, FIXED_DEPOSITS, etc.)
+          example:
+            EQUITY: 12800000
+            ETF: 9200000
+            RETIRALS: 7800000
+            FIXED_DEPOSITS: 6000000
+            METALS: 4000000
+        expenseByCategory:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+          description: Annual expenses grouped by category (NEED, WANT, SAVINGS) in INR
+          example:
+            NEED: 2078000
+            WANT: 1082000
+            SAVINGS: 2314974
+        liabilitiesBreakdown:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+          description: Outstanding loan amounts grouped by bucket (homeLoans, personalLoans, otherDebts)
+          example:
+            homeLoans: 12000000
+            personalLoans: 1555512
 
     # ── Snapshot ──────────────────────────────────────────────────────────────
     Snapshot:
@@ -1080,6 +1174,17 @@ components:
         horizon:
           type: string
           example: 1-5 years
+        weight:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          readOnly: true
+          nullable: true
+          description: >-
+            Portfolio weight of the matched holding as a percentage of total
+            investment value. Null when the holding could not be matched.
+          example: 12.5
 
     PinNewsRequest:
       type: object
@@ -1224,9 +1329,18 @@ paths:
           required: true
           schema:
             type: string
+        - name: permanent
+          in: query
+          required: false
+          description: Permanently delete an already-revoked key instead of revoking it.
+          schema:
+            type: boolean
+            default: false
       responses:
         '204':
-          description: Key revoked
+          description: Key revoked, or permanently deleted when permanent=true
+        '400':
+          description: permanent=true was requested for a key that is not revoked
         '404':
           description: Key not found
   /api/zerodha/login-url:

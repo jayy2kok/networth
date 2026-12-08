@@ -1,427 +1,397 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  MetricCard,
+  AssetFormModal,
+  Table,
+  SegmentedControl,
+  Badge,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  Button,
+  useToast,
+} from '../components'
 import { useProfile } from '../hooks/useProfile'
-import Modal from '../components/common/Modal'
+import { useDashboard } from '../hooks/useDashboard'
 import * as profileApi from '../services/profile'
 import { formatINR, formatPercent } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
-import GroupName from '../components/common/GroupName'
+import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
+import { ActionMenu } from './BudgetPage'
+import './AssetsPage.css'
 
-const TYPES = ['REAL_ESTATE', 'VEHICLE', 'JEWELRY', 'GOLD', 'OTHER']
-const BLANK = {
-  name: '',
-  type: 'REAL_ESTATE',
-  acquisitionCost: '',
-  currentValue: '',
-  currency: 'INR',
-}
+const TABS = [
+  { value: 'assets', label: 'Assets' },
+  { value: 'liabilities', label: 'Liabilities' },
+]
 
-function typeBadge(t) {
-  const m = {
+function typeBadge(type) {
+  const tones = {
     REAL_ESTATE: 'real-estate',
     VEHICLE: 'default',
-    JEWELRY: 'want',
+    JEWELRY: 'warning',
     GOLD: 'equity',
     OTHER: 'default',
   }
-  return `badge badge--${m[t] || 'default'}`
+  return tones[type] || 'default'
 }
 
+function assetTypeLabel(type) {
+  return (type || 'OTHER').replace(/_/g, ' ')
+}
+
+function assetValue(asset) {
+  return asset.currentValueINR ?? asset.currentValue ?? 0
+}
+
+function assetCurrency(asset) {
+  return (asset.currency || 'INR').toUpperCase()
+}
+
+/**
+ * Acquisition cost normalised to INR for number-consistent appreciation
+ * (design.md §16). The backend applies one FX rate to currentValue to produce
+ * currentValueINR, so the same rate converts acquisitionCost. Falls back to the
+ * raw cost for INR-denominated assets; null when no conversion is possible.
+ */
+function acquisitionCostInr(asset) {
+  const current = asset.currentValue ?? 0
+  const currentInr = asset.currentValueINR
+  if (current > 0 && currentInr != null && Number.isFinite(currentInr) && currentInr !== 0) {
+    return ((asset.acquisitionCost ?? 0) * currentInr) / current
+  }
+  return assetCurrency(asset) === 'INR' ? (asset.acquisitionCost ?? 0) : null
+}
+
+/** Outstanding balance normalised to INR, or null when it cannot be converted. */
+function liabilityOutstandingInr(liability) {
+  if (!liability) return null
+  return (liability.currency || 'INR').toUpperCase() === 'INR'
+    ? (liability.outstandingAmount ?? 0)
+    : null
+}
+
+/**
+ * /assets (design.md §11.5) — physical assets: KPIs, optional equity-vs-debt
+ * panel, and the assets table. The Assets|Liabilities segmented control
+ * navigates between /assets and /liabilities.
+ */
 export default function AssetsPage() {
+  const navigate = useNavigate()
   const isMobile = useIsMobile()
-  const { profile, loading, reload } = useProfile()
-  const [modal, setModal] = useState({ open: false, item: null })
-  const [form, setForm] = useState(BLANK)
+  const { profile, loading, error, reload } = useProfile()
+  const { summary } = useDashboard()
+  const { toast } = useToast()
+
+  const [formOpen, setFormOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState(null)
-  const [expandedTypes, setExpandedTypes] = useState({})
+  const [saveError, setSaveError] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
 
   const list = profile?.assets || []
-  const totalAcq = list.reduce((s, a) => s + (a.acquisitionCost || 0), 0)
-  const totalCurr = list.reduce((s, a) => s + (a.currentValueINR ?? a.currentValue ?? 0), 0)
-  const totalGain = totalCurr - totalAcq
-  const allocation = value => `${(totalCurr ? (value / totalCurr) * 100 : 0).toFixed(2)}%`
-  const groups = Object.entries(
-    list.reduce((result, item) => {
-      const type = item.type || 'OTHER'
-      return { ...result, [type]: [...(result[type] || []), item] }
-    }, {}),
-  )
+  const liabilities = profile?.liabilities || []
+  const homeLoan = liabilities.find(liability => liability.type === 'HOME_LOAN')
+  const realEstateAssets = list.filter(asset => asset.type === 'REAL_ESTATE')
+  const showEquityPanel = realEstateAssets.length > 0 && Boolean(homeLoan)
+
+  /* KPIs come from the dashboard summary (design.md §10) so coverage is
+   * gross-assets ÷ liabilities, never physical assets ÷ liabilities. */
+  const totalAssets = summary?.totalAssets ?? 0
+  const totalLiabilities = summary?.totalLiabilities ?? 0
+  const totalAssetValue =
+    summary?.totalAssetValue ?? list.reduce((sum, asset) => sum + assetValue(asset), 0)
+  const coverage = totalLiabilities > 0 ? `${(totalAssets / totalLiabilities).toFixed(1)}×` : '—'
 
   const openAdd = () => {
-    setForm(BLANK)
-    setErr(null)
-    setModal({ open: true, item: null })
+    setEditing(null)
+    setSaveError(null)
+    setFormOpen(true)
   }
-  const openEdit = item => {
-    setForm({
-      name: item.name || '',
-      type: item.type || 'REAL_ESTATE',
-      acquisitionCost: item.acquisitionCost ?? '',
-      currentValue: item.currentValue ?? '',
-      currency: item.currency || 'INR',
-    })
-    setErr(null)
-    setModal({ open: true, item })
-  }
-  const close = () => setModal({ open: false, item: null })
 
-  const save = async () => {
-    if (!form.name.trim() || !form.currentValue) {
-      setErr('Name and current value are required')
-      return
-    }
+  const openEdit = asset => {
+    setEditing(asset)
+    setSaveError(null)
+    setFormOpen(true)
+  }
+
+  const closeForm = () => {
+    setFormOpen(false)
+    setEditing(null)
+  }
+
+  const save = async payload => {
     setSaving(true)
-    setErr(null)
+    setSaveError(null)
     try {
-      const payload = {
-        ...form,
-        acquisitionCost: +form.acquisitionCost || 0,
-        currentValue: +form.currentValue,
-      }
-      if (modal.item) {
-        await profileApi.updateAsset(modal.item.id, payload)
-      } else {
-        await profileApi.addAsset(payload)
-      }
+      if (editing) await profileApi.updateAsset(editing.id, payload)
+      else await profileApi.addAsset(payload)
       await reload()
-      close()
+      invalidateFinancialData()
+      toast(editing ? 'Asset updated' : 'Asset added', 'success')
+      closeForm()
     } catch (e) {
-      setErr(e.response?.data?.error || 'Save failed')
+      setSaveError(e.response?.data?.error || 'Save failed. Please try again.')
     } finally {
       setSaving(false)
     }
   }
 
-  const del = async id => {
-    if (!window.confirm('Delete this asset?')) return
+  const confirmDelete = async () => {
+    if (!deleting) return
+    setDeleteBusy(true)
     try {
-      await profileApi.deleteAsset(id)
+      await profileApi.deleteAsset(deleting.id)
       await reload()
+      invalidateFinancialData()
+      toast('Asset deleted', 'success')
+      setDeleting(null)
     } catch {
-      alert('Delete failed')
+      toast('Could not delete this asset', 'error')
+      // Keep the dialog open so the person can retry or cancel.
+    } finally {
+      setDeleteBusy(false)
     }
   }
 
-  if (loading)
+  const realEstateValue = realEstateAssets.reduce((sum, asset) => sum + assetValue(asset), 0)
+  /* Equity = INR property value minus INR normalised outstanding loan, so both
+   * sides use the same currency base (design.md §16). */
+  const outstandingHomeLoanInr = liabilityOutstandingInr(homeLoan)
+  const homeEquity =
+    outstandingHomeLoanInr == null ? null : realEstateValue - outstandingHomeLoanInr
+
+  const renderAppreciation = asset => {
+    const current = assetValue(asset)
+    const acquired = acquisitionCostInr(asset)
+    if (acquired == null) {
+      return <span>—</span>
+    }
+    const gain = current - acquired
+    const pct = acquired > 0 ? formatPercent((gain / acquired) * 100) : '—'
     return (
-      <div className="empty-state">
-        <div className="empty-desc">Loading…</div>
+      <span className={gain >= 0 ? 'text-gain' : 'text-loss'}>
+        {formatINR(gain)} · {pct}
+      </span>
+    )
+  }
+
+  const columns = [
+    {
+      key: 'name',
+      header: 'Name',
+      render: asset => (
+        <>
+          <span style={{ fontWeight: 600 }}>{asset.name}</span>
+          <Badge className="assets-type-badge" variant={typeBadge(asset.type)}>
+            {assetTypeLabel(asset.type)}
+          </Badge>
+        </>
+      ),
+    },
+    {
+      key: 'acquisition',
+      header: 'Acquisition cost',
+      align: 'right',
+      render: asset => {
+        const cost = acquisitionCostInr(asset)
+        return cost == null ? '—' : formatINR(cost)
+      },
+    },
+    {
+      key: 'current',
+      header: 'Current value',
+      align: 'right',
+      render: asset => formatINR(assetValue(asset)),
+    },
+    {
+      key: 'appreciation',
+      header: 'Appreciation',
+      align: 'right',
+      render: asset => renderAppreciation(asset),
+    },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: asset => (
+        <div className="actions-cell">
+          <ActionMenu
+            triggerText="⋯"
+            triggerAriaLabel={`Actions for ${asset.name}`}
+            triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+            menuLabel={`Actions for ${asset.name}`}
+            items={[
+              { label: 'Edit', onSelect: () => openEdit(asset) },
+              { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
+            ]}
+          />
+        </div>
+      ),
+    },
+  ]
+
+  if (loading) {
+    return (
+      <div className="assets-kpis" aria-busy="true" aria-live="polite">
+        <Skeleton variant="card" />
+        <Skeleton variant="card" />
+        <Skeleton variant="card" />
       </div>
     )
+  }
+
+  if (error) {
+    return <ErrorState onRetry={reload} />
+  }
 
   return (
     <>
-      <div className="stat-row">
-        <div className="stat-pill">
-          <div className="stat-pill-label">Acquisition Cost</div>
-          <div className="stat-pill-value">{formatINR(totalAcq)}</div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Current Value (INR)</div>
-          <div className="stat-pill-value">{formatINR(totalCurr)}</div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Appreciation</div>
-          <div className={`stat-pill-value ${totalGain >= 0 ? 'text-gain' : 'text-loss'}`}>
-            {formatINR(totalGain)}
-          </div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Assets</div>
-          <div className="stat-pill-value">{list.length}</div>
-        </div>
-      </div>
-
-      <div className="page-header">
+      <header className="assets-header">
         <div>
-          <div className="page-title">Assets</div>
-          <div className="page-meta">
-            {list.length} {list.length === 1 ? 'entry' : 'entries'}
-          </div>
+          <h1 className="page-title">Assets &amp; Property</h1>
+          <p className="page-meta">
+            {list.length} {list.length === 1 ? 'asset' : 'assets'} tracked
+          </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={openAdd}>
-          + Add Asset
-        </button>
+        <div className="assets-header-actions">
+          <SegmentedControl
+            options={TABS}
+            value="assets"
+            onChange={value => navigate(value === 'assets' ? '/assets' : '/liabilities')}
+            ariaLabel="Switch between assets and liabilities"
+          />
+          <Button onClick={openAdd}>Add asset</Button>
+        </div>
+      </header>
+
+      <div className="assets-kpis">
+        <MetricCard
+          label="Physical assets"
+          value={formatINR(totalAssetValue)}
+          hint="Current value of tracked physical assets, excluding investments."
+        />
+        <MetricCard
+          label="Liabilities"
+          value={formatINR(totalLiabilities)}
+          hint="Outstanding balance across every tracked loan."
+        />
+        <MetricCard
+          label="Coverage"
+          value={coverage}
+          deltaText="Gross assets ÷ liabilities"
+          hint="Gross assets (investments plus physical assets) divided by total liabilities."
+        />
       </div>
 
-      {list.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">🏠</div>
-            <div className="empty-title">No assets yet</div>
-            <div className="empty-desc">
-              Add real estate, vehicles, jewellery, gold, and other physical assets.
+      {showEquityPanel && (
+        <section className="equity-panel" aria-label="Equity versus debt">
+          <h2 className="equity-panel__title">Equity versus debt</h2>
+          <dl className="equity-panel__stats">
+            <div>
+              <dt>Property value</dt>
+              <dd>{formatINR(realEstateValue)}</dd>
             </div>
-          </div>
-        </div>
-      ) : (
-        groups.map(([type, items]) => {
-          const current = items.reduce(
-            (sum, a) => sum + (a.currentValueINR ?? a.currentValue ?? 0),
-            0,
-          )
-          const acquired = items.reduce((sum, a) => sum + (a.acquisitionCost ?? 0), 0)
-          const expanded = !!expandedTypes[type]
-          return (
-            <section className="investment-group" key={type}>
-              <button
-                type="button"
-                className="investment-group-header"
-                aria-expanded={expanded}
-                onClick={() =>
-                  setExpandedTypes(previous => ({ ...previous, [type]: !previous[type] }))
+            <div>
+              <dt>Home equity</dt>
+              <dd
+                className={
+                  homeEquity == null ? undefined : homeEquity >= 0 ? 'text-gain' : 'text-loss'
                 }
               >
-                <GroupName type={type} count={items.length} />
-                <span className="investment-group-stat">
-                  <small>Acquisition Cost</small>
-                  <strong>{formatINR(acquired)}</strong>
-                </span>
-                <span className="investment-group-stat">
-                  <small>Current Value</small>
-                  <strong>{formatINR(current)}</strong>
-                </span>
-                <span className="investment-group-stat">
-                  <small>Appreciation</small>
-                  <strong>{formatINR(current - acquired)}</strong>
-                </span>
-                <span className="investment-group-stat">
-                  <small>Allocation</small>
-                  <strong>{allocation(current)}</strong>
-                </span>
-              </button>
-              {expanded &&
-                (isMobile ? (
-                  <div>
-                    <div className="accordion-list">
-                      {items.map(a => {
-                        const pct = a.percentChange || 0
-                        return (
-                          <MobileAccordionRow
-                            key={a.id}
-                            summaryLeft={
-                              <div
-                                style={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: '0.25rem',
-                                  alignItems: 'flex-start',
-                                }}
-                              >
-                                <span style={{ fontWeight: 600 }}>{a.name}</span>
-                                <span
-                                  className={typeBadge(a.type)}
-                                  style={{ alignSelf: 'flex-start' }}
-                                >
-                                  {a.type?.replace('_', ' ')}
-                                </span>
-                              </div>
-                            }
-                            summaryRight={
-                              <span>
-                                {formatINR(a.currentValueINR ?? a.currentValue)} ·{' '}
-                                {allocation(a.currentValueINR ?? a.currentValue ?? 0)}
-                              </span>
-                            }
-                            actions={
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn btn-ghost btn-sm"
-                                  onClick={() => openEdit(a)}
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn btn-danger btn-sm"
-                                  onClick={() => del(a.id)}
-                                >
-                                  Del
-                                </button>
-                              </>
-                            }
-                          >
-                            <span className="accordion-detail-label">Acquisition Cost</span>
-                            <span>{formatINR(a.acquisitionCost)}</span>
-
-                            <span className="accordion-detail-label">Current Value</span>
-                            <span>{formatINR(a.currentValueINR ?? a.currentValue)}</span>
-
-                            <span className="accordion-detail-label">Currency</span>
-                            <span>{a.currency}</span>
-
-                            <span className="accordion-detail-label">Change %</span>
-                            <span className={pct >= 0 ? 'text-gain' : 'text-loss'}>
-                              {formatPercent(pct)}
-                            </span>
-                          </MobileAccordionRow>
-                        )
-                      })}
-                    </div>
-                    <div
-                      className="table-footer"
-                      style={{
-                        borderRadius: 'var(--radius-card)',
-                        border: '1px solid var(--color-border)',
-                        marginTop: '0.5rem',
-                      }}
-                    >
-                      <span>Assets: {items.length}</span>
-                      <span className="table-total">Current Value: {formatINR(current)}</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="table-wrap">
-                    <table className="data-table">
-                      <thead>
-                        <tr>
-                          <th>Name</th>
-                          <th>Type</th>
-                          <th>Acquisition Cost</th>
-                          <th>Current Value (INR)</th>
-                          <th>Allocation</th>
-                          <th>Currency</th>
-                          <th>Change %</th>
-                          <th aria-label="Actions" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map(a => {
-                          const pct = a.percentChange || 0
-                          return (
-                            <tr key={a.id}>
-                              <td style={{ fontWeight: 600 }}>{a.name}</td>
-                              <td>
-                                <span className={typeBadge(a.type)}>
-                                  {a.type?.replace('_', ' ')}
-                                </span>
-                              </td>
-                              <td>{formatINR(a.acquisitionCost)}</td>
-                              <td>{formatINR(a.currentValueINR ?? a.currentValue)}</td>
-                              <td>{allocation(a.currentValueINR ?? a.currentValue ?? 0)}</td>
-                              <td style={{ color: 'var(--color-text-secondary)' }}>{a.currency}</td>
-                              <td className={pct >= 0 ? 'text-gain' : 'text-loss'}>
-                                {formatPercent(pct)}
-                              </td>
-                              <td>
-                                <div className="actions-cell">
-                                  <button
-                                    type="button"
-                                    className="btn btn-ghost btn-sm"
-                                    onClick={() => openEdit(a)}
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="btn btn-danger btn-sm"
-                                    onClick={() => del(a.id)}
-                                  >
-                                    Del
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                    <div className="table-footer">
-                      <span>Assets: {items.length}</span>
-                      <span className="table-total">Current Value: {formatINR(current)}</span>
-                    </div>
-                  </div>
-                ))}
-            </section>
-          )
-        })
+                {homeEquity == null ? '—' : formatINR(homeEquity)}
+              </dd>
+            </div>
+            <div>
+              <dt>Outstanding home loan</dt>
+              <dd className="text-loss">
+                {outstandingHomeLoanInr == null ? '—' : formatINR(outstandingHomeLoanInr)}
+              </dd>
+            </div>
+          </dl>
+        </section>
       )}
 
-      <Modal open={modal.open} title={modal.item ? 'Edit Asset' : 'Add Asset'} onClose={close}>
-        <div className="form-grid">
-          <div className="form-field form-field--span2">
-            <label htmlFor="name" className="form-label">
-              Name *
-            </label>
-            <input
-              id="name"
-              className="form-input"
-              placeholder="e.g. Ganga Kalash Flat"
-              value={form.name}
-              onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="type" className="form-label">
-              Type *
-            </label>
-            <select
-              id="type"
-              className="form-select"
-              value={form.type}
-              onChange={e => setForm(f => ({ ...f, type: e.target.value }))}
-            >
-              {TYPES.map(t => (
-                <option key={t} value={t}>
-                  {t.replace('_', ' ')}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="currency" className="form-label">
-              Currency
-            </label>
-            <input
-              id="currency"
-              className="form-input"
-              placeholder="INR"
-              value={form.currency}
-              maxLength={3}
-              onChange={e => setForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="acquisition-cost" className="form-label">
-              Acquisition Cost
-            </label>
-            <input
-              id="acquisition-cost"
-              className="form-input"
-              type="number"
-              min="0"
-              placeholder="0"
-              value={form.acquisitionCost}
-              onChange={e => setForm(f => ({ ...f, acquisitionCost: e.target.value }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="current-value-in" className="form-label">
-              Current Value * (in {form.currency || 'INR'})
-            </label>
-            <input
-              id="current-value-in"
-              className="form-input"
-              type="number"
-              min="0"
-              placeholder="0"
-              value={form.currentValue}
-              onChange={e => setForm(f => ({ ...f, currentValue: e.target.value }))}
-            />
-          </div>
+      {isMobile ? (
+        <div className="accordion-list">
+          {list.map(asset => {
+            const current = assetValue(asset)
+            const acquired = acquisitionCostInr(asset)
+            return (
+              <MobileAccordionRow
+                key={asset.id}
+                summaryLeft={
+                  <>
+                    <span style={{ fontWeight: 600 }}>{asset.name}</span>
+                    <Badge variant={typeBadge(asset.type)}>{assetTypeLabel(asset.type)}</Badge>
+                  </>
+                }
+                summaryRight={<span className="assets-accordion-amount">{formatINR(current)}</span>}
+                actions={
+                  <ActionMenu
+                    triggerText="⋯"
+                    triggerAriaLabel={`Actions for ${asset.name}`}
+                    triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+                    menuLabel={`Actions for ${asset.name}`}
+                    items={[
+                      { label: 'Edit', onSelect: () => openEdit(asset) },
+                      { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
+                    ]}
+                  />
+                }
+              >
+                <span className="accordion-detail-label">Acquisition cost</span>
+                <span className="assets-accordion-amount">
+                  {acquired == null ? '—' : formatINR(acquired)}
+                </span>
+
+                <span className="accordion-detail-label">Current value</span>
+                <span className="assets-accordion-amount">{formatINR(current)}</span>
+
+                <span className="accordion-detail-label">Appreciation</span>
+                <span className="assets-accordion-amount">{renderAppreciation(asset)}</span>
+              </MobileAccordionRow>
+            )
+          })}
         </div>
-        {err && <div className="form-error">{err}</div>}
-        <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={close}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : modal.item ? 'Update' : 'Add'}
-          </button>
-        </div>
-      </Modal>
+      ) : (
+        <Table
+          columns={columns}
+          rows={list}
+          empty={
+            <EmptyState
+              icon="🏠"
+              title="No assets yet"
+              description="Add real estate, vehicles, jewelry, gold, and other physical assets."
+              action={<Button onClick={openAdd}>Add asset</Button>}
+            />
+          }
+        />
+      )}
+
+      <AssetFormModal
+        open={formOpen}
+        initial={editing}
+        onClose={closeForm}
+        onSubmit={save}
+        submitting={saving}
+        error={saveError}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title={`Delete ${deleting?.name ?? 'asset'}?`}
+        message="This removes the asset from your profile permanently."
+        confirmLabel="Delete"
+        destructive
+        busy={deleteBusy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
     </>
   )
 }

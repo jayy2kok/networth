@@ -80,6 +80,18 @@ public class McpApiKeyService {
     }
   }
 
+  /** Permanently removes a revoked key so stale entries do not accumulate in the list. */
+  public void deleteRevoked(String userId, String id) {
+    McpApiKeyDocument key =
+        repository
+            .findByIdAndUserId(id, userId)
+            .orElseThrow(() -> new ResourceNotFoundException("MCP API key not found: " + id));
+    if (key.getRevokedAt() == null) {
+      throw new IllegalArgumentException("Revoke the key before deleting it.");
+    }
+    repository.delete(key);
+  }
+
   /** Verifies a plaintext key and required scope, returning its identity. */
   public VerifiedKey verify(String plaintextKey, String requiredScope) {
     String[] parts = plaintextKey == null ? new String[0] : plaintextKey.split("\\.", 2);

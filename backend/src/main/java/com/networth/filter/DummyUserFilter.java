@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -18,8 +19,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Local development only. Injects the synthetic dev user when no authenticated user has already
- * been set by {@link com.networth.security.JwtAuthenticationFilter}. Never active under the {@code
- * dev} profile being absent (i.e. production).
+ * been set by {@link com.networth.security.JwtAuthenticationFilter}. Never active without the
+ * {@code dev} profile (i.e. production), and can be switched off with
+ * {@code DUMMY_AUTH_ENABLED=false} to exercise the unauthenticated login flow locally.
  */
 @Component
 @Profile("dev")
@@ -30,10 +32,19 @@ public class DummyUserFilter extends OncePerRequestFilter {
 
   private final UserRepository userRepository;
 
+  /** Set {@code DUMMY_AUTH_ENABLED=false} to exercise the unauthenticated (login) flow in dev. */
+  @Value("${DUMMY_AUTH_ENABLED:true}")
+  private boolean enabled;
+
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
+
+    if (!enabled) {
+      filterChain.doFilter(request, response);
+      return;
+    }
 
     if (request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR) != null) {
       filterChain.doFilter(request, response);

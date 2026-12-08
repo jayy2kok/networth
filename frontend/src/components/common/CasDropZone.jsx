@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import * as profileApi from '../../services/profile'
 import Modal from './Modal'
 
@@ -8,11 +8,13 @@ import Modal from './Modal'
  * and calls the /api/cas/import endpoint.
  *
  * Props:
- *   open     — boolean
- *   onClose  — fn()
- *   onImported — fn(result) called after successful import
+ *   open        — boolean
+ *   initialFile — optional File to pre-load (e.g. dropped on the ImportStrip)
+ *   onClose     — fn()
+ *   onImported  — fn(result) called after successful import
+ *   onStatus    — fn({ state, message, summary }) reporting upload progress
  */
-export default function CasDropZone({ open, onClose, onImported }) {
+export default function CasDropZone({ open, initialFile, onClose, onImported, onStatus }) {
   const [file, setFile] = useState(null)
   const [password, setPassword] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -21,6 +23,46 @@ export default function CasDropZone({ open, onClose, onImported }) {
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
+  // Upload progress timers — cleared on close/unmount (review-c D10).
+  const tickerRef = useRef(null)
+  const parsingTimerRef = useRef(null)
+
+  const clearTimers = useCallback(() => {
+    if (tickerRef.current) {
+      clearInterval(tickerRef.current)
+      tickerRef.current = null
+    }
+    if (parsingTimerRef.current) {
+      window.clearTimeout(parsingTimerRef.current)
+      parsingTimerRef.current = null
+    }
+  }, [])
+
+  // Never leak the simulated-progress timers after unmount.
+  useEffect(() => clearTimers, [clearTimers])
+
+  // Seed (or clear) the chosen file each time the dialog opens.
+  useEffect(() => {
+    if (!open) return
+    setResult(null)
+    setProgress(0)
+    setError(null)
+    if (!initialFile) {
+      setFile(null)
+      return
+    }
+    if (!initialFile.name.toLowerCase().endsWith('.pdf')) {
+      setFile(null)
+      setError('Only PDF files are supported.')
+      return
+    }
+    if (initialFile.size > 20 * 1024 * 1024) {
+      setFile(null)
+      setError('File is too large (max 20 MB).')
+      return
+    }
+    setFile(initialFile)
+  }, [open, initialFile])
 
   const reset = () => {
     setFile(null)
@@ -33,6 +75,7 @@ export default function CasDropZone({ open, onClose, onImported }) {
   }
 
   const handleClose = () => {
+    clearTimers()
     reset()
     onClose()
   }
@@ -78,20 +121,35 @@ export default function CasDropZone({ open, onClose, onImported }) {
     setUploading(true)
     setError(null)
     setProgress(10)
+    onStatus?.({ state: 'uploading', message: 'Uploading your CAS PDF…' })
 
     // Simulate progress while waiting
-    const ticker = setInterval(() => {
+    tickerRef.current = setInterval(() => {
       setProgress(p => Math.min(p + 10, 85))
     }, 600)
+    parsingTimerRef.current = window.setTimeout(() => {
+      onStatus?.({ state: 'parsing', message: 'Parsing your statement…' })
+    }, 1200)
 
     try {
       const res = await profileApi.importCAS(file, password.trim())
-      clearInterval(ticker)
+      clearTimers()
       setProgress(100)
       setResult(res)
+      const summary = `${(res.schemesImported || 0) + (res.schemesUpdated || 0)} schemes, ${res.transactionsAdded || 0} transactions`
+      onStatus?.({
+        state: res.warnings?.length > 0 ? 'partial' : 'success',
+        summary,
+      })
     } catch (e) {
-      clearInterval(ticker)
-      setError(e.response?.data?.message || 'Import failed. Check the password or try again.')
+      clearTimers()
+      // GlobalExceptionHandler returns { error: "..." }; fall back to message.
+      const message =
+        e.response?.data?.error ||
+        e.response?.data?.message ||
+        'Import failed. Check the password or try again.'
+      setError(message)
+      onStatus?.({ state: 'error', message })
     } finally {
       setUploading(false)
     }
@@ -111,9 +169,9 @@ export default function CasDropZone({ open, onClose, onImported }) {
               gap: '0.75rem',
               marginBottom: '1.25rem',
               padding: '1rem',
-              background: 'rgba(16,185,129,0.08)',
+              background: 'var(--color-positive-soft)',
               borderRadius: 10,
-              border: '1px solid rgba(16,185,129,0.25)',
+              border: '1px solid color-mix(in srgb, var(--color-positive) 28%, transparent)',
             }}
           >
             <span style={{ fontSize: '2rem' }}>✅</span>
@@ -176,8 +234,8 @@ export default function CasDropZone({ open, onClose, onImported }) {
                 padding: '0.75rem 1rem',
                 borderRadius: 8,
                 marginBottom: '1rem',
-                background: 'rgba(251,146,60,0.08)',
-                border: '1px solid rgba(251,146,60,0.25)',
+                background: 'color-mix(in srgb, var(--color-warning) 8%, transparent)',
+                border: '1px solid color-mix(in srgb, var(--color-warning) 25%, transparent)',
                 fontSize: '0.8125rem',
                 color: 'var(--color-warning)',
               }}
@@ -232,7 +290,7 @@ export default function CasDropZone({ open, onClose, onImported }) {
               background: dragging
                 ? 'var(--color-surface-hover)'
                 : file
-                  ? 'rgba(16,185,129,0.05)'
+                  ? 'var(--color-positive-soft)'
                   : 'var(--color-surface-secondary)',
               transition: 'all 0.2s ease',
               marginBottom: '1.25rem',

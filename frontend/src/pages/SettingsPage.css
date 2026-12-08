@@ -1,0 +1,134 @@
+/* SettingsPage (design.md §11.9) — page-specific layout over shared primitives. */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 760px;
+}
+
+.settings-page > .skeleton {
+  margin-bottom: var(--space-2);
+}
+
+.settings-page .card {
+  padding: var(--space-5);
+}
+
+.settings-section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.settings-section-header .card-sub {
+  margin-bottom: 0;
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-target);
+}
+
+.settings-row + .settings-row {
+  margin-top: var(--space-2);
+}
+
+/* Theme switcher — labelled control group (SegmentedControl has no single
+ * focusable element, so a group labelled by the theme label replaces the
+ * broken Field htmlFor link; design.md §11.9). */
+.settings-theme-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--tap-target);
+  margin-top: var(--space-3);
+}
+
+.settings-theme-row .field__label {
+  margin: 0;
+}
+
+/* FIRE formula helpers */
+.settings-formula-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+
+.settings-formula-item {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-elevated);
+}
+
+.settings-formula-item dt {
+  font-size: var(--text-label-sm);
+  font-family: var(--font-mono);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.settings-formula-item dd {
+  margin: 2px 0 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+/* MCP keys */
+.settings-key-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-key-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--color-info);
+  font-size: var(--text-body-md);
+  font-weight: 500;
+}
+
+.settings-link:hover {
+  text-decoration: underline;
+}
+
+.settings-signout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 479px) {
+  .settings-signout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

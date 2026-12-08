@@ -1,0 +1,93 @@
+/* ProfilePage (design.md §11.8) — page-specific layout over shared primitives. */
+
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 640px;
+}
+
+.profile-page > .skeleton {
+  margin-bottom: var(--space-2);
+}
+
+/* Identity header — avatar beside name/email/metadata */
+.profile-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.profile-avatar-img {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  object-fit: cover;
+}
+
+.profile-identity__meta {
+  min-width: 0;
+}
+
+.profile-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.profile-metadata__item dt {
+  font-size: var(--text-label-sm);
+  font-family: var(--font-mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.profile-metadata__item dd {
+  margin: 2px 0 0;
+  font-size: var(--text-body-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-secondary);
+}
+
+.profile-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.profile-theme-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-target);
+}
+
+.profile-signout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+@media (max-width: 479px) {
+  .profile-identity {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .profile-metadata {
+    justify-content: center;
+  }
+
+  .profile-signout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

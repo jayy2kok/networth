@@ -1,0 +1,108 @@
+/* Liabilities page (design.md §11.5). Tokens only — both themes follow App.css. */
+
+.liabilities-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.liabilities-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.liabilities-type-badge {
+  margin-left: var(--space-2);
+  vertical-align: middle;
+}
+
+.liabilities-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+/* Liabilities are the source of truth for EMIs (design.md §11.5). */
+.emi-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-info);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-card);
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  margin-bottom: var(--space-5);
+}
+
+.emi-note strong {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Keep the note's definition tooltip inside the viewport on narrow screens
+ * (the shared bubble is viewport-unaware: left 50% + max-content width). */
+.emi-note .tooltip__bubble {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+@media (min-width: 768px) {
+  /* At tablet widths the nine-column table scrolls horizontally; keep the loan
+   * name column pinned to the left (design.md §6). */
+  .liabilities-table .data-table th:first-child,
+  .liabilities-table .data-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-surface-card);
+  }
+
+  .liabilities-table .data-table thead th:first-child {
+    z-index: 2;
+    background: var(--color-surface-high);
+  }
+
+  .liabilities-table .data-table tbody tr:hover td:first-child {
+    background: var(--color-surface-hover);
+  }
+}
+
+@media (max-width: 767px) {
+  .liabilities-header-actions {
+    width: 100%;
+  }
+
+  .liabilities-header-actions .segmented {
+    display: flex;
+    flex: 1;
+  }
+
+  .liabilities-header-actions .segmented__option {
+    flex: 1;
+    min-height: var(--tap-target);
+  }
+
+  .liabilities-header-actions > .btn {
+    flex: 1;
+    min-height: var(--tap-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liabilities-header,
+  .liabilities-kpis,
+  .emi-note {
+    transition: none;
+  }
+}

@@ -2,6 +2,8 @@
 
 Derived from the implemented system and the original product brief (Excel-tracker replacement).
 Status markers: ✅ implemented · 🚧 partial · ⬜ pending.
+UI behaviour follows the design contract in [`design.md`](design.md) (theme architecture,
+tokens, components, screen specs, metric-honesty rules).
 
 ## 1. Product Goal
 

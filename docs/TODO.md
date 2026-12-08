@@ -64,6 +64,32 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md).
 - [ ] Tune relevance thresholds/caps against real feed noise
 - [ ] E2E verification with a live AI key (currently graceful-degrades without `NEWS_AI_API_KEY`)
 
+### 6. UX design migration (Stitch → design.md) — 🚧 design locked, Stitch light-parity blocked
+
+Design review of the Stitch UX against [`design.md`](design.md) (2026-12-06). Requirements
+inconsistencies R1–R18 and visual inconsistencies V1–V12 are resolved in the spec; both
+design systems (dark `Sikka Obsidian Wealth`, light `Sikka Daylight Wealth`) carry the
+final tokens, shape language, metric-honesty rules, and canonical sample data.
+
+- [x] `docs/design.md`: end-to-end spec (themes, tokens, IA, components, screen specs, metric/data contracts, DoD)
+- [x] Both Stitch design systems updated to full dark/light parity
+- [x] All 10 dark screens edited in Stitch: remove unsupported metrics (XIRR, qty/avg, sparklines, 50/30/20, risk buckets, auto-debit days), edge-to-edge nav, canonical data, as-of dates, FIRE labels — verified via `list_screens`/screenshots
+- [x] Duplicate mobile Budget dark screen hidden on the Stitch canvas
+- [x] Light pairs exist for: Dashboard desktop, Dashboard mobile, Budget mobile
+- [ ] **Blocked** — light pairs for Investments (d/m), Budget desktop, News (d/m), Assets & Liabilities (d/m): Stitch `generate_screen_from_text`/`generate_variants` timing out (4 attempts, 0 screens landed, 2026-12-06). Design.md §17 holds the exact briefs to re-run when the creation endpoint recovers.
+- [ ] **Blocked** — missing screens Liabilities, Profile, Settings/MCP keys, Login + callback, News detail, tablet layouts (both modes); specs in design.md §11/§17
+- [x] Code follow-up: update OpenAPI `DashboardSummary` with §10 breakdown fields (logged 2026-12-06)
+- [x] Local dev env: containerized MongoDB in root `docker-compose.yml` (dev), prod/Coolify/Atlas untouched
+- [x] Code follow-up: replace TailAdmin tokens in `App.css` with semantic tokens (§3) preserving `nw-theme`/`data-theme`; add §9 components (Modal, Toast, EmptyState, Skeleton, SegmentedControl, CurrencySelect); rebuild all screens per design.md §11 (2026-12-07)
+- [x] Dev seed: DataSeeder populates the §16 canonical dataset (incl. 36-month snapshots) and fills an auto-created empty profile (2026-12-07)
+- [x] `DUMMY_AUTH_ENABLED=false` (dev only) lets the unauthenticated login flow be exercised locally (2026-12-07)
+- [x] Review + fix waves: three independent reviews (`docs/plans/ui-review-w3-*.md`) → f1-shared/f2a/f2b fixes (2026-12-07)
+- [x] Final E2E: all routes render both themes at 375/768/1440 in Orca's embedded browser; 44px touch targets measured on dashboard/investments/budget/news; route scroll-to-top, CurrencySelect chevron, `#settings-theme` and immediate donut render verified (2026-12-07)
+- [x] Login flow: `DUMMY_AUTH_ENABLED=false` renders `/login`, redirects protected routes, and the API now returns 401 (SecurityConfig dev bypass is gated on the same flag) (2026-12-07)
+- [x] Residual review fixes: f3 polish items from `docs/plans/ui-review-w3-*.md` (2026-12-07)
+- [x] New-user usability pass (`docs/plans/user-test-ut-pass-1.md`): F1–F12 plus polish/copy items fixed and re-verified live at 1440/768/375 in both themes (2026-12-07)
+- N/A Mobile emulator `Pixel_9a_jayraj`: this milestone is the web UI; no Flutter client changes were made.
+
 ## Cross-cutting / quality debt
 
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
@@ -75,8 +101,8 @@ Design in [`docs/plans/tailadmin-theme-plan.md`](plans/tailadmin-theme-plan.md).
 - [ ] Expected-open questions requiring owner input: audit actual cross-currency totals in
   liabilities; decide whether to represent them as "unavailable" rather than mixed.
 - [ ] Keep `graft build` current after code changes (index refresh), and keep the `docs/`
-  living docs ([`requirements.md`](requirements.md), [`architecture.md`](architecture.md),
-  [`ERD.md`](ERD.md)) in sync with each migration.
+  living docs ([`requirements.md`](requirements.md), [`design.md`](design.md),
+  [`architecture.md`](architecture.md), [`ERD.md`](ERD.md)) in sync with each migration.
 
 ## Recently completed (for history)
 

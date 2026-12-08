@@ -1,0 +1,597 @@
+/*
+ * Dashboard screen styles (design.md §11.3, §12).
+ * Colours, type, spacing and radius come only from the semantic tokens in
+ * App.css, so both the dark and light themes follow automatically.
+ */
+
+.dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* ── Above the fold: hero · net-worth chart · FIRE (design.md §11.3) ─────── */
+.dashboard-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.55fr) minmax(0, 1fr);
+  grid-template-areas: 'hero networth fire';
+  gap: var(--space-4);
+  /* Equal-height row: every card stretches to its tallest neighbour, so no
+     dead space is left under the shorter hero (review-a #10 revisited). */
+  align-items: stretch;
+}
+
+.dashboard-hero {
+  grid-area: hero;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The hero card fills its column and pins its footnote at the bottom. */
+.dashboard-hero .hero-networth {
+  flex: 1;
+}
+
+.dashboard-hero .dashboard-note {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.dashboard-networth {
+  grid-area: networth;
+  min-width: 0;
+}
+
+.dashboard-fire {
+  grid-area: fire;
+  min-width: 0;
+}
+
+/* Deliberately no `flex: 1` on the hero: it keeps its natural height instead
+   of stretching to the tallest neighbour and leaving dead space (review-a #10). */
+
+.dashboard-note {
+  margin: 0;
+  padding: 0 var(--space-1);
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* ── Generic panel used by the FIRE, analytical and emergency cards ─────── */
+.dashboard-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-5);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.dashboard-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.dashboard-panel__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-headline-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.dashboard-panel__note {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.dashboard-fire {
+  justify-content: space-between;
+}
+
+/* ── KPI row and analytical row ──────────────────────────────────────────── */
+.dashboard-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.dashboard-analytics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+/* ── Net-worth chart ─────────────────────────────────────────────────────── */
+.dashboard-chart {
+  min-height: 240px;
+}
+
+/* The chart panel stretches with the row: the body flexes so the chart grows
+   to fill it and the legend stays pinned to the panel's bottom edge. */
+.dashboard-networth {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-networth .chart-shell__body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+}
+
+.dashboard-networth .dashboard-chart {
+  flex: 1;
+}
+
+.dashboard-networth .dashboard-legend {
+  margin-top: var(--space-4);
+}
+
+.dashboard-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+  font-size: var(--text-body-sm);
+  color: var(--color-text-secondary);
+}
+
+.dashboard-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.dashboard-legend__swatch {
+  width: 18px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.dashboard-legend__swatch--dashed {
+  background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 8px);
+}
+
+/* ── Tones: set currentColor for swatches, dots and figures ─────────────── */
+.dashboard-tone-positive {
+  color: var(--color-positive);
+}
+.dashboard-tone-info {
+  color: var(--color-info);
+}
+.dashboard-tone-warning {
+  color: var(--color-warning);
+}
+.dashboard-tone-negative {
+  color: var(--color-negative);
+}
+.dashboard-tone-muted {
+  color: var(--color-text-muted);
+}
+
+/* ── Category mix ────────────────────────────────────────────────────────── */
+.dashboard-mix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dashboard-mix__row {
+  display: grid;
+  grid-template-columns: minmax(76px, 108px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dashboard-mix__name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dashboard-mix__label {
+  font-size: var(--text-body-md);
+  color: var(--color-text-secondary);
+}
+
+.dashboard-mix__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-mix__track {
+  height: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+
+.dashboard-mix__fill {
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: currentColor;
+  transition: width var(--motion-fast) var(--ease-out);
+}
+
+.dashboard-mix__share {
+  min-width: 48px;
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ── Asset-class bars (crisp rounded squares, ordered by magnitude) ─────── */
+.dashboard-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dashboard-bar {
+  display: grid;
+  grid-template-columns: minmax(78px, 108px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.dashboard-bar__label {
+  font-size: var(--text-body-md);
+  color: var(--color-text-secondary);
+}
+
+.dashboard-bar__track {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+
+.dashboard-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--color-positive);
+}
+
+.dashboard-bar__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Expense donut ───────────────────────────────────────────────────────── */
+.dashboard-donut {
+  position: relative;
+}
+
+.dashboard-donut__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.dashboard-donut__total {
+  font-family: var(--font-display);
+  font-size: var(--text-headline-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-donut__caption {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.dashboard-expense-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-expense-legend__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm);
+}
+
+.dashboard-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.dashboard-expense-legend__label {
+  color: var(--color-text-secondary);
+}
+
+.dashboard-expense-legend__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-expense-legend__pct {
+  min-width: 44px;
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ── Emergency fund ──────────────────────────────────────────────────────── */
+.dashboard-emergency {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.dashboard-emergency__stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.dashboard-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-3);
+  background: var(--color-surface-elevated);
+  border-radius: var(--radius-md);
+}
+
+.dashboard-stat__label {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.dashboard-stat__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-body-lg);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-coverage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dashboard-coverage__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dashboard-coverage__label {
+  font-size: var(--text-body-md);
+  color: var(--color-text-secondary);
+}
+
+.dashboard-coverage__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-coverage__track {
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+
+.dashboard-coverage__fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-warning);
+  transition: width var(--motion-fast) var(--ease-out);
+}
+
+.dashboard-coverage__fill.is-funded {
+  background: var(--color-positive);
+}
+
+/* ── Chart tooltip ───────────────────────────────────────────────────────── */
+.dashboard-tooltip {
+  min-width: 170px;
+  padding: var(--space-3);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--text-body-sm);
+}
+
+.dashboard-tooltip__date {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.dashboard-tooltip__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 2px 0;
+}
+
+.dashboard-tooltip__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+.dashboard-tooltip__swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.dashboard-tooltip__value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-tooltip__meta {
+  margin-top: var(--space-1);
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+/* ── Loading skeleton ────────────────────────────────────────────────────── */
+.dashboard-skeleton {
+  gap: var(--space-3);
+}
+
+.dashboard-page .dashboard-skeleton__hero {
+  height: 44px;
+}
+
+/* ── Touch targets (design.md §14: ≥ 44 × 44 px on touch) ───────────────── */
+.dashboard-page .btn {
+  min-height: 44px;
+}
+
+.dashboard-page .segmented__option {
+  min-height: 44px;
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────── */
+@media (max-width: 1199px) {
+  /* Tablet (768–1199): 2-column analytical bento (design.md §6). */
+  .dashboard-top {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'hero fire'
+      'networth networth';
+  }
+
+  .dashboard-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-analytics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .dashboard-top {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'hero'
+      'networth'
+      'fire';
+  }
+
+  .dashboard-analytics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .dashboard-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-emergency__stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-page .chart-shell__header {
+    flex-wrap: wrap;
+  }
+
+  .dashboard-page .chart-shell__tools {
+    width: 100%;
+  }
+
+  .dashboard-page .segmented {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .dashboard-page .segmented__option {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .dashboard-mix__row,
+  .dashboard-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+  }
+
+  .dashboard-mix__track,
+  .dashboard-bar__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-mix__fill,
+  .dashboard-coverage__fill {
+    transition: none;
+  }
+}

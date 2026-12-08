@@ -1,0 +1,11 @@
+/* LoginPage (design.md §11.1) — page-specific layout over shared primitives. */
+
+.login-card {
+  position: relative;
+}
+
+.login-card__theme {
+  position: absolute;
+  top: var(--space-5);
+  right: var(--space-5);
+}

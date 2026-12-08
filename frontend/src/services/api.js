@@ -89,7 +89,9 @@ api.interceptors.response.use(
           /* storage unavailable — redirect without the guard */
         }
         if (!redirectedRecently) {
-          window.location.assign('/login')
+          // Session expired, not a fresh sign-out: surface the message on
+          // /login (design.md §11.11).
+          window.location.assign('/login?error=session_expired')
         }
       }
     }

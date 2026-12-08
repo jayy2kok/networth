@@ -1,0 +1,401 @@
+/*
+ * Budget screen (design.md §11.6). Tokens only — both themes inherit the
+ * semantic palette from App.css, so no colour values live here.
+ */
+
+.budget-header {
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.budget-header__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+/* ── Menus (entry chooser + row overflow) ────────────────────────────────── */
+.budget-menu-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.budget-menu {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: var(--space-1);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+
+.budget-menu__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.budget-menu__item:hover,
+.budget-menu__item:focus-visible {
+  background: var(--color-surface-elevated);
+}
+
+.budget-menu__item--danger {
+  color: var(--color-negative);
+}
+
+.budget-row-menu__trigger {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+/* ── Loading ─────────────────────────────────────────────────────────────── */
+.budget-skeleton {
+  min-height: 118px;
+}
+
+.budget-skeleton-panel {
+  margin-top: var(--space-4);
+}
+
+/* ── Allocation card ─────────────────────────────────────────────────────── */
+.budget-allocation {
+  margin: var(--space-4) 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.budget-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.budget-card-head .card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.budget-period-chip {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.budget-bar {
+  display: flex;
+  width: 100%;
+  height: 16px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+}
+
+.budget-bar__seg {
+  display: block;
+  height: 100%;
+  transition: width var(--motion-base) var(--ease-out);
+}
+
+.budget-bar__seg + .budget-bar__seg {
+  border-left: 2px solid var(--color-surface-card);
+}
+
+.budget-bar__seg--need {
+  background: var(--color-info);
+}
+
+.budget-bar__seg--want {
+  background: var(--color-warning);
+}
+
+.budget-bar__seg--savings {
+  background: var(--color-positive);
+}
+
+.budget-bar__seg--unallocated {
+  background: var(--color-border-strong);
+}
+
+.budget-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-2) var(--space-6);
+}
+
+.budget-legend__item {
+  display: grid;
+  /* Label and amount stay adjacent; only the percentage column absorbs slack. */
+  grid-template-columns: 10px auto auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm);
+}
+
+.budget-legend__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-sm);
+}
+
+.budget-legend__label {
+  color: var(--color-text-secondary);
+}
+
+.budget-legend__amount {
+  color: var(--color-text-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-legend__share {
+  min-width: 48px;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  text-align: right;
+  justify-self: end;
+}
+
+/* "6.0 yrs (73 mo)" stays on one line at desktop widths (visual-b #11). */
+.budget-runway-card .metric-card__value {
+  white-space: nowrap;
+}
+
+.budget-allocation__note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-body-sm);
+}
+
+/* Visible callout when the three categories add up to more than gross income. */
+.budget-allocation__warning {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+  color: var(--color-text-primary);
+  font-size: var(--text-body-sm);
+}
+
+/* ── Tabs + tables ───────────────────────────────────────────────────────── */
+.budget-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin: var(--space-4) 0 var(--space-3);
+}
+
+.budget-toolbar__count {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.budget-table-wrap {
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  /* Visible so row action menus are not clipped by the wrapper. */
+  overflow: visible;
+}
+
+.budget-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.budget-table thead th:first-child {
+  border-top-left-radius: var(--radius-lg);
+}
+
+.budget-table thead th:last-child {
+  border-top-right-radius: var(--radius-lg);
+}
+
+.budget-table__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-table__name {
+  font-weight: 600;
+}
+
+.budget-table__actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.budget-table__actions .budget-menu {
+  text-align: left;
+}
+
+.budget-frequency {
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-sm);
+}
+
+.budget-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  padding: 0.875rem var(--space-4);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface-secondary);
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.budget-totals > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-body-sm);
+  color: var(--color-text-secondary);
+}
+
+.budget-totals strong {
+  color: var(--color-text-primary);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Responsive: stacked rows under the mobile breakpoint ────────────────── */
+@media (max-width: 767px) {
+  .budget-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .budget-header__actions {
+    justify-content: space-between;
+  }
+
+  .budget-toolbar {
+    margin-top: var(--space-3);
+  }
+
+  .budget-table-wrap {
+    background: transparent;
+    border: 0;
+  }
+
+  .budget-table,
+  .budget-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .budget-table thead {
+    display: none;
+  }
+
+  .budget-table tbody {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .budget-table tbody tr {
+    display: block;
+    padding: var(--space-3);
+    background: var(--color-surface-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .budget-table tbody tr:hover td {
+    background: transparent;
+  }
+
+  .budget-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+    padding: 4px 0;
+    border: 0;
+  }
+
+  .budget-table td::before {
+    content: attr(data-label);
+    color: var(--color-text-muted);
+    font-family: var(--font-mono);
+    font-size: var(--text-label-sm);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .budget-table td[data-label='']::before {
+    content: none;
+  }
+
+  .budget-table td[data-label=''] {
+    justify-content: flex-end;
+    padding-top: var(--space-1);
+  }
+
+  .budget-table__num {
+    text-align: right;
+  }
+
+  .budget-table__actions {
+    width: 100%;
+  }
+
+  .budget-totals {
+    margin-top: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+  }
+
+  .budget-menu__item,
+  .budget-row-menu__trigger {
+    min-height: 44px;
+  }
+
+  .budget-row-menu__trigger {
+    width: 44px;
+    min-width: 44px;
+  }
+}

@@ -1,722 +1,779 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  ExpenseFormModal,
+  IncomeFormModal,
+  MetricCard,
+  SegmentedControl,
+  Skeleton,
+  Tooltip,
+  useToast,
+} from '../components'
+import { useDashboard } from '../hooks/useDashboard'
 import { useProfile } from '../hooks/useProfile'
-import Modal from '../components/common/Modal'
-import * as profileApi from '../services/profile'
-import { formatINR } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
+import * as profileApi from '../services/profile'
+import { formatINR } from '../utils/formatCurrency'
+import './BudgetPage.css'
 
-const INCOME_SRCS = ['SALARY', 'RENTAL', 'FREELANCE', 'BUSINESS', 'OTHER']
-const EXP_CATS = ['NEED', 'WANT', 'SAVINGS']
-const FREQS = ['MONTHLY', 'YEARLY', 'QUARTERLY']
+const PERIOD_OPTIONS = [
+  { value: 'mo', label: 'Monthly' },
+  { value: 'yr', label: 'Annual' },
+]
 
-const BLANK_INC = { source: 'SALARY', amount: '', currency: 'INR', frequency: 'MONTHLY' }
-const BLANK_EXP = {
-  name: '',
-  category: 'NEED',
-  amount: '',
-  frequency: 'MONTHLY',
-  currency: 'INR',
-  isProjected: true,
-  includeInRunway: true,
-  includeInFIRE: true,
+const TAB_OPTIONS = [
+  { value: 'expenses', label: 'Expenses' },
+  { value: 'income', label: 'Income' },
+]
+
+const CATEGORY_LABELS = { NEED: 'Need', WANT: 'Want', SAVINGS: 'Savings / SIP' }
+const CATEGORY_VARIANTS = { NEED: 'need', WANT: 'want', SAVINGS: 'savings' }
+
+const FREQUENCY_LABELS = {
+  MONTHLY: 'Monthly',
+  QUARTERLY: 'Quarterly',
+  HALF_YEARLY: 'Half-yearly',
+  YEARLY: 'Yearly',
+  BI_WEEKLY: 'Bi-weekly',
+  WEEKLY: 'Weekly',
 }
 
-function catBadge(c) {
-  return `badge badge--${(c || '').toLowerCase()}`
+const SOURCE_LABELS = {
+  SALARY: 'Salary',
+  RENTAL: 'Rental',
+  FREELANCE: 'Freelance',
+  BUSINESS: 'Business',
+  DIVIDEND: 'Dividend',
+  INTEREST: 'Interest',
+  OTHER: 'Other',
 }
-function srcBadge(s) {
-  const m = {
-    SALARY: 'salary',
-    RENTAL: 'rental',
-    FREELANCE: 'equity',
-    BUSINESS: 'etf',
-    OTHER: 'default',
+
+const SOURCE_VARIANTS = {
+  SALARY: 'salary',
+  RENTAL: 'rental',
+  FREELANCE: 'equity',
+  BUSINESS: 'info',
+  DIVIDEND: 'accent',
+  INTEREST: 'retirals',
+  OTHER: 'default',
+}
+
+const EMPTY_BREAKDOWN = {}
+
+/** Mirrors the backend's annualisation for income entries (design.md §11.6). */
+function annualIncomeMultiplier(frequency) {
+  switch ((frequency || '').toUpperCase()) {
+    case 'YEARLY':
+      return 1
+    case 'HALF_YEARLY':
+      return 2
+    case 'QUARTERLY':
+      return 4
+    case 'MONTHLY':
+      return 12
+    case 'BI_WEEKLY':
+      return 26
+    case 'WEEKLY':
+      return 52
+    default:
+      return 12
   }
-  return `badge badge--${m[s] || 'default'}`
+}
+
+function frequencyLabel(frequency) {
+  return FREQUENCY_LABELS[frequency] || frequency || 'Monthly'
+}
+
+function savingsTone(savingsRate) {
+  if (savingsRate >= 20) return 'positive'
+  if (savingsRate >= 10) return 'neutral'
+  return 'negative'
+}
+
+/**
+ * ActionMenu — button + keyboard-reachable menu used for the entry chooser and
+ * per-row edit/delete actions (design.md §11.6).
+ */
+export function ActionMenu({
+  triggerText,
+  triggerAriaLabel,
+  triggerClassName = 'btn btn-secondary btn-sm',
+  menuLabel,
+  items,
+}) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef(null)
+  const firstItemRef = useRef(null)
+
+  useEffect(() => {
+    if (!open) return undefined
+    if (firstItemRef.current) firstItemRef.current.focus()
+
+    const handlePointerDown = event => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) setOpen(false)
+    }
+    const handleKeyDown = event => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div className="budget-menu-wrap" ref={containerRef}>
+      <button
+        type="button"
+        className={triggerClassName}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={triggerAriaLabel}
+        onClick={() => setOpen(current => !current)}
+      >
+        {triggerText}
+      </button>
+      {open ? (
+        <div className="budget-menu" role="menu" aria-label={menuLabel}>
+          {items.map((item, index) => (
+            <button
+              key={item.label}
+              ref={index === 0 ? firstItemRef : undefined}
+              type="button"
+              role="menuitem"
+              className={`budget-menu__item${item.danger ? ' budget-menu__item--danger' : ''}`}
+              onClick={() => {
+                setOpen(false)
+                item.onSelect()
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function PageSkeleton() {
+  return (
+    <>
+      <div className="page-header budget-header">
+        <div>
+          <div className="page-title">Cash Flow</div>
+          <div className="page-meta">Income, spending and savings in one place</div>
+        </div>
+      </div>
+      <div className="kpi-grid" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map(key => (
+          <Skeleton key={key} variant="card" className="budget-skeleton" />
+        ))}
+      </div>
+      <div className="card budget-skeleton-panel" aria-hidden="true">
+        <Skeleton variant="chart" />
+      </div>
+    </>
+  )
 }
 
 export default function BudgetPage() {
+  const {
+    profile,
+    loading: profileLoading,
+    error: profileError,
+    reload: reloadProfile,
+  } = useProfile()
+  const {
+    summary,
+    loading: summaryLoading,
+    error: summaryError,
+    reload: reloadDashboard,
+  } = useDashboard()
+  const { toast } = useToast()
   const isMobile = useIsMobile()
-  const { profile, loading, reload } = useProfile()
-  const [incModal, setIncModal] = useState({ open: false, item: null })
-  const [expModal, setExpModal] = useState({ open: false, item: null })
-  const [incForm, setIncForm] = useState(BLANK_INC)
-  const [expForm, setExpForm] = useState(BLANK_EXP)
-  const [saving, setSaving] = useState(false)
-  const [err, setErr] = useState(null)
+
+  const [period, setPeriod] = useState('mo')
+  const [tab, setTab] = useState('expenses')
+  const [incomeForm, setIncomeForm] = useState({ open: false, item: null })
+  const [expenseForm, setExpenseForm] = useState({ open: false, item: null })
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState(null)
+  const [confirming, setConfirming] = useState(null)
+  const [deleting, setDeleting] = useState(false)
 
   const incomes = profile?.incomes || []
   const expenses = profile?.expenses || []
+  const loading = (profileLoading && !profile) || (summaryLoading && !summary)
+  const loadError = !profile && profileError ? profileError : null
 
-  // Summary calculations
-  const annualMultiplier = freq => (freq === 'YEARLY' ? 1 : freq === 'QUARTERLY' ? 4 : 12)
-  const totalIncomePA = incomes.reduce(
-    (s, i) => s + (i.amountInr || 0) * annualMultiplier(i.frequency),
-    0,
-  )
-  const totalExpensePA = expenses
-    .filter(e => e.category !== 'SAVINGS')
-    .reduce((s, e) => s + (e.annualAmountINR || 0), 0)
-  const savingsPA = totalIncomePA - totalExpensePA
-  const savingsRate = totalIncomePA > 0 ? (savingsPA / totalIncomePA) * 100 : 0
-
-  // ── Income CRUD ──────────────────────────────────────────────────────────
-  const openAddInc = () => {
-    setIncForm(BLANK_INC)
-    setErr(null)
-    setIncModal({ open: true, item: null })
+  const reloadAll = async () => {
+    await Promise.all([reloadProfile(), reloadDashboard()])
   }
-  const openEditInc = item => {
-    setIncForm({
-      source: item.source || 'SALARY',
-      amount: item.amount ?? '',
-      currency: item.currency || 'INR',
-      frequency: item.frequency || 'MONTHLY',
-    })
-    setErr(null)
-    setIncModal({ open: true, item })
-  }
-  const closeInc = () => setIncModal({ open: false, item: null })
 
-  const saveInc = async () => {
-    if (!incForm.amount) {
-      setErr('Amount is required')
-      return
+  const incomePA = summary?.incomePA ?? 0
+  const expensePA = summary?.expensePA ?? 0
+  const savingsPA = summary?.savingsPA ?? 0
+  const savingsRate = summary?.savingsRate ?? 0
+  const totalMonthlyEmi = summary?.totalMonthlyEmi ?? 0
+  const runwayMonths = summary?.runwayMonths ?? 0
+  const runwayYears = summary?.runwayYears ?? 0
+  const expenseByCategory = summary?.expenseByCategory ?? EMPTY_BREAKDOWN
+
+  const factor = period === 'mo' ? 1 / 12 : 1
+  const periodWord = period === 'mo' ? 'month' : 'year'
+  const savingsCommitmentPA = expenseByCategory.SAVINGS ?? 0
+  const spendingPA = expensePA
+
+  const runwayText =
+    runwayMonths > 0 ? `${runwayYears.toFixed(1)} yrs (${Math.round(runwayMonths)} mo)` : '—'
+
+  const incomeAmountFor = income =>
+    formatINR((income.amountInr ?? 0) * annualIncomeMultiplier(income.frequency) * factor)
+
+  const allocation = useMemo(() => {
+    const incomeAmount = incomePA * factor
+    const entries = [
+      { key: 'need', label: 'Need', amount: (expenseByCategory.NEED ?? 0) * factor },
+      { key: 'want', label: 'Want', amount: (expenseByCategory.WANT ?? 0) * factor },
+      { key: 'savings', label: 'Savings / SIP', amount: savingsCommitmentPA * factor },
+    ]
+    const allocated = entries.reduce((total, entry) => total + entry.amount, 0)
+    const unallocated = Math.max(0, incomeAmount - allocated)
+    if (incomeAmount > 0) {
+      entries.push({ key: 'unallocated', label: 'Unallocated', amount: unallocated })
     }
-    setSaving(true)
-    setErr(null)
+    const denominator = Math.max(incomeAmount, allocated)
+    return {
+      entries: entries.map(entry => ({
+        ...entry,
+        width: denominator > 0 ? (entry.amount / denominator) * 100 : 0,
+        share: incomeAmount > 0 ? (entry.amount / incomeAmount) * 100 : null,
+      })),
+      overBy: incomeAmount > 0 ? Math.max(0, allocated - incomeAmount) : 0,
+      overPercent: incomeAmount > 0 ? Math.max(0, (allocated / incomeAmount - 1) * 100) : 0,
+    }
+  }, [expenseByCategory, factor, incomePA, savingsCommitmentPA])
+
+  const openIncomeForm = item => {
+    setFormError(null)
+    setIncomeForm({ open: true, item })
+  }
+
+  const openExpenseForm = item => {
+    setFormError(null)
+    setExpenseForm({ open: true, item })
+  }
+
+  const handleSaveIncome = async payload => {
+    const editing = Boolean(incomeForm.item)
+    setSubmitting(true)
+    setFormError(null)
     try {
-      const payload = { ...incForm, amount: +incForm.amount }
-      if (incModal.item) await profileApi.updateIncome(incModal.item.id, payload)
+      if (editing) await profileApi.updateIncome(incomeForm.item.id, payload)
       else await profileApi.addIncome(payload)
-      await reload()
-      closeInc()
-    } catch (e) {
-      setErr(e.response?.data?.error || 'Save failed')
+      await reloadAll()
+      setIncomeForm({ open: false, item: null })
+      toast(editing ? 'Income updated' : 'Income added', 'success')
+    } catch (error) {
+      setFormError(error.response?.data?.error || 'Could not save this income source.')
     } finally {
-      setSaving(false)
+      setSubmitting(false)
     }
   }
 
-  const delInc = async id => {
-    if (!window.confirm('Delete this income?')) return
+  const handleSaveExpense = async payload => {
+    const editing = Boolean(expenseForm.item)
+    setSubmitting(true)
+    setFormError(null)
     try {
-      await profileApi.deleteIncome(id)
-      await reload()
-    } catch {
-      alert('Delete failed')
-    }
-  }
-
-  // ── Expense CRUD ─────────────────────────────────────────────────────────
-  const openAddExp = () => {
-    setExpForm(BLANK_EXP)
-    setErr(null)
-    setExpModal({ open: true, item: null })
-  }
-  const openEditExp = item => {
-    setExpForm({
-      name: item.name || '',
-      category: item.category || 'NEED',
-      amount: item.amount ?? '',
-      frequency: item.frequency || 'MONTHLY',
-      currency: item.currency || 'INR',
-      isProjected: item.isProjected !== false,
-      includeInRunway: item.includeInRunway !== false,
-      includeInFIRE: item.includeInFIRE !== false,
-    })
-    setErr(null)
-    setExpModal({ open: true, item })
-  }
-  const closeExp = () => setExpModal({ open: false, item: null })
-
-  const saveExp = async () => {
-    if (!expForm.name.trim() || !expForm.amount) {
-      setErr('Name and amount are required')
-      return
-    }
-    setSaving(true)
-    setErr(null)
-    try {
-      const payload = { ...expForm, amount: +expForm.amount }
-      if (expModal.item) await profileApi.updateExpense(expModal.item.id, payload)
+      if (editing) await profileApi.updateExpense(expenseForm.item.id, payload)
       else await profileApi.addExpense(payload)
-      await reload()
-      closeExp()
-    } catch (e) {
-      setErr(e.response?.data?.error || 'Save failed')
+      await reloadAll()
+      setExpenseForm({ open: false, item: null })
+      toast(editing ? 'Expense updated' : 'Expense added', 'success')
+    } catch (error) {
+      setFormError(error.response?.data?.error || 'Could not save this expense.')
     } finally {
-      setSaving(false)
+      setSubmitting(false)
     }
   }
 
-  const delExp = async id => {
-    if (!window.confirm('Delete this expense?')) return
+  const handleConfirmDelete = async () => {
+    if (!confirming) return
+    setDeleting(true)
     try {
-      await profileApi.deleteExpense(id)
-      await reload()
-    } catch {
-      alert('Delete failed')
+      if (confirming.type === 'income') await profileApi.deleteIncome(confirming.item.id)
+      else await profileApi.deleteExpense(confirming.item.id)
+      await reloadAll()
+      toast(confirming.type === 'income' ? 'Income deleted' : 'Expense deleted', 'success')
+      setConfirming(null)
+    } catch (error) {
+      toast(error.response?.data?.error || 'Could not delete this entry.', 'error')
+    } finally {
+      setDeleting(false)
     }
   }
 
-  if (loading)
+  const retryLoad = () => {
+    reloadProfile()
+    reloadDashboard()
+  }
+
+  if (loading) return <PageSkeleton />
+
+  if (loadError) {
     return (
-      <div className="empty-state">
-        <div className="empty-desc">Loading…</div>
-      </div>
+      <ErrorState
+        title="Cash flow unavailable"
+        message="We could not load your budget. Please try again."
+        onRetry={retryLoad}
+      />
     )
+  }
+
+  if (summaryError && !summary) {
+    return (
+      <ErrorState
+        title="Cash flow unavailable"
+        message="We could not calculate your cash flow. Please try again."
+        onRetry={retryLoad}
+      />
+    )
+  }
+
+  const entryItems = [
+    { label: 'Add income', onSelect: () => openIncomeForm(null) },
+    { label: 'Add expense', onSelect: () => openExpenseForm(null) },
+  ]
 
   return (
     <>
-      {/* Summary stats */}
-      <div className="stat-row">
-        <div className="stat-pill">
-          <div className="stat-pill-label">Income PA</div>
-          <div className="stat-pill-value text-gain">{formatINR(totalIncomePA)}</div>
+      <div className="page-header budget-header">
+        <div>
+          <div className="page-title">Cash Flow</div>
+          <div className="page-meta">Income, spending and savings · amounts in INR</div>
         </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Expenses PA</div>
-          <div className="stat-pill-value text-loss">{formatINR(totalExpensePA)}</div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Savings PA</div>
-          <div className={`stat-pill-value ${savingsPA >= 0 ? 'text-gain' : 'text-loss'}`}>
-            {formatINR(savingsPA)}
-          </div>
-        </div>
-        <div className="stat-pill">
-          <div className="stat-pill-label">Savings Rate</div>
-          <div
-            className={`stat-pill-value ${savingsRate >= 20 ? 'text-gain' : savingsRate >= 10 ? 'text-neutral' : 'text-loss'}`}
-          >
-            {savingsRate.toFixed(1)}%
-          </div>
+        <div className="budget-header__actions">
+          <SegmentedControl
+            options={PERIOD_OPTIONS}
+            value={period}
+            onChange={setPeriod}
+            ariaLabel="Amount period"
+          />
+          <ActionMenu
+            triggerText="Add Entry"
+            triggerClassName="btn btn-primary"
+            menuLabel="Add an entry"
+            items={entryItems}
+          />
         </div>
       </div>
 
-      {/* ── INCOME section ─────────────────────────────────────────────────── */}
-      <div className="section-header">
-        <div className="section-title">💰 Income Sources</div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={openAddInc}>
-          + Add Income
-        </button>
+      <div className="kpi-grid">
+        <MetricCard
+          label="Net savings"
+          value={
+            <span className={savingsPA < 0 ? 'text-loss' : 'text-gain'}>
+              {formatINR(savingsPA * factor)}
+            </span>
+          }
+          deltaText="Income minus NEED + WANT"
+          deltaTone={savingsTone(savingsRate)}
+          hint={`Gross income minus NEED and WANT expenses per ${periodWord}. Savings / SIP commitments are excluded.`}
+        />
+        <MetricCard
+          label="Savings rate"
+          value={`${savingsRate.toFixed(1)}%`}
+          deltaText={`${formatINR(savingsPA)} retained a year`}
+          deltaTone={savingsTone(savingsRate)}
+          hint="Share of gross income kept after spending. Savings / SIP commitments do not count as spending."
+        />
+        <MetricCard
+          label="Gross income"
+          value={formatINR(incomePA * factor)}
+          deltaText={incomes.length === 1 ? '1 income source' : `${incomes.length} income sources`}
+          hint="All income sources normalised to INR and shown per the selected period."
+        />
+        <MetricCard
+          label="Liability EMIs"
+          value={formatINR(totalMonthlyEmi * (period === 'mo' ? 1 : 12))}
+          deltaText="Derived from Liabilities"
+          hint="Total EMI from your liabilities. Read-only here so it is not counted twice as an expense."
+        />
+        <MetricCard
+          label="Emergency runway"
+          className="budget-runway-card"
+          value={runwayText}
+          deltaText="Liquid assets ÷ monthly NEED spending"
+          deltaTone={runwayYears >= 3 ? 'positive' : runwayYears >= 1 ? 'neutral' : 'negative'}
+          hint="How long liquid assets would cover essential (NEED) monthly expenses."
+        />
       </div>
 
-      {incomes.length === 0 ? (
-        <div className="card" style={{ marginBottom: '1.5rem' }}>
-          <div className="empty-state">
-            <div className="empty-icon">💼</div>
-            <div className="empty-title">No income sources</div>
-            <div className="empty-desc">Add salary, rental income, freelance earnings, etc.</div>
+      <section className="card budget-allocation" aria-labelledby="budget-allocation-title">
+        <div className="budget-card-head">
+          <h2 className="card-title" id="budget-allocation-title">
+            Gross-income allocation
+            <Tooltip
+              text="NEED, WANT and Savings / SIP amounts as a share of gross income. No target split is imposed."
+              label="About gross-income allocation"
+            />
+          </h2>
+          <span className="budget-period-chip">{period === 'mo' ? 'Monthly' : 'Annual'}</span>
+        </div>
+
+        {allocation.entries.some(entry => entry.amount > 0) ? (
+          <>
+            <div
+              className="budget-bar"
+              role="img"
+              aria-label={allocation.entries
+                .filter(entry => entry.amount > 0)
+                .map(entry =>
+                  entry.share == null
+                    ? `${entry.label} ${formatINR(entry.amount)}`
+                    : `${entry.label} ${entry.share.toFixed(1)}%`,
+                )
+                .join(', ')}
+            >
+              {allocation.entries
+                .filter(entry => entry.amount > 0)
+                .map(entry => (
+                  <span
+                    key={entry.key}
+                    className={`budget-bar__seg budget-bar__seg--${entry.key}`}
+                    style={{ width: `${entry.width}%` }}
+                  />
+                ))}
+            </div>
+            <div className="budget-legend">
+              {allocation.entries
+                .filter(entry => entry.amount > 0)
+                .map(entry => (
+                  <div key={entry.key} className="budget-legend__item">
+                    <span
+                      className={`budget-legend__swatch budget-bar__seg--${entry.key}`}
+                      aria-hidden="true"
+                    />
+                    <span className="budget-legend__label">{entry.label}</span>
+                    <span className="budget-legend__amount">{formatINR(entry.amount)}</span>
+                    <span className="budget-legend__share">
+                      {entry.share == null ? '—' : `${entry.share.toFixed(1)}%`}
+                    </span>
+                  </div>
+                ))}
+            </div>
+            {allocation.overBy > 0 ? (
+              <p className="budget-allocation__warning" role="status">
+                Allocated spending exceeds gross income by {formatINR(allocation.overBy)} (
+                {allocation.overPercent.toFixed(1)}%). The percentages above add up to more than
+                100%.
+              </p>
+            ) : null}
+            <p className="budget-allocation__note">
+              Percentages are of gross income. Unallocated income is what remains after the three
+              expense categories.
+            </p>
+          </>
+        ) : (
+          <EmptyState
+            icon="◫"
+            title="No expenses yet"
+            description="Add expenses categorised as NEED, WANT or Savings / SIP to see how income is allocated."
+            action={<Button onClick={() => openExpenseForm(null)}>Add expense</Button>}
+          />
+        )}
+      </section>
+
+      <div className="budget-toolbar">
+        <SegmentedControl
+          options={TAB_OPTIONS}
+          value={tab}
+          onChange={setTab}
+          ariaLabel="Budget entries"
+        />
+        <span className="budget-toolbar__count">
+          {tab === 'expenses'
+            ? `${expenses.length} expense${expenses.length === 1 ? '' : 's'}`
+            : `${incomes.length} income source${incomes.length === 1 ? '' : 's'}`}
+        </span>
+      </div>
+
+      {tab === 'expenses' ? (
+        expenses.length === 0 ? (
+          <div className="card">
+            <EmptyState
+              icon="🧾"
+              title="No expenses yet"
+              description="Add monthly bills, EMIs, food and travel, or Savings / SIP commitments."
+              action={<Button onClick={() => openExpenseForm(null)}>Add expense</Button>}
+            />
           </div>
+        ) : isMobile ? (
+          <div>
+            <div className="accordion-list">
+              {expenses.map(expense => (
+                <MobileAccordionRow
+                  key={expense.id}
+                  summaryLeft={
+                    <>
+                      <span style={{ fontWeight: 600 }}>{expense.name}</span>
+                      <Badge variant={CATEGORY_VARIANTS[expense.category] || 'default'}>
+                        {CATEGORY_LABELS[expense.category] || expense.category}
+                      </Badge>
+                    </>
+                  }
+                  summaryRight={
+                    <span className="text-loss">
+                      {formatINR(
+                        (period === 'mo' ? expense.monthlyAmountINR : expense.annualAmountINR) ?? 0,
+                      )}
+                    </span>
+                  }
+                  actions={
+                    <>
+                      <Button variant="ghost" size="sm" onClick={() => openExpenseForm(expense)}>
+                        Edit
+                      </Button>
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => setConfirming({ type: 'expense', item: expense })}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  }
+                >
+                  <span className="accordion-detail-label">Category</span>
+                  <span>{CATEGORY_LABELS[expense.category] || expense.category}</span>
+                  <span className="accordion-detail-label">Frequency</span>
+                  <span>{frequencyLabel(expense.frequency)}</span>
+                </MobileAccordionRow>
+              ))}
+            </div>
+            <div className="budget-totals">
+              <div>
+                <span>Total spending (excl. savings)</span>
+                <strong>{formatINR(spendingPA * factor)}</strong>
+              </div>
+              <div>
+                <span>Savings / SIP commitments</span>
+                <strong>{formatINR(savingsCommitmentPA * factor)}</strong>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="budget-table-wrap">
+            <table className="data-table budget-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Category</th>
+                  <th scope="col" className="budget-table__num">
+                    Amount
+                  </th>
+                  <th scope="col">Frequency</th>
+                  <th scope="col" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {expenses.map(expense => (
+                  <tr key={expense.id}>
+                    <td data-label="Name" className="budget-table__name">
+                      {expense.name}
+                    </td>
+                    <td data-label="Category">
+                      <Badge variant={CATEGORY_VARIANTS[expense.category] || 'default'}>
+                        {CATEGORY_LABELS[expense.category] || expense.category}
+                      </Badge>
+                    </td>
+                    <td data-label="Amount" className="budget-table__num text-loss">
+                      {formatINR(
+                        (period === 'mo' ? expense.monthlyAmountINR : expense.annualAmountINR) ?? 0,
+                      )}
+                    </td>
+                    <td data-label="Frequency">
+                      <span className="budget-frequency">{frequencyLabel(expense.frequency)}</span>
+                    </td>
+                    <td data-label="" className="budget-table__actions">
+                      <ActionMenu
+                        triggerText="⋯"
+                        triggerAriaLabel={`Actions for ${expense.name}`}
+                        triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+                        menuLabel={`Actions for ${expense.name}`}
+                        items={[
+                          { label: 'Edit', onSelect: () => openExpenseForm(expense) },
+                          {
+                            label: 'Delete',
+                            danger: true,
+                            onSelect: () => setConfirming({ type: 'expense', item: expense }),
+                          },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="budget-totals">
+              <div>
+                <span>Total spending (excl. savings)</span>
+                <strong>{formatINR(spendingPA * factor)}</strong>
+              </div>
+              <div>
+                <span>Savings / SIP commitments</span>
+                <strong>{formatINR(savingsCommitmentPA * factor)}</strong>
+              </div>
+            </div>
+          </div>
+        )
+      ) : incomes.length === 0 ? (
+        <div className="card">
+          <EmptyState
+            icon="💼"
+            title="No income sources yet"
+            description="Add salary, rental income, freelance earnings or others so cash flow can be calculated."
+            action={<Button onClick={() => openIncomeForm(null)}>Add income</Button>}
+          />
         </div>
       ) : isMobile ? (
-        <div style={{ marginBottom: '1.5rem' }}>
+        <div>
           <div className="accordion-list">
-            {incomes.map(inc => (
+            {incomes.map(income => (
               <MobileAccordionRow
-                key={inc.id}
-                summaryLeft={<span className={srcBadge(inc.source)}>{inc.source}</span>}
-                summaryRight={<span className="text-gain">{formatINR(inc.amountInr)}</span>}
+                key={income.id}
+                summaryLeft={
+                  <Badge variant={SOURCE_VARIANTS[income.source] || 'default'}>
+                    {SOURCE_LABELS[income.source] || income.source}
+                  </Badge>
+                }
+                summaryRight={<span className="text-gain">{incomeAmountFor(income)}</span>}
                 actions={
                   <>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => openEditInc(inc)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => openIncomeForm(income)}>
                       Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => delInc(inc.id)}
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setConfirming({ type: 'income', item: income })}
                     >
-                      Del
-                    </button>
+                      Delete
+                    </Button>
                   </>
                 }
               >
-                <span className="accordion-detail-label">Amount</span>
-                <span style={{ fontWeight: 600 }}>
-                  {inc.amount?.toLocaleString()} {inc.currency}
-                </span>
-
+                <span className="accordion-detail-label">Source</span>
+                <span>{SOURCE_LABELS[income.source] || income.source}</span>
                 <span className="accordion-detail-label">Frequency</span>
-                <span className="badge badge--default" style={{ alignSelf: 'start' }}>
-                  {inc.frequency}
-                </span>
-
-                <span className="accordion-detail-label">Amount (INR)</span>
-                <span className="text-gain">{formatINR(inc.amountInr)}</span>
+                <span>{frequencyLabel(income.frequency)}</span>
               </MobileAccordionRow>
             ))}
           </div>
-          <div
-            className="table-footer"
-            style={{
-              borderRadius: 'var(--radius-card)',
-              border: '1px solid var(--color-border)',
-              marginTop: '0.5rem',
-            }}
-          >
-            <span>Annual income</span>
-            <span className="table-total text-gain">{formatINR(totalIncomePA)}</span>
-          </div>
-        </div>
-      ) : (
-        <div className="table-wrap" style={{ marginBottom: '1.5rem' }}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Source</th>
-                <th>Amount</th>
-                <th>Currency</th>
-                <th>Frequency</th>
-                <th>Amount (INR)</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {incomes.map(inc => (
-                <tr key={inc.id}>
-                  <td>
-                    <span className={srcBadge(inc.source)}>{inc.source}</span>
-                  </td>
-                  <td style={{ fontWeight: 600 }}>{inc.amount?.toLocaleString()}</td>
-                  <td style={{ color: 'var(--color-text-secondary)' }}>{inc.currency}</td>
-                  <td>
-                    <span className="badge badge--default">{inc.frequency}</span>
-                  </td>
-                  <td className="text-gain">{formatINR(inc.amountInr)}</td>
-                  <td>
-                    <div className="actions-cell">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => openEditInc(inc)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => delInc(inc.id)}
-                      >
-                        Del
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="table-footer">
-            <span>Annual income</span>
-            <span className="table-total text-gain">{formatINR(totalIncomePA)}</span>
-          </div>
-        </div>
-      )}
-
-      {/* ── EXPENSE section ────────────────────────────────────────────────── */}
-      <div className="section-header">
-        <div className="section-title">📊 Expenses</div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={openAddExp}>
-          + Add Expense
-        </button>
-      </div>
-
-      {expenses.length === 0 ? (
-        <div className="card">
-          <div className="empty-state">
-            <div className="empty-icon">🧾</div>
-            <div className="empty-title">No expenses</div>
-            <div className="empty-desc">
-              Add monthly bills, EMIs, food, travel — categorise as NEED, WANT, or SAVINGS.
+          <div className="budget-totals">
+            <div>
+              <span>Total income</span>
+              <strong>{formatINR(incomePA * factor)}</strong>
             </div>
           </div>
         </div>
-      ) : isMobile ? (
-        <div style={{ marginBottom: '1.5rem' }}>
-          <div className="accordion-list">
-            {expenses.map(exp => (
-              <MobileAccordionRow
-                key={exp.id}
-                summaryLeft={
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.25rem',
-                      alignItems: 'flex-start',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontWeight: 600,
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '0.25rem',
-                        alignItems: 'center',
-                      }}
-                    >
-                      {exp.name}
-                      {exp.includeInRunway === false && (
-                        <span className="badge badge--default" style={{ fontSize: '0.65rem' }}>
-                          No Runway
-                        </span>
-                      )}
-                      {exp.includeInFIRE === false && (
-                        <span className="badge badge--default" style={{ fontSize: '0.65rem' }}>
-                          No FIRE
-                        </span>
-                      )}
-                    </span>
-                    <span className={catBadge(exp.category)} style={{ alignSelf: 'flex-start' }}>
-                      {exp.category}
-                    </span>
-                  </div>
-                }
-                summaryRight={<span className="text-loss">{formatINR(exp.annualAmountINR)}</span>}
-                actions={
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => openEditExp(exp)}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => delExp(exp.id)}
-                    >
-                      Del
-                    </button>
-                  </>
-                }
-              >
-                <span className="accordion-detail-label">Amount</span>
-                <span>
-                  {exp.amount?.toLocaleString()} {exp.currency}
-                </span>
-
-                <span className="accordion-detail-label">Frequency</span>
-                <span className="badge badge--default" style={{ alignSelf: 'start' }}>
-                  {exp.frequency}
-                </span>
-
-                <span className="accordion-detail-label">Monthly (INR)</span>
-                <span>{formatINR(exp.monthlyAmountINR)}</span>
-
-                <span className="accordion-detail-label">Annual (INR)</span>
-                <span className="text-loss">{formatINR(exp.annualAmountINR)}</span>
-
-                <span className="accordion-detail-label">Projected</span>
-                <span>{exp.isProjected ? 'Yes' : 'No'}</span>
-              </MobileAccordionRow>
-            ))}
-          </div>
-          <div
-            className="table-footer"
-            style={{
-              borderRadius: 'var(--radius-card)',
-              border: '1px solid var(--color-border)',
-              marginTop: '0.5rem',
-            }}
-          >
-            <span>Annual expenses</span>
-            <span className="table-total text-loss">{formatINR(totalExpensePA)}</span>
-          </div>
-        </div>
       ) : (
-        <div className="table-wrap">
-          <table className="data-table">
+        <div className="budget-table-wrap">
+          <table className="data-table budget-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Amount</th>
-                <th>Frequency</th>
-                <th>Monthly (INR)</th>
-                <th>Annual (INR)</th>
-                <th>Proj?</th>
-                <th aria-label="Actions" />
+                <th scope="col">Source</th>
+                <th scope="col" className="budget-table__num">
+                  Amount
+                </th>
+                <th scope="col">Frequency</th>
+                <th scope="col" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
-              {expenses.map(exp => (
-                <tr key={exp.id}>
-                  <td style={{ fontWeight: 600 }}>
-                    {exp.name}
-                    {exp.includeInRunway === false && (
-                      <span
-                        className="badge badge--default"
-                        style={{ marginLeft: '0.5rem', fontSize: '0.65rem' }}
-                      >
-                        No Runway
-                      </span>
-                    )}
-                    {exp.includeInFIRE === false && (
-                      <span
-                        className="badge badge--default"
-                        style={{ marginLeft: '0.5rem', fontSize: '0.65rem' }}
-                      >
-                        No FIRE
-                      </span>
-                    )}
+              {incomes.map(income => (
+                <tr key={income.id}>
+                  <td data-label="Source" className="budget-table__name">
+                    <Badge variant={SOURCE_VARIANTS[income.source] || 'default'}>
+                      {SOURCE_LABELS[income.source] || income.source}
+                    </Badge>
                   </td>
-                  <td>
-                    <span className={catBadge(exp.category)}>{exp.category}</span>
+                  <td data-label="Amount" className="budget-table__num text-gain">
+                    {incomeAmountFor(income)}
                   </td>
-                  <td>
-                    {exp.amount?.toLocaleString()} {exp.currency}
+                  <td data-label="Frequency">
+                    <span className="budget-frequency">{frequencyLabel(income.frequency)}</span>
                   </td>
-                  <td>
-                    <span className="badge badge--default">{exp.frequency}</span>
-                  </td>
-                  <td>{formatINR(exp.monthlyAmountINR)}</td>
-                  <td>{formatINR(exp.annualAmountINR)}</td>
-                  <td style={{ color: 'var(--color-text-muted)', fontSize: '0.8125rem' }}>
-                    {exp.isProjected ? 'Yes' : 'No'}
-                  </td>
-                  <td>
-                    <div className="actions-cell">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => openEditExp(exp)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-danger btn-sm"
-                        onClick={() => delExp(exp.id)}
-                      >
-                        Del
-                      </button>
-                    </div>
+                  <td data-label="" className="budget-table__actions">
+                    <ActionMenu
+                      triggerText="⋯"
+                      triggerAriaLabel={`Actions for ${SOURCE_LABELS[income.source] || income.source} income`}
+                      triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
+                      menuLabel={`Actions for ${SOURCE_LABELS[income.source] || income.source} income`}
+                      items={[
+                        { label: 'Edit', onSelect: () => openIncomeForm(income) },
+                        {
+                          label: 'Delete',
+                          danger: true,
+                          onSelect: () => setConfirming({ type: 'income', item: income }),
+                        },
+                      ]}
+                    />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-          <div className="table-footer">
-            <span>Annual expenses</span>
-            <span className="table-total text-loss">{formatINR(totalExpensePA)}</span>
+          <div className="budget-totals">
+            <div>
+              <span>Total income</span>
+              <strong>{formatINR(incomePA * factor)}</strong>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Income Modal */}
-      <Modal
-        open={incModal.open}
-        title={incModal.item ? 'Edit Income' : 'Add Income'}
-        onClose={closeInc}
-      >
-        <div className="form-grid">
-          <div className="form-field">
-            <label htmlFor="source" className="form-label">
-              Source
-            </label>
-            <select
-              id="source"
-              className="form-select"
-              value={incForm.source}
-              onChange={e => setIncForm(f => ({ ...f, source: e.target.value }))}
-            >
-              {INCOME_SRCS.map(s => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="frequency" className="form-label">
-              Frequency
-            </label>
-            <select
-              id="frequency"
-              className="form-select"
-              value={incForm.frequency}
-              onChange={e => setIncForm(f => ({ ...f, frequency: e.target.value }))}
-            >
-              {FREQS.map(fr => (
-                <option key={fr} value={fr}>
-                  {fr}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="amount" className="form-label">
-              Amount *
-            </label>
-            <input
-              id="amount"
-              className="form-input"
-              type="number"
-              min="0"
-              placeholder="0"
-              value={incForm.amount}
-              onChange={e => setIncForm(f => ({ ...f, amount: e.target.value }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="currency" className="form-label">
-              Currency
-            </label>
-            <input
-              id="currency"
-              className="form-input"
-              placeholder="INR"
-              value={incForm.currency}
-              maxLength={3}
-              onChange={e => setIncForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))}
-            />
-          </div>
-        </div>
-        {err && <div className="form-error">{err}</div>}
-        <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={closeInc}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={saveInc} disabled={saving}>
-            {saving ? 'Saving…' : incModal.item ? 'Update' : 'Add'}
-          </button>
-        </div>
-      </Modal>
+      <IncomeFormModal
+        open={incomeForm.open}
+        initial={incomeForm.item}
+        onClose={() => setIncomeForm({ open: false, item: null })}
+        onSubmit={handleSaveIncome}
+        submitting={submitting}
+        error={formError}
+      />
 
-      {/* Expense Modal */}
-      <Modal
-        open={expModal.open}
-        title={expModal.item ? 'Edit Expense' : 'Add Expense'}
-        onClose={closeExp}
-      >
-        <div className="form-grid">
-          <div className="form-field form-field--span2">
-            <label htmlFor="expense-name" className="form-label">
-              Expense Name *
-            </label>
-            <input
-              id="expense-name"
-              className="form-input"
-              placeholder="e.g. Home Loan EMI"
-              value={expForm.name}
-              onChange={e => setExpForm(f => ({ ...f, name: e.target.value }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="category" className="form-label">
-              Category
-            </label>
-            <select
-              id="category"
-              className="form-select"
-              value={expForm.category}
-              onChange={e => setExpForm(f => ({ ...f, category: e.target.value }))}
-            >
-              {EXP_CATS.map(c => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="frequency-2" className="form-label">
-              Frequency
-            </label>
-            <select
-              id="frequency-2"
-              className="form-select"
-              value={expForm.frequency}
-              onChange={e => setExpForm(f => ({ ...f, frequency: e.target.value }))}
-            >
-              {FREQS.map(fr => (
-                <option key={fr} value={fr}>
-                  {fr}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="form-field">
-            <label htmlFor="amount-2" className="form-label">
-              Amount *
-            </label>
-            <input
-              id="amount-2"
-              className="form-input"
-              type="number"
-              min="0"
-              placeholder="0"
-              value={expForm.amount}
-              onChange={e => setExpForm(f => ({ ...f, amount: e.target.value }))}
-            />
-          </div>
-          <div className="form-field">
-            <label htmlFor="currency-2" className="form-label">
-              Currency
-            </label>
-            <input
-              id="currency-2"
-              className="form-input"
-              placeholder="INR"
-              value={expForm.currency}
-              maxLength={3}
-              onChange={e => setExpForm(f => ({ ...f, currency: e.target.value.toUpperCase() }))}
-            />
-          </div>
-          <div
-            className="form-field form-field--span2"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: '0.625rem' }}
-          >
-            <input
-              type="checkbox"
-              id="projected"
-              checked={expForm.isProjected}
-              onChange={e => setExpForm(f => ({ ...f, isProjected: e.target.checked }))}
-            />
-            <label htmlFor="projected" className="form-label" style={{ marginBottom: 0 }}>
-              Projected
-            </label>
-            <input
-              type="checkbox"
-              id="includeInRunway"
-              checked={expForm.includeInRunway}
-              onChange={e => setExpForm(f => ({ ...f, includeInRunway: e.target.checked }))}
-              style={{ marginLeft: '1rem' }}
-            />
-            <label htmlFor="includeInRunway" className="form-label" style={{ marginBottom: 0 }}>
-              Include in Runway
-            </label>
-            <input
-              type="checkbox"
-              id="includeInFIRE"
-              checked={expForm.includeInFIRE}
-              onChange={e => setExpForm(f => ({ ...f, includeInFIRE: e.target.checked }))}
-              style={{ marginLeft: '1rem' }}
-            />
-            <label htmlFor="includeInFIRE" className="form-label" style={{ marginBottom: 0 }}>
-              Include in FIRE
-            </label>
-          </div>
-        </div>
-        {err && <div className="form-error">{err}</div>}
-        <div className="modal-footer">
-          <button type="button" className="btn btn-ghost" onClick={closeExp}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" onClick={saveExp} disabled={saving}>
-            {saving ? 'Saving…' : expModal.item ? 'Update' : 'Add'}
-          </button>
-        </div>
-      </Modal>
+      <ExpenseFormModal
+        open={expenseForm.open}
+        initial={expenseForm.item}
+        onClose={() => setExpenseForm({ open: false, item: null })}
+        onSubmit={handleSaveExpense}
+        submitting={submitting}
+        error={formError}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirming)}
+        title={confirming?.type === 'income' ? 'Delete income?' : 'Delete expense?'}
+        message={
+          confirming
+            ? `“${confirming.item.name || SOURCE_LABELS[confirming.item.source] || 'This entry'}” will be removed. This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete"
+        destructive
+        busy={deleting}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setConfirming(null)}
+      />
     </>
   )
 }

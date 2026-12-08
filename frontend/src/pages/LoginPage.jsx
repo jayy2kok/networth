@@ -1,13 +1,24 @@
-import { Navigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getBackendOrigin } from '../services/api'
+import { useTheme } from '../hooks/useTheme'
+import { Button } from '../components'
+import './LoginPage.css'
 
 const ERROR_MESSAGES = {
   access_denied: 'Google sign-in was cancelled.',
-  email_not_allowed: 'That Google account is not allowed to sign in.',
-  not_allowed: 'That Google account is not allowed to sign in.',
+  email_not_allowed: 'This Google account is not on the allowlist.',
+  not_allowed: 'This Google account is not on the allowlist.',
   email_not_verified: 'Your Google email address is not verified.',
+  session_expired: 'Your session has expired. Please sign in again.',
 }
+
+/**
+ * If the OAuth start URL never loads (backend unreachable), the page never
+ * unloads — this timer reveals the network-error state.
+ */
+const NETWORK_FALLBACK_MS = 4000
 
 function GoogleIcon() {
   return (
@@ -35,7 +46,13 @@ function GoogleIcon() {
 export default function LoginPage() {
   const { isAuthenticated, loading } = useAuth()
   const [searchParams] = useSearchParams()
-  const error = searchParams.get('error')
+  const location = useLocation()
+  const { isDark, toggleTheme } = useTheme()
+  const [redirecting, setRedirecting] = useState(false)
+  const [networkError, setNetworkError] = useState(false)
+  const fallbackTimer = useRef(null)
+
+  useEffect(() => () => clearTimeout(fallbackTimer.current), [])
 
   if (loading) {
     return (
@@ -45,17 +62,43 @@ export default function LoginPage() {
     )
   }
 
-  if (isAuthenticated) return <Navigate to="/" replace />
+  if (isAuthenticated) {
+    // RequireAuth stores the attempted route in location.state.from — return
+    // the user there after a successful sign-in (review-c D9).
+    const from = location.state?.from
+    return <Navigate to={from || '/'} replace />
+  }
 
-  const errorMessage = error ? ERROR_MESSAGES[error] || `Sign-in failed (${error}).` : null
+  const oauthError = searchParams.get('error')
+  const errorMessage = networkError
+    ? 'Could not reach the sign-in server. Check your connection and try again.'
+    : oauthError
+      ? ERROR_MESSAGES[oauthError] || `Sign-in failed (${oauthError}).`
+      : null
 
   const startGoogleSignIn = () => {
+    setRedirecting(true)
+    setNetworkError(false)
+    clearTimeout(fallbackTimer.current)
+    fallbackTimer.current = setTimeout(() => {
+      setRedirecting(false)
+      setNetworkError(true)
+    }, NETWORK_FALLBACK_MS)
     window.location.href = `${getBackendOrigin()}/oauth2/authorization/google`
   }
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <div className="auth-card login-card">
+        <button
+          type="button"
+          className="theme-toggle-btn login-card__theme"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        >
+          {isDark ? '☀' : '☾'}
+        </button>
+
         <div className="auth-brand">
           <div className="auth-logo-mark">₹</div>
           <div>
@@ -65,7 +108,7 @@ export default function LoginPage() {
         </div>
 
         <h1 className="auth-title">Sign in</h1>
-        <p className="auth-sub">Access your portfolio, assets and financial plan.</p>
+        <p className="auth-sub">Track your net worth, budget and FIRE plan in one place.</p>
 
         {errorMessage && (
           <div className="auth-error" role="alert">
@@ -73,14 +116,15 @@ export default function LoginPage() {
           </div>
         )}
 
-        <button
-          type="button"
-          className="btn btn-primary auth-google-btn"
+        <Button
+          className="auth-google-btn"
           onClick={startGoogleSignIn}
+          loading={redirecting}
+          disabled={redirecting}
         >
           <GoogleIcon />
-          Sign in with Google
-        </button>
+          {redirecting ? 'Redirecting…' : 'Continue with Google'}
+        </Button>
 
         <p className="auth-note">Only authorised Google accounts can access this deployment.</p>
       </div>
