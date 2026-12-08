@@ -550,6 +550,7 @@
   grid-column: 1 / -1;
 }
 
+.holding-table thead th.holding-row__number,
 .holding-row__number {
   text-align: right;
   font-variant-numeric: tabular-nums;
