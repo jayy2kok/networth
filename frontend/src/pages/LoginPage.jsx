@@ -127,8 +127,6 @@ export default function LoginPage() {
         </Button>
 
         <p className="auth-note">Only authorised Google accounts can access this deployment.</p>
-
-        <p className="login-card__footer">Single-owner, self-hosted</p>
       </div>
     </div>
   )
