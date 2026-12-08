@@ -97,7 +97,7 @@ deploy/
 docs/               Detailed docs + plans (see docs/README.md)
 migration/          Data migration scripts
 scripts/            Utility scripts
-graft/              Repo context graph (do not hand-edit)
+.trail/             Repo context graph + session learnings (run `trail build`)
 ```
 
 Contract-first flow: `backend/api/networth-api.yaml` → `openapi-generator-maven-plugin`

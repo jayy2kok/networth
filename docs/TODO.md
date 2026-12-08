@@ -100,7 +100,7 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
   `ZerodhaService`); decide whether to add the tag.
 - [ ] Expected-open questions requiring owner input: audit actual cross-currency totals in
   liabilities; decide whether to represent them as "unavailable" rather than mixed.
-- [ ] Keep `graft build` current after code changes (index refresh), and keep the `docs/`
+- [ ] Keep `trail build` current after code changes (index refresh), and keep the `docs/`
   living docs ([`requirements.md`](requirements.md), [`design.md`](design.md),
   [`architecture.md`](architecture.md), [`ERD.md`](ERD.md)) in sync with each migration.
 
