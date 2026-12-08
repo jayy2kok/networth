@@ -90,6 +90,26 @@ function SearchIcon() {
   )
 }
 
+function ChevronIcon() {
+  return (
+    <svg
+      className="investments-dim-pill__chevron"
+      width="14"
+      height="14"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="m4 6 4 4 4-4" />
+    </svg>
+  )
+}
+
 function humanizeCategory(category) {
   return category.charAt(0) + category.slice(1).toLowerCase()
 }
@@ -138,6 +158,7 @@ export default function InvestmentsPage() {
   const [sourceFilter, setSourceFilter] = useState('')
   const [sortBy, setSortBy] = useState('default')
   const [sortDirection, setSortDirection] = useState('desc')
+  const [openTray, setOpenTray] = useState(null)
 
   const [importState, setImportState] = useState(IDLE_IMPORT)
   const [casOpen, setCasOpen] = useState(false)
@@ -296,7 +317,17 @@ export default function InvestmentsPage() {
     setSourceFilter('')
     setSortBy('default')
     setSortDirection('desc')
+    setOpenTray(null)
     if (searchParams.has('filter')) setSearchParams({}, { replace: true })
+  }
+
+  const openMobileSearch = () => {
+    setOpenTray(null)
+    setSearchOpen(true)
+  }
+
+  const toggleTray = tray => {
+    setOpenTray(current => (current === tray ? null : tray))
   }
 
   const closeSearch = () => {
@@ -481,10 +512,17 @@ export default function InvestmentsPage() {
 
   const showImportStrip = importState.state !== 'idle'
   const activeSortLabel = SORT_OPTIONS.find(option => option.value === sortBy)?.label
+  const activeTypeLabel = GROUP_DEFS.find(group => group.key === typeGroupKey)?.label || ''
+  const activeCategoryLabel = categoryFilter ? humanizeCategory(categoryFilter) : ''
   const directionLabel =
     sortBy === 'default'
       ? 'Sort direction'
       : `Sort ${sortDirection === 'asc' ? 'ascending' : 'descending'} by ${activeSortLabel}`
+
+  const selectSortBy = next => {
+    setSortBy(next)
+    setSortDirection(next === 'name' ? 'asc' : 'desc')
+  }
 
   const searchControl =
     isMobile && !searchOpen ? (
@@ -493,7 +531,7 @@ export default function InvestmentsPage() {
         iconOnly
         className="investments-search__toggle"
         aria-label="Search holdings"
-        onClick={() => setSearchOpen(true)}
+        onClick={openMobileSearch}
       >
         <SearchIcon />
       </Button>
@@ -526,6 +564,93 @@ export default function InvestmentsPage() {
       </div>
     )
 
+  const typeChipRow = (
+    <FilterChipRow label="Filter by asset type">
+      <FilterChip active={!typeGroupKey} onClick={() => setTypeGroupKey('')}>
+        All types
+      </FilterChip>
+      {GROUP_DEFS.map(group => (
+        <FilterChip
+          key={group.key}
+          active={typeGroupKey === group.key}
+          onClick={() => setTypeGroupKey(group.key)}
+        >
+          {group.label}
+        </FilterChip>
+      ))}
+    </FilterChipRow>
+  )
+
+  const categoryChipRow = (
+    <FilterChipRow label="Filter by category">
+      <FilterChip active={!categoryFilter} onClick={() => selectCategory('')}>
+        All categories
+      </FilterChip>
+      {CATEGORY_FILTERS.map(category => (
+        <FilterChip
+          key={category}
+          active={categoryFilter === category}
+          onClick={() => selectCategory(category)}
+        >
+          {humanizeCategory(category)}
+        </FilterChip>
+      ))}
+    </FilterChipRow>
+  )
+
+  const trayConfigs = {
+    type: {
+      title: 'Asset type',
+      regionLabel: 'Filter by asset type',
+      canReset: Boolean(typeGroupKey),
+      onReset: () => setTypeGroupKey(''),
+      content: typeChipRow,
+    },
+    category: {
+      title: 'Category',
+      regionLabel: 'Filter by category',
+      canReset: Boolean(categoryFilter),
+      onReset: () => selectCategory(''),
+      content: categoryChipRow,
+    },
+    sort: {
+      title: 'Sort holdings',
+      regionLabel: 'Sort holdings',
+      canReset: sortBy !== 'default',
+      onReset: () => selectSortBy('default'),
+      content: (
+        <>
+          <FilterChipRow label="Sort holdings by">
+            {SORT_OPTIONS.map(option => (
+              <FilterChip
+                key={option.value}
+                active={sortBy === option.value}
+                onClick={() => selectSortBy(option.value)}
+              >
+                {option.label}
+              </FilterChip>
+            ))}
+          </FilterChipRow>
+          {sortBy !== 'default' ? (
+            <div className="investments-tray__direction">
+              <span className="investments-tray__dir-label">Order</span>
+              <SegmentedControl
+                options={[
+                  { value: 'desc', label: 'Descending ↓' },
+                  { value: 'asc', label: 'Ascending ↑' },
+                ]}
+                value={sortDirection}
+                onChange={setSortDirection}
+                ariaLabel="Sort direction"
+              />
+            </div>
+          ) : null}
+        </>
+      ),
+    },
+  }
+  const activeTray = openTray ? trayConfigs[openTray] : null
+
   return (
     <div className="investments-page">
       <div className="page-header">
@@ -534,7 +659,7 @@ export default function InvestmentsPage() {
           <div className="page-meta">{metaText}</div>
         </div>
         <div className="investment-actions">
-          <Button onClick={openAdd}>+ Add holding</Button>
+          <Button onClick={openAdd}>Add holding</Button>
           <Button
             variant="secondary"
             onClick={connectZerodha}
@@ -636,7 +761,11 @@ export default function InvestmentsPage() {
 
       {hasPortfolio ? (
         <section className="investments-controls" aria-label="Find and filter holdings">
-          <div className="investments-controls__top">
+          <div
+            className={`investments-controls__top ${
+              isMobile && searchOpen ? 'investments-controls__top--searching' : ''
+            }`}
+          >
             {searchControl}
             <SegmentedControl
               options={SOURCE_OPTIONS}
@@ -647,71 +776,137 @@ export default function InvestmentsPage() {
             />
           </div>
 
-          <div className="investments-controls__row">
-            <span className="investments-controls__caption">Type</span>
-            <div className="investments-controls__chips">
-              <FilterChipRow label="Filter by asset type">
-                <FilterChip active={!typeGroupKey} onClick={() => setTypeGroupKey('')}>
-                  All types
-                </FilterChip>
-                {GROUP_DEFS.map(group => (
-                  <FilterChip
-                    key={group.key}
-                    active={typeGroupKey === group.key}
-                    onClick={() => setTypeGroupKey(group.key)}
-                  >
-                    {group.label}
-                  </FilterChip>
-                ))}
-              </FilterChipRow>
-            </div>
-          </div>
+          {isMobile ? (
+            <>
+              <div
+                className="investments-dims"
+                role="group"
+                aria-label="Filter and sort dimensions"
+              >
+                <button
+                  type="button"
+                  className="investments-dim-pill"
+                  data-active={Boolean(typeGroupKey)}
+                  aria-expanded={openTray === 'type'}
+                  aria-controls="investments-tray-type"
+                  onClick={() => toggleTray('type')}
+                >
+                  <span className="investments-dim-pill__label">
+                    {typeGroupKey ? `Type: ${activeTypeLabel}` : 'Type'}
+                  </span>
+                  <ChevronIcon />
+                </button>
 
-          <div className="investments-controls__row">
-            <span className="investments-controls__caption">Category</span>
-            <div className="investments-controls__chips">
-              <FilterChipRow label="Filter by category">
-                <FilterChip active={!categoryFilter} onClick={() => selectCategory('')}>
-                  All categories
-                </FilterChip>
-                {CATEGORY_FILTERS.map(category => (
-                  <FilterChip
-                    key={category}
-                    active={categoryFilter === category}
-                    onClick={() => selectCategory(category)}
+                <button
+                  type="button"
+                  className="investments-dim-pill"
+                  data-active={Boolean(categoryFilter)}
+                  aria-expanded={openTray === 'category'}
+                  aria-controls="investments-tray-category"
+                  onClick={() => toggleTray('category')}
+                >
+                  <span className="investments-dim-pill__label">
+                    {categoryFilter ? `Category: ${activeCategoryLabel}` : 'Category'}
+                  </span>
+                  <ChevronIcon />
+                </button>
+
+                <button
+                  type="button"
+                  className="investments-dim-pill"
+                  data-active={sortBy !== 'default'}
+                  aria-expanded={openTray === 'sort'}
+                  aria-controls="investments-tray-sort"
+                  onClick={() => toggleTray('sort')}
+                >
+                  <span className="investments-dim-pill__label">
+                    {sortBy !== 'default' ? `Sort: ${activeSortLabel}` : 'Sort'}
+                  </span>
+                  <ChevronIcon />
+                </button>
+
+                <button
+                  type="button"
+                  className="investments-sort__direction"
+                  aria-label={directionLabel}
+                  onClick={toggleDirection}
+                  disabled={sortBy === 'default'}
+                >
+                  <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                </button>
+              </div>
+
+              {activeTray ? (
+                <div
+                  id={`investments-tray-${openTray}`}
+                  className="investments-tray"
+                  role="region"
+                  aria-label={activeTray.regionLabel}
+                >
+                  <div className="investments-tray__header">
+                    <span className="investments-tray__title">{activeTray.title}</span>
+                    <div className="investments-tray__actions">
+                      {activeTray.canReset ? (
+                        <button
+                          type="button"
+                          className="investments-tray__action"
+                          onClick={activeTray.onReset}
+                        >
+                          Reset
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="investments-tray__action investments-tray__action--done"
+                        onClick={() => setOpenTray(null)}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </div>
+                  {activeTray.content}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div className="investments-controls__row">
+                <span className="investments-controls__caption">Type</span>
+                <div className="investments-controls__chips">{typeChipRow}</div>
+              </div>
+
+              <div className="investments-controls__row">
+                <span className="investments-controls__caption">Category</span>
+                <div className="investments-controls__chips">{categoryChipRow}</div>
+                <div className="investments-sort">
+                  <label className="investments-sort__label" htmlFor="investments-sort">
+                    Sort
+                  </label>
+                  <select
+                    id="investments-sort"
+                    className="investments-sort__select"
+                    value={sortBy}
+                    onChange={handleSortChange}
                   >
-                    {humanizeCategory(category)}
-                  </FilterChip>
-                ))}
-              </FilterChipRow>
-            </div>
-            <div className="investments-sort">
-              <label className="investments-sort__label" htmlFor="investments-sort">
-                Sort
-              </label>
-              <select
-                id="investments-sort"
-                className="investments-sort__select"
-                value={sortBy}
-                onChange={handleSortChange}
-              >
-                {SORT_OPTIONS.map(option => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="investments-sort__direction"
-                aria-label={directionLabel}
-                onClick={toggleDirection}
-                disabled={sortBy === 'default'}
-              >
-                <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
-              </button>
-            </div>
-          </div>
+                    {SORT_OPTIONS.map(option => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="investments-sort__direction"
+                    aria-label={directionLabel}
+                    onClick={toggleDirection}
+                    disabled={sortBy === 'default'}
+                  >
+                    <span aria-hidden="true">{sortDirection === 'asc' ? '↑' : '↓'}</span>
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 

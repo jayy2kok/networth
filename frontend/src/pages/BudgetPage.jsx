@@ -22,8 +22,8 @@ import { formatINR } from '../utils/formatCurrency'
 import './BudgetPage.css'
 
 const PERIOD_OPTIONS = [
-  { value: 'mo', label: '/mo' },
-  { value: 'yr', label: '/yr' },
+  { value: 'mo', label: 'Monthly' },
+  { value: 'yr', label: 'Annual' },
 ]
 
 const TAB_OPTIONS = [
@@ -369,7 +369,7 @@ export default function BudgetPage() {
             ariaLabel="Amount period"
           />
           <ActionMenu
-            triggerText="+ Entry"
+            triggerText="Add Entry"
             triggerClassName="btn btn-primary"
             menuLabel="Add an entry"
             items={entryItems}
