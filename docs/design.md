@@ -425,7 +425,8 @@ Each has a definition tooltip; delta only where a previous snapshot exists.
 - Summary: current value, invested, unrealised P&L (₹ and **P&L %**), liquid vs locked
   (value and %). Replace "XIRR" with P&L %.
 - Controls: search (name/ticker), type/category chips, source filter, sort (value, P&L %,
-  name). Mobile: search expands from an icon; chips scroll; sort lives in the same row.
+  name). Mobile: search expands from an icon; compact `Type` / `Category` / `Sort` dimension pills
+  toggle inline wrapped chip trays with zero text overflow or clipping.
 - Groups: **Equity · Mutual Funds · ETFs · Bonds & Debt · Fixed Deposits · Cash Equivalent ·
   Retirals**, each with count, group value, group P&L %. Collapsed by default except the first.
 - Desktop table columns: Holding (name + source + tags) · Invested · Current value ·

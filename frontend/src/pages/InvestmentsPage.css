@@ -357,6 +357,11 @@
 }
 
 @media (max-width: 767px) {
+  .investments-controls__top--searching .investments-search,
+  .investments-controls__top--searching .investments-source {
+    flex: 1 1 100%;
+  }
+
   .investments-controls__row {
     flex-wrap: wrap;
     row-gap: var(--space-2);
@@ -367,6 +372,7 @@
   }
 
   .investments-source {
+    flex: 1 1 auto;
     min-width: 0;
   }
 
@@ -385,6 +391,160 @@
 
   .investments-page .filter-chip {
     min-height: var(--tap-target);
+  }
+
+  .investments-dims {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .investments-dim-pill {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-1);
+    max-width: 100%;
+    min-height: var(--tap-target);
+    padding: 0 var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-card);
+    color: var(--color-text-secondary);
+    font-family: var(--font-body);
+    font-size: var(--text-label-lg);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      border-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+
+  .investments-dim-pill:hover {
+    border-color: var(--color-border-strong);
+    color: var(--color-text-primary);
+  }
+
+  .investments-dim-pill[data-active='true'] {
+    border-color: color-mix(in srgb, var(--color-positive) 45%, var(--color-border));
+    background: var(--color-positive-soft);
+    color: var(--color-positive-strong);
+  }
+
+  .investments-dim-pill[aria-expanded='true'] {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface-elevated);
+    color: var(--color-text-primary);
+  }
+
+  .investments-dim-pill[data-active='true'][aria-expanded='true'] {
+    border-color: var(--color-positive);
+    background: var(--color-positive-soft);
+    color: var(--color-positive-strong);
+  }
+
+  .investments-dim-pill__label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .investments-dim-pill__chevron {
+    flex: none;
+    transition: transform var(--motion-fast) var(--ease-out);
+  }
+
+  .investments-dim-pill[aria-expanded='true'] .investments-dim-pill__chevron {
+    transform: rotate(180deg);
+  }
+
+  .investments-tray {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface-elevated);
+    animation: investmentsTrayIn var(--motion-fast) var(--ease-out);
+  }
+
+  .investments-tray .filter-chip-row {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .investments-tray__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .investments-tray__title {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
+  }
+
+  .investments-tray__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  .investments-tray__action {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap-target);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-text-muted);
+    font-family: var(--font-body);
+    font-size: var(--text-label-md);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .investments-tray__action:hover {
+    background: var(--color-surface-high);
+    color: var(--color-text-primary);
+  }
+
+  .investments-tray__action--done {
+    color: var(--color-positive-strong);
+  }
+
+  .investments-tray__direction {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
+  }
+
+  .investments-tray__dir-label {
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--color-text-muted);
   }
 
   .investments-sort__select,
@@ -417,9 +577,23 @@
   }
 }
 
+@keyframes investmentsTrayIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .investments-split__liquid,
-  .investments-split__locked {
+  .investments-split__locked,
+  .investments-dim-pill__chevron,
+  .investments-tray {
     transition: none;
+    animation: none;
   }
 }
