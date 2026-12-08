@@ -49,7 +49,7 @@ export function formatCurrency(value, currency = 'INR') {
       style: 'currency',
       currency,
       minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+      maximumFractionDigits: 0,
     }).format(value)
   } catch {
     return `${currency} ${value.toLocaleString()}`
