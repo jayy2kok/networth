@@ -550,11 +550,14 @@
   grid-column: 1 / -1;
 }
 
-.holding-table thead th.holding-row__number,
 .holding-row__number {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.holding-table thead th.holding-table__actions {
+  text-align: right;
 }
 
 /* Separate Category column on the desktop table (design.md §11.4). */
