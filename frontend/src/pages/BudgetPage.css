@@ -250,6 +250,7 @@
   border-top-right-radius: var(--radius-lg);
 }
 
+.budget-table thead th.budget-table__num,
 .budget-table__num {
   text-align: right;
   font-variant-numeric: tabular-nums;

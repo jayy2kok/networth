@@ -430,6 +430,36 @@
 
 .holding-table {
   width: 100%;
+  min-width: 59rem;
+  table-layout: fixed;
+}
+
+/* Lock columns 2–6 to shared widths across every HoldingGroup section so
+   Invested, Current value, Unrealised P&L, Category and Actions align
+   vertically regardless of each group's row content. */
+.holding-table th:nth-child(2),
+.holding-table td:nth-child(2) {
+  width: 7rem;
+}
+
+.holding-table th:nth-child(3),
+.holding-table td:nth-child(3) {
+  width: 8.5rem;
+}
+
+.holding-table th:nth-child(4),
+.holding-table td:nth-child(4) {
+  width: 11.5rem;
+}
+
+.holding-table th:nth-child(5),
+.holding-table td:nth-child(5) {
+  width: 10.5rem;
+}
+
+.holding-table th:nth-child(6),
+.holding-table td:nth-child(6) {
+  width: 12.5rem;
 }
 
 .holding-row__name {
@@ -551,9 +581,13 @@
 }
 
 .holding-row__number {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.holding-table thead th.holding-table__actions {
+  text-align: right;
 }
 
 /* Separate Category column on the desktop table (design.md §11.4). */
