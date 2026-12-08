@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.networth.config.NewsProperties;
 import java.lang.reflect.Method;
-import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +66,13 @@ class FeedClientNseParsingTest {
     FeedItem item = items.get(0);
     assertThat(item.title()).isEqualTo("SUKHJITS — Buy Back");
     assertThat(item.summary()).isEqualTo("Sukhjit Starch & Chemicals Ltd: Buy Back");
-    assertThat(item.publishedAt()).isAfterOrEqualTo(Instant.now().minusSeconds(60));
+    // The exDate is parsed as start-of-day in the exchange's timezone, so the expected
+    // instant is deterministic and does not drift with the wall clock.
+    assertThat(item.publishedAt())
+        .isEqualTo(
+            java.time.LocalDate.of(2026, 12, 8)
+                .atStartOfDay(ZoneId.of("Asia/Kolkata"))
+                .toInstant());
   }
 
   /** A legacy payload with the old {@code company} field still parses unchanged. */
