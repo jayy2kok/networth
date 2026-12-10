@@ -52,6 +52,7 @@ flowchart LR
     Backend -->|AI analysis| Ai
     Vercel -->|OAuth redirect| Google
     Google -->|code → /login/oauth2/code/google| Backend
+    Kite -->|callback → /api/zerodha/callback| Backend
 ```
 
 Local development uses `docker-compose.yml` at the repo root with the same services; MongoDB
@@ -187,12 +188,12 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Dashboard | `GET /api/dashboard/summary` |
 | Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
 | CAS import | `POST /api/cas/import` (multipart PDF + password), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
-| Zerodha | `GET /api/zerodha/login-url`, `POST /api/zerodha/sync` |
+| Zerodha | `GET /api/zerodha/login-url`, `GET /api/zerodha/callback`, `POST /api/zerodha/sync` |
 | MCP keys | `POST/GET /api/mcp-keys`, `DELETE /api/mcp-keys/{id}` (revoke) |
 | News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
 | Swagger | `/swagger-ui.html`, `/v3/api-docs` (gated by `SWAGGER_ENABLED`) |
 
-Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/oauth2/**`, `/login/oauth2/**`,
+Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/api/zerodha/callback`, `/oauth2/**`, `/login/oauth2/**`,
 Swagger (dev), `/error`.
 
 ### 4.4 Financial Calculations (`CalculationService`)
@@ -293,7 +294,10 @@ from mfapi.in. Transactions endpoint is ownership-checked.
 
 ### 7.2 Zerodha Kite sync
 
-`GET /api/zerodha/login-url` → Kite login → redirect with `request_token` →
+`GET /api/zerodha/login-url` → Kite login (passing `zerodha_state` and `zerodha_origin` in
+`redirect_params`) → Kite redirects to public `GET /api/zerodha/callback` → backend validates
+`zerodha_origin` against `FRONTEND_URL` + `CORS_ALLOWED_ORIGINS` (falling back to `FRONTEND_URL`)
+and 302-redirects to `{origin}/investments` with `request_token` and `zerodha_state` →
 `POST /api/zerodha/sync` → `KiteConnect.generateSession` → holdings, MF holdings, margins →
 clean-replace `source=ZERODHA` investments (manual & CAS entries untouched) → ephemeral access
 token discarded. Categorization: every Zerodha entry starts with `["LIQUID","DOMESTIC"]`; gold

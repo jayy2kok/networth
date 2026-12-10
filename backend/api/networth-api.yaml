@@ -1364,6 +1364,41 @@ paths:
                     format: uri
         '503':
           description: Integration not configured
+  /api/zerodha/callback:
+    get:
+      tags: [Zerodha]
+      operationId: zerodhaCallback
+      summary: Relay Kite Connect redirect to an allowed frontend origin
+      security: []
+      parameters:
+        - name: request_token
+          in: query
+          schema:
+            type: string
+        - name: zerodha_state
+          in: query
+          schema:
+            type: string
+        - name: zerodha_origin
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirects to the resolved frontend /investments page with callback query parameters
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
   /api/zerodha/sync:
     post:
       tags: [Zerodha]

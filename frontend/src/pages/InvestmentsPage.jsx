@@ -204,7 +204,9 @@ export default function InvestmentsPage() {
     const expected = sessionStorage.getItem('zerodha-correlation')
     sessionStorage.removeItem('zerodha-correlation')
     const status = params.get('status')
-    ;['request_token', 'zerodha_state', 'status', 'action'].forEach(key => params.delete(key))
+    ;['request_token', 'zerodha_state', 'zerodha_origin', 'status', 'action'].forEach(key =>
+      params.delete(key),
+    )
     const query = params.toString()
     window.history.replaceState(
       window.history.state,
@@ -362,7 +364,10 @@ export default function InvestmentsPage() {
       sessionStorage.setItem('zerodha-correlation', correlation)
       url.searchParams.set(
         'redirect_params',
-        new URLSearchParams({ zerodha_state: correlation }).toString(),
+        new URLSearchParams({
+          zerodha_state: correlation,
+          zerodha_origin: window.location.origin,
+        }).toString(),
       )
       window.location.assign(url.toString())
     } catch (connectError) {

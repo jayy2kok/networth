@@ -25,6 +25,7 @@ public class SecurityConfig {
   private static final String[] PUBLIC_PATHS = {
     "/api/health",
     "/api/auth/exchange",
+    "/api/zerodha/callback",
     "/oauth2/**",
     "/login/oauth2/**",
     "/swagger-ui.html",
