@@ -2,6 +2,7 @@ package com.networth.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -45,6 +46,25 @@ class SecurityIntegrationTest {
         .perform(get("/api/health"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.status").value("ok"));
+  }
+
+  @Test
+  void zerodhaCallbackIsPublicAndRedirectsToConfiguredFrontend() throws Exception {
+    mockMvc
+        .perform(
+            get("/api/zerodha/callback")
+                .param("request_token", "tok-1")
+                .param("zerodha_state", "st-1")
+                .param("zerodha_origin", "https://evil.example.com")
+                .param("status", "success")
+                .param("action", "login"))
+        .andExpect(status().isFound())
+        .andExpect(
+            header()
+                .string(
+                    "Location",
+                    "http://localhost:5050/investments"
+                        + "?request_token=tok-1&zerodha_state=st-1&status=success&action=login"));
   }
 
   @Test

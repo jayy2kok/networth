@@ -5,22 +5,54 @@ import com.networth.service.ZerodhaService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.net.URI;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import java.util.Set;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 
-/** Exposes Zerodha login and portfolio synchronization endpoints. */
+/** Exposes Zerodha login, OAuth callback relay, and portfolio synchronization endpoints. */
 @RestController
 @RequestMapping("/api/zerodha")
-@RequiredArgsConstructor
 public class ZerodhaController {
   private final ZerodhaService service;
+  private final String defaultFrontendOrigin;
+  private final Set<String> allowedFrontendOrigins;
+
+  /** Creates the controller with its service and allowed frontend redirect origins. */
+  public ZerodhaController(
+      ZerodhaService service,
+      @Value("${app.auth.frontend-url:http://localhost:5050}") String frontendUrl,
+      @Value("${CORS_ALLOWED_ORIGINS:http://localhost:5050}") String allowedOrigins) {
+    this.service = service;
+    String normalizedDefault = normalizeOrigin(frontendUrl);
+    this.defaultFrontendOrigin =
+        normalizedDefault != null ? normalizedDefault : stripTrailingSlash(frontendUrl);
+    Set<String> origins = new LinkedHashSet<>();
+    if (!this.defaultFrontendOrigin.isBlank()) {
+      origins.add(this.defaultFrontendOrigin);
+    }
+    if (allowedOrigins != null && !allowedOrigins.isBlank()) {
+      Arrays.stream(allowedOrigins.split(","))
+          .map(ZerodhaController::normalizeOrigin)
+          .filter(origin -> origin != null)
+          .forEach(origins::add);
+    }
+    this.allowedFrontendOrigins = Set.copyOf(origins);
+  }
 
   /** Request body carrying a Zerodha request token. */
   public record SyncRequest(@NotBlank(message = "requestToken is required") String requestToken) {}
@@ -29,6 +61,26 @@ public class ZerodhaController {
   @GetMapping("/login-url")
   public Map<String, Object> loginUrl() {
     return Map.of("configured", true, "loginUrl", service.getLoginUrl());
+  }
+
+  /** Relays the Kite Connect redirect to an allowlisted frontend /investments route. */
+  @GetMapping("/callback")
+  public ResponseEntity<Void> callback(
+      @RequestParam(name = "request_token", required = false) String requestToken,
+      @RequestParam(name = "zerodha_state", required = false) String zerodhaState,
+      @RequestParam(name = "zerodha_origin", required = false) String zerodhaOrigin,
+      @RequestParam(name = "status", required = false) String status,
+      @RequestParam(name = "action", required = false) String action) {
+    String targetOrigin = resolveAllowedOrigin(zerodhaOrigin);
+    UriComponentsBuilder builder =
+        UriComponentsBuilder.fromUriString(targetOrigin).path("/investments");
+    Map<String, String> queryVariables = new LinkedHashMap<>();
+    addQueryParam(builder, queryVariables, "request_token", requestToken);
+    addQueryParam(builder, queryVariables, "zerodha_state", zerodhaState);
+    addQueryParam(builder, queryVariables, "status", status);
+    addQueryParam(builder, queryVariables, "action", action);
+    URI location = builder.encode().buildAndExpand(queryVariables).toUri();
+    return ResponseEntity.status(HttpStatus.FOUND).location(location).build();
   }
 
   /** Synchronizes holdings from Zerodha into the financial profile. */
@@ -43,5 +95,60 @@ public class ZerodhaController {
   @ExceptionHandler(ZerodhaService.ZerodhaException.class)
   public ResponseEntity<Map<String, String>> handleZerodha(ZerodhaService.ZerodhaException e) {
     return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getMessage()));
+  }
+
+  private String resolveAllowedOrigin(String candidateOrigin) {
+    String normalized = normalizeOrigin(candidateOrigin);
+    if (normalized != null && allowedFrontendOrigins.contains(normalized)) {
+      return normalized;
+    }
+    return defaultFrontendOrigin;
+  }
+
+  private static void addQueryParam(
+      UriComponentsBuilder builder, Map<String, String> variables, String name, String value) {
+    if (value != null && !value.isBlank()) {
+      builder.queryParam(name, "{" + name + "}");
+      variables.put(name, value);
+    }
+  }
+
+  private static String normalizeOrigin(String raw) {
+    if (raw == null || raw.isBlank()) {
+      return null;
+    }
+    try {
+      URI uri = URI.create(raw.trim());
+      String scheme = uri.getScheme();
+      String host = uri.getHost();
+      if (scheme == null || host == null || host.isBlank()) {
+        return null;
+      }
+      String lowerScheme = scheme.toLowerCase(Locale.ROOT);
+      if (!lowerScheme.equals("http") && !lowerScheme.equals("https")) {
+        return null;
+      }
+      String path = uri.getRawPath();
+      if (uri.getRawUserInfo() != null
+          || (path != null && !path.isEmpty() && !path.equals("/"))
+          || uri.getRawQuery() != null
+          || uri.getRawFragment() != null) {
+        return null;
+      }
+      int port = uri.getPort();
+      return lowerScheme
+          + "://"
+          + host.toLowerCase(Locale.ROOT)
+          + (port != -1 ? ":" + port : "");
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
+  private static String stripTrailingSlash(String url) {
+    if (url == null || url.isBlank()) {
+      return "";
+    }
+    return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
   }
 }

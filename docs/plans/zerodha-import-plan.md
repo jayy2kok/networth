@@ -35,11 +35,11 @@ To use Kite Connect API, you need a developer app registered under Zerodha Kite 
    - Click **"Create new app"**.
    - **App Name**: e.g., `NetWorth Dashboard`.
    - **Client ID**: Your Zerodha client ID (e.g., `AB1234`).
-   - **Redirect URL**: Set to your frontend dashboard URL:
+   - **Redirect URL**: Set to the backend callback relay URL so both production and allowlisted frontends resolve back to their originating URL:
      ```
-     http://localhost:5050/investments
+     https://networth-api.duckdns.org/api/zerodha/callback
      ```
-     *(Kite redirects back to this URL with `?request_token=...&status=success` after authorization).*
+     *(For standalone local dev with a separate dev app key, use `http://localhost:6060/api/zerodha/callback`. Kite redirects here with `?request_token=...&status=success`, and the backend 302-redirects to `{origin}/investments` for allowlisted origins in `FRONTEND_URL` / `CORS_ALLOWED_ORIGINS`).*
    - **Postback URL**: Leave blank or set same as redirect URL.
    - Complete payment for developer subscription (Zerodha charges ₹500/month for Kite Connect personal developer access).
 3. **Copy Credentials**:
@@ -64,11 +64,12 @@ To use Kite Connect API, you need a developer app registered under Zerodha Kite 
 - Interactive login flow:
   1. Frontend asks backend for Kite login URL (`GET /api/zerodha/login-url`).
   2. Backend generates `https://kite.zerodha.com/connect/login?v=3&api_key={apiKey}`.
-  3. Frontend opens/redirects user to Zerodha authentication page.
-  4. Upon successful login, Zerodha redirects to configured callback URL with `?request_token=...&status=success`.
-  5. Frontend captures `request_token` and calls backend `POST /api/zerodha/sync` with `{ requestToken }`.
-  6. Backend exchanges `request_token` + `api_secret` for a session `access_token` using `KiteConnect.generateSession(requestToken, apiSecret)`.
-  7. Backend fetches holdings, MF holdings, and margins, updates the user's `FinancialProfileDocument`, and discards the ephemeral `access_token`.
+  3. Frontend appends `redirect_params` containing `zerodha_state` and `zerodha_origin` (`window.location.origin`) and redirects user to Zerodha authentication page.
+  4. Upon successful login, Zerodha redirects to the configured backend callback (`GET /api/zerodha/callback`) with `?request_token=...&status=success&zerodha_state=...&zerodha_origin=...`.
+  5. Backend validates `zerodha_origin` against `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` (falling back to `FRONTEND_URL`) and 302-redirects to `{origin}/investments`.
+  6. Frontend verifies `zerodha_state`, captures `request_token`, and calls backend `POST /api/zerodha/sync` with `{ requestToken }`.
+  7. Backend exchanges `request_token` + `api_secret` for a session `access_token` using `KiteConnect.generateSession(requestToken, apiSecret)`.
+  8. Backend fetches holdings, MF holdings, and margins, updates the user's `FinancialProfileDocument`, and discards the ephemeral `access_token`.
 
 ```mermaid
 sequenceDiagram
@@ -78,12 +79,13 @@ sequenceDiagram
     participant Backend as Spring Boot API
     participant Kite as Zerodha Kite Connect
 
-    User->>Frontend: Clicks "Import from Zerodha"
+    User->>Frontend: Clicks "Sync Zerodha"
     Frontend->>Backend: GET /api/zerodha/login-url
     Backend-->>Frontend: { loginUrl: "https://kite.zerodha.com/connect/login?..." }
-    Frontend->>Kite: Redirect / popup to Kite login
+    Frontend->>Kite: Redirect to Kite login (redirect_params: zerodha_state, zerodha_origin)
     User->>Kite: Authenticates (2FA / TOTP)
-    Kite-->>Frontend: Redirect to callback URL with ?request_token=XYZ
+    Kite-->>Backend: GET /api/zerodha/callback?request_token=XYZ&zerodha_state=...&zerodha_origin=...
+    Backend-->>Frontend: 302 Redirect to {allowlisted origin}/investments?request_token=XYZ&zerodha_state=...
     Frontend->>Backend: POST /api/zerodha/sync { requestToken: "XYZ" }
     Backend->>Kite: generateSession(requestToken, apiSecret)
     Kite-->>Backend: UserModel with access_token
