@@ -333,7 +333,9 @@ Two topologies:
   Oracle Free ARM64 runs backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`;
   frontend on Vercel with `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI`
   (read/write) and `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`,
-  Swagger disabled, healthchecks on `/api/health`. Verified end-to-end (2026-12): Google
+  Swagger disabled, healthchecks on `/api/health`. Automated deploys on `master` run via
+  [`.github/workflows/deploy-coolify.yml`](../.github/workflows/deploy-coolify.yml) over
+  Tailscale (`tailscale/github-action`) once the `Tests` workflow succeeds. Verified end-to-end (2026-12): Google
   sign-in with the allowlisted account, zero CORS errors, and CAS PDF uploads through Coolify
   to Atlas. Reference: [docs/plans/production-deployment-plan.md](plans/production-deployment-plan.md).
 

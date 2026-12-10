@@ -1,0 +1,62 @@
+name: Deploy to Coolify
+
+# Triggers a Coolify redeploy over Tailscale once Tests succeed on master,
+# or on manual dispatch. Requires TS_OAUTH_CLIENT_ID, TS_OAUTH_SECRET,
+# COOLIFY_WEBHOOK_URL, and COOLIFY_API_TOKEN repository secrets.
+on:
+  workflow_run:
+    workflows: ['Tests']
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-coolify
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Trigger Coolify Deploy
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.conclusion == 'success')
+    steps:
+      - name: Validate deployment secrets
+        env:
+          HAS_TS_ID: ${{ secrets.TS_OAUTH_CLIENT_ID != '' }}
+          HAS_TS_SECRET: ${{ secrets.TS_OAUTH_SECRET != '' }}
+          HAS_COOLIFY_URL: ${{ secrets.COOLIFY_WEBHOOK_URL != '' }}
+          HAS_COOLIFY_TOKEN: ${{ secrets.COOLIFY_API_TOKEN != '' }}
+        run: |
+          missing=""
+          [ "$HAS_TS_ID" = "true" ] || missing="$missing TS_OAUTH_CLIENT_ID"
+          [ "$HAS_TS_SECRET" = "true" ] || missing="$missing TS_OAUTH_SECRET"
+          [ "$HAS_COOLIFY_URL" = "true" ] || missing="$missing COOLIFY_WEBHOOK_URL"
+          [ "$HAS_COOLIFY_TOKEN" = "true" ] || missing="$missing COOLIFY_API_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required repository secrets:$missing"
+            exit 1
+          fi
+
+      - name: Connect to Tailscale
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: ${{ vars.TS_TAGS || 'tag:ci' }}
+
+      - name: Trigger Coolify deployment
+        env:
+          COOLIFY_WEBHOOK_URL: ${{ secrets.COOLIFY_WEBHOOK_URL }}
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -X GET "$COOLIFY_WEBHOOK_URL" \
+            -H "Authorization: Bearer $COOLIFY_API_TOKEN"
+          echo ""
