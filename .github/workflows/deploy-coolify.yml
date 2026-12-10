@@ -57,6 +57,6 @@ jobs:
           COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
           curl --fail-with-body --silent --show-error --max-time 30 \
-            -X GET "$COOLIFY_WEBHOOK_URL" \
+            -X POST "$COOLIFY_WEBHOOK_URL" \
             -H "Authorization: Bearer $COOLIFY_API_TOKEN"
           echo ""
