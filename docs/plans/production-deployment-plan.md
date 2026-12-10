@@ -207,11 +207,17 @@ Create a dedicated Coolify Compose deployment under `deploy/coolify/` so root `d
    - Create a Web Application OAuth client.
    - Authorized Redirect URI: `https://networth-api.duckdns.org/login/oauth2/code/google` (plus `http://localhost:6060/login/oauth2/code/google` for local OAuth testing).
 4. **Zerodha Kite Developer Console:**
-   - Update Redirect URL to `https://<vercel-app>.vercel.app/investments`.
+   - Update Redirect URL to `https://networth-api.duckdns.org/api/zerodha/callback`.
 5. **Vercel:**
    - Import `jayy2kok/networth`, set **Root Directory** = `frontend`, **Framework Preset** = `Vite`.
    - Set environment variable `VITE_API_BASE_URL=https://networth-api.duckdns.org/api`.
-6. **Token Hygiene:**
+6. **GitHub Actions → Coolify Auto-Deploy (via Tailscale):**
+   - [`.github/workflows/deploy-coolify.yml`](../../.github/workflows/deploy-coolify.yml) triggers after `Tests` succeeds on `master` (or via manual `workflow_dispatch`), joins the Tailnet using `tailscale/github-action@v4`, and calls Coolify's `/api/v1/deploy` webhook.
+   - Required GitHub repository secrets:
+     - `TS_OAUTH_CLIENT_ID` & `TS_OAUTH_SECRET`: Tailscale OAuth client (`auth_keys` scope) authorized for `tag:ci` (or override `vars.TS_TAGS`).
+     - `COOLIFY_WEBHOOK_URL`: Coolify resource deploy webhook URL (e.g., `https://picklepro-server.gazella-map.ts.net/api/v1/deploy?uuid=<resource-uuid>&force=false`).
+     - `COOLIFY_API_TOKEN`: Coolify API token with `deploy` permission.
+7. **Token Hygiene:**
    - Revoke/rotate the Coolify API token that was shared during planning once Coolify setup is finished.
 
 ---
