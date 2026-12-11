@@ -1,5 +1,6 @@
 package com.networth.controller;
 
+import com.networth.init.DemoDataSeeder;
 import com.networth.model.document.UserDocument;
 import com.networth.security.AuthConstants;
 import com.networth.security.JwtService;
@@ -10,7 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,16 +20,51 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Handles browser authentication, one-time code exchange, and logout. */
+/** Handles browser authentication, one-time code exchange, demo login, and logout. */
 @RestController
 @RequestMapping("/api/auth")
-@RequiredArgsConstructor
 @Tag(name = "Authentication")
 public class AuthController {
 
   private final UserService userService;
   private final OneTimeCodeService oneTimeCodeService;
   private final JwtService jwtService;
+  private final DemoDataSeeder demoDataSeeder;
+  private final boolean demoEnabled;
+
+  /** Creates the controller with its auth collaborators and the demo-mode switch. */
+  public AuthController(
+      UserService userService,
+      OneTimeCodeService oneTimeCodeService,
+      JwtService jwtService,
+      DemoDataSeeder demoDataSeeder,
+      @Value("${app.auth.demo-enabled:true}") boolean demoEnabled) {
+    this.userService = userService;
+    this.oneTimeCodeService = oneTimeCodeService;
+    this.jwtService = jwtService;
+    this.demoDataSeeder = demoDataSeeder;
+    this.demoEnabled = demoEnabled;
+  }
+
+  /** Returns whether the public demo account is enabled. */
+  @GetMapping("/config")
+  @Operation(operationId = "getAuthConfig", summary = "Get public authentication configuration")
+  public ResponseEntity<AuthConfigResponse> getAuthConfig() {
+    return ResponseEntity.ok(new AuthConfigResponse(demoEnabled));
+  }
+
+  /** Signs the visitor into the shared public demo account. */
+  @PostMapping("/demo")
+  @Operation(operationId = "loginDemo", summary = "Sign in to the public demo account")
+  public ResponseEntity<?> loginDemo() {
+    if (!demoEnabled) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(Map.of("error", "Demo account is disabled"));
+    }
+    UserDocument user = demoDataSeeder.ensureSeeded();
+    String token = jwtService.generateToken(user.getId(), user.getEmail(), true);
+    return ResponseEntity.ok(new ExchangeResponse(token, user));
+  }
 
   /** Returns the currently authenticated user. */
   @GetMapping("/me")
@@ -76,4 +112,7 @@ public class AuthController {
 
   /** Response containing a JWT and the authenticated user. */
   public record ExchangeResponse(String token, UserDocument user) {}
+
+  /** Response describing whether the public demo account is enabled. */
+  public record AuthConfigResponse(boolean demoEnabled) {}
 }

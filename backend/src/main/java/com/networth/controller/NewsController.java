@@ -2,6 +2,7 @@ package com.networth.controller;
 
 import com.networth.model.document.NewsArticleDocument;
 import com.networth.security.AuthConstants;
+import com.networth.security.DemoActionGuard;
 import com.networth.service.NewsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -52,6 +53,7 @@ public class NewsController {
   @PostMapping("/refresh")
   @Operation(operationId = "refreshNews", summary = "Fetch and analyze news now")
   public ResponseEntity<Map<String, Object>> refresh(HttpServletRequest req) {
+    DemoActionGuard.rejectIfDemo(req, "News refresh is disabled in demo mode");
     String userId = uid(req);
     // Feed + article + AI calls can take minutes; do not hold the request.
     Thread.startVirtualThread(() -> newsService.refresh(userId));

@@ -169,6 +169,13 @@ components:
           example: "eyJhbGciOiJIUzI1NiIs..."
         user:
           $ref: "#/components/schemas/UserProfile"
+    AuthConfigResponse:
+      type: object
+      required: [demoEnabled]
+      properties:
+        demoEnabled:
+          type: boolean
+          description: True when the public demo account is enabled and POST /api/auth/demo is allowed.
     HealthResponse:
       type: object
       required: [status]
@@ -188,6 +195,9 @@ components:
         googleId:
           type: string
           example: "109876543210987654321"
+        demo:
+          type: boolean
+          description: "True when the session belongs to the public demo account."
         email:
           type: string
           format: email
@@ -1572,6 +1582,42 @@ paths:
                 $ref: "#/components/schemas/UserProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /api/auth/config:
+    get:
+      tags: [Authentication]
+      operationId: getAuthConfig
+      summary: Get public authentication configuration
+      description: Returns whether the public demo account is enabled so clients can show or hide the demo login button.
+      security: []
+      responses:
+        "200":
+          description: Authentication configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthConfigResponse"
+
+  /api/auth/demo:
+    post:
+      tags: [Authentication]
+      operationId: loginDemo
+      summary: Sign in to the public demo account
+      description: Seeded on every deployment with canonical sample data; returns a demo-scoped JWT and the demo user profile.
+      security: []
+      responses:
+        "200":
+          description: Demo authentication successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExchangeResponse"
+        "403":
+          description: Demo account is disabled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   # ── User Profile & Settings ──────────────────────────────────────────────
   /api/users/profile:

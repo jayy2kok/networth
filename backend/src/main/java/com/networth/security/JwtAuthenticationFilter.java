@@ -50,5 +50,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     context.setAuthentication(authentication);
     SecurityContextHolder.setContext(context);
     request.setAttribute(AuthConstants.CURRENT_USER_ID_ATTR, principal.userId());
+    request.setAttribute(AuthConstants.IS_DEMO_USER_ATTR, principal.demo());
   }
 }

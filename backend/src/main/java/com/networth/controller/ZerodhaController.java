@@ -1,6 +1,7 @@
 package com.networth.controller;
 
 import com.networth.security.AuthConstants;
+import com.networth.security.DemoActionGuard;
 import com.networth.service.ZerodhaService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -59,7 +60,8 @@ public class ZerodhaController {
 
   /** Returns the Zerodha login URL for the configured API key. */
   @GetMapping("/login-url")
-  public Map<String, Object> loginUrl() {
+  public Map<String, Object> loginUrl(HttpServletRequest request) {
+    DemoActionGuard.rejectIfDemo(request, "Zerodha sync is disabled in demo mode");
     return Map.of("configured", true, "loginUrl", service.getLoginUrl());
   }
 
@@ -87,6 +89,7 @@ public class ZerodhaController {
   @PostMapping("/sync")
   public ZerodhaService.SyncResult sync(
       HttpServletRequest request, @Valid @RequestBody SyncRequest body) {
+    DemoActionGuard.rejectIfDemo(request, "Zerodha sync is disabled in demo mode");
     return service.syncPortfolio(
         (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR), body.requestToken());
   }

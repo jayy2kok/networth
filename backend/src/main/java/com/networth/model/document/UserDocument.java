@@ -1,5 +1,7 @@
 package com.networth.model.document;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.networth.security.AuthConstants;
 import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -39,4 +41,10 @@ public class UserDocument {
   @CreatedDate private Instant createdAt;
 
   @LastModifiedDate private Instant updatedAt;
+
+  /** Returns true when this document represents the public demo account. */
+  @JsonProperty("demo")
+  public boolean isDemo() {
+    return AuthConstants.DEMO_GOOGLE_ID.equals(googleId);
+  }
 }

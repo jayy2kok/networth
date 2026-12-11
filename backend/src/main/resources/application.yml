@@ -48,6 +48,7 @@ app:
     frontend-url: ${FRONTEND_URL:http://localhost:5050}
     allowed-emails: ${AUTH_ALLOWED_EMAILS:}
     migrate-dummy-user-email: ${MIGRATE_DUMMY_USER_EMAIL:}
+    demo-enabled: ${DEMO_AUTH_ENABLED:true}
 
 logging:
   level:

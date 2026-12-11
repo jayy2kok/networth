@@ -1,27 +1,46 @@
 package com.networth.security;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.jayway.jsonpath.JsonPath;
+import com.networth.init.DemoDataSeeder;
+import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.InvestmentEntry;
+import com.networth.model.document.McpApiKeyDocument;
+import com.networth.model.document.NewsArticleDocument;
+import com.networth.model.document.SnapshotDocument;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
+import com.networth.repository.FinancialProfileRepository;
+import com.networth.repository.McpApiKeyRepository;
+import com.networth.repository.NewsArticleRepository;
+import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * End-to-end security flow against the full application context with embedded MongoDB: public
  * endpoints stay public, protected endpoints require a valid JWT, and the one-time code exchange
  * works exactly once. No "dev" profile is active, so the DummyUserFilter does not mask real
- * authentication.
+ * authentication. Demo-mode tests verify the public demo login and its restricted actions.
  */
 @SpringBootTest(properties = "de.flapdoodle.mongodb.embedded.version=7.0.16")
 @AutoConfigureMockMvc
@@ -34,6 +53,16 @@ class SecurityIntegrationTest {
   @Autowired private OneTimeCodeService codeService;
 
   @Autowired private JwtService jwtService;
+
+  @Autowired private DemoDataSeeder demoDataSeeder;
+
+  @Autowired private FinancialProfileRepository profileRepository;
+
+  @Autowired private SnapshotRepository snapshotRepository;
+
+  @Autowired private NewsArticleRepository newsArticleRepository;
+
+  @Autowired private McpApiKeyRepository mcpApiKeyRepository;
 
   @BeforeEach
   void clearUsers() {
@@ -139,5 +168,179 @@ class SecurityIntegrationTest {
         .perform(post("/api/auth/exchange").contentType(MediaType.APPLICATION_JSON).content("{}"))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.error").value("Invalid or expired code"));
+  }
+
+  @Test
+  void authConfigIsPublicAndEnablesDemo() throws Exception {
+    mockMvc
+        .perform(get("/api/auth/config"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.demoEnabled").value(true));
+  }
+
+  @Test
+  void demoLoginReturnsDemoUserAndAuthenticatesReadAndWriteEndpoints() throws Exception {
+    String token = loginDemoToken();
+
+    mockMvc
+        .perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.demo").value(true))
+        .andExpect(jsonPath("$.email").value(AuthConstants.DEMO_USER_EMAIL));
+
+    mockMvc
+        .perform(get("/api/dashboard/summary").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+
+    mockMvc
+        .perform(post("/api/snapshots").header("Authorization", "Bearer " + token))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void demoJwtIsForbiddenFromRestrictedActions() throws Exception {
+    String token = loginDemoToken();
+    String authorization = "Bearer " + token;
+
+    mockMvc
+        .perform(post("/api/news/refresh").header("Authorization", authorization))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").value("News refresh is disabled in demo mode"));
+
+    mockMvc
+        .perform(
+            post("/api/mcp-keys")
+                .header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"label\":\"demo\",\"scopes\":[\"financial:summary\"],"
+                        + "\"expiresAt\":\"2099-01-01T00:00:00Z\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.error").value("MCP API key management is disabled in demo mode"));
+
+    mockMvc
+        .perform(get("/api/zerodha/login-url").header("Authorization", authorization))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").value("Zerodha sync is disabled in demo mode"));
+
+    mockMvc
+        .perform(
+            post("/api/zerodha/sync")
+                .header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestToken\":\"tok\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.error").value("Zerodha sync is disabled in demo mode"));
+
+    mockMvc
+        .perform(
+            multipart("/api/cas/import")
+                .file(new MockMultipartFile("file", "cas.pdf", "application/pdf", "pdf".getBytes()))
+                .file(new MockMultipartFile("password", "", "text/plain", "secret".getBytes()))
+                .header("Authorization", authorization))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.error")
+                .value("CAS import and NAV refresh are disabled in demo mode"));
+
+    mockMvc
+        .perform(post("/api/investments/refresh-nav").header("Authorization", authorization))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.error")
+                .value("CAS import and NAV refresh are disabled in demo mode"));
+  }
+
+  @Test
+  void resetDemoDataWipesMutationsAndRestoresCanonicalData() {
+    UserDocument demoUser = demoDataSeeder.ensureSeeded();
+    String demoUserId = demoUser.getId();
+
+    // Mutate the demo account: empty its profile, drop snapshots, add news and an MCP key.
+    FinancialProfileDocument profile =
+        profileRepository.findByUserId(demoUserId).orElseThrow();
+    profile.setInvestments(new ArrayList<>());
+    profileRepository.save(profile);
+    snapshotRepository.deleteByUserId(demoUserId);
+    newsArticleRepository.save(
+        NewsArticleDocument.builder()
+            .userId(demoUserId)
+            .link("https://example.com/mutated-news")
+            .analysisStatus("COMPLETED")
+            .build());
+    mcpApiKeyRepository.save(
+        McpApiKeyDocument.builder()
+            .userId(demoUserId)
+            .keyId("mutated-key")
+            .label("mutated")
+            .scopes(List.of("financial:summary"))
+            .expiresAt(Instant.now().plusSeconds(3600))
+            .build());
+
+    // A separate Google user must survive the demo reset untouched.
+    UserDocument otherUser =
+        userRepository.save(
+            UserDocument.builder().googleId("google-other").email("other@example.com").build());
+    profileRepository.save(
+        FinancialProfileDocument.builder()
+            .userId(otherUser.getId())
+            .investments(
+                List.of(
+                    InvestmentEntry.builder()
+                        .id("other-investment")
+                        .name("Other Holding")
+                        .investmentType("EQUITY")
+                        .build()))
+            .build());
+    final SnapshotDocument otherSnapshot =
+        snapshotRepository.save(
+            SnapshotDocument.builder()
+                .userId(otherUser.getId())
+                .snapshotDate(LocalDate.now())
+                .netWorth(123.0)
+                .build());
+    final NewsArticleDocument otherNews =
+        newsArticleRepository.save(
+            NewsArticleDocument.builder()
+                .userId(otherUser.getId())
+                .link("https://example.com/other-news")
+                .build());
+
+    demoDataSeeder.resetDemoData();
+
+    FinancialProfileDocument restored =
+        profileRepository.findByUserId(demoUserId).orElseThrow();
+    assertEquals(12, restored.getInvestments().size());
+    assertTrue(
+        restored.getInvestments().stream()
+            .anyMatch(investment -> "Reliance Industries".equals(investment.getName())));
+    assertEquals(36, snapshotRepository.findByUserIdOrderBySnapshotDateAsc(demoUserId).size());
+    assertEquals(4, newsArticleRepository.findByUserId(demoUserId).size());
+    assertTrue(mcpApiKeyRepository.findByUserIdOrderByCreatedAtDesc(demoUserId).isEmpty());
+
+    FinancialProfileDocument otherProfile =
+        profileRepository.findByUserId(otherUser.getId()).orElseThrow();
+    assertEquals(1, otherProfile.getInvestments().size());
+    assertEquals("Other Holding", otherProfile.getInvestments().get(0).getName());
+    assertTrue(
+        snapshotRepository.findByUserIdOrderBySnapshotDateAsc(otherUser.getId()).stream()
+            .anyMatch(snapshot -> otherSnapshot.getId().equals(snapshot.getId())));
+    assertTrue(
+        newsArticleRepository.findByUserId(otherUser.getId()).stream()
+            .anyMatch(article -> otherNews.getId().equals(article.getId())));
+  }
+
+  private String loginDemoToken() throws Exception {
+    String body =
+        mockMvc
+            .perform(post("/api/auth/demo"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.token").isNotEmpty())
+            .andExpect(jsonPath("$.user.demo").value(true))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return JsonPath.read(body, "$.token");
   }
 }

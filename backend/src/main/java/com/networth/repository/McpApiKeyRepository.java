@@ -15,4 +15,7 @@ public interface McpApiKeyRepository extends MongoRepository<McpApiKeyDocument, 
 
   /** Finds a key by its public key id. */
   Optional<McpApiKeyDocument> findByKeyId(String keyId);
+
+  /** Deletes all MCP API keys for a user. */
+  void deleteByUserId(String userId);
 }

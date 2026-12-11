@@ -1,6 +1,7 @@
 package com.networth.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,22 @@ class JwtServiceTest {
 
     assertEquals(
         new JwtService.JwtPrincipal("user-1", "dev@networth.local"),
+        service(86_400_000).validate(token).orElseThrow());
+  }
+
+  @Test
+  void standardTokenIsNotMarkedAsDemo() {
+    String token = service(86_400_000).generateToken("user-1", "dev@networth.local");
+
+    assertFalse(service(86_400_000).validate(token).orElseThrow().demo());
+  }
+
+  @Test
+  void demoTokenCarriesDemoFlag() {
+    String token = service(86_400_000).generateToken("demo-id", "demo@networth.local", true);
+
+    assertEquals(
+        new JwtService.JwtPrincipal("demo-id", "demo@networth.local", true),
         service(86_400_000).validate(token).orElseThrow());
   }
 

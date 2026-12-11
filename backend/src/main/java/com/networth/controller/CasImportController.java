@@ -7,6 +7,7 @@ import com.networth.model.document.MutualFundTransactionDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.security.AuthConstants;
+import com.networth.security.DemoActionGuard;
 import com.networth.service.CasImportService;
 import com.networth.service.NavRefreshScheduler;
 import com.networth.service.NavRefreshScheduler.NavRefreshResult;
@@ -51,7 +52,7 @@ public class CasImportController {
       HttpServletRequest req,
       @RequestPart("file") MultipartFile file,
       @RequestPart("password") String password) {
-
+    DemoActionGuard.rejectIfDemo(req, "CAS import and NAV refresh are disabled in demo mode");
     if (file.isEmpty()) {
       return ResponseEntity.badRequest().body(Map.of("message", "File is empty"));
     }
@@ -115,6 +116,7 @@ public class CasImportController {
       operationId = "refreshNav",
       summary = "Manually trigger NAV refresh for all CAS-imported investments")
   public ResponseEntity<NavRefreshResult> refreshNav(HttpServletRequest req) {
+    DemoActionGuard.rejectIfDemo(req, "CAS import and NAV refresh are disabled in demo mode");
     NavRefreshResult result = navRefreshScheduler.refreshForUser(uid(req));
     return ResponseEntity.ok(result);
   }

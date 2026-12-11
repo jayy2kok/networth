@@ -20,4 +20,7 @@ public interface MutualFundTransactionRepository
 
   /** Delete all transactions for an investment (called when deleting a CAS-imported investment). */
   void deleteByInvestmentId(String investmentId);
+
+  /** Deletes all transactions for a user. */
+  void deleteByUserId(String userId);
 }

@@ -17,4 +17,7 @@ public interface SnapshotRepository extends MongoRepository<SnapshotDocument, St
 
   /** Existence check to avoid duplicate snapshots on the same date. */
   Optional<SnapshotDocument> findByUserIdAndSnapshotDate(String userId, LocalDate date);
+
+  /** Deletes all snapshots for a user. */
+  void deleteByUserId(String userId);
 }

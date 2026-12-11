@@ -1,23 +1,11 @@
 package com.networth.init;
 
-import com.networth.model.document.AssetEntry;
-import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
-import com.networth.model.document.IncomeEntry;
-import com.networth.model.document.InvestmentEntry;
-import com.networth.model.document.LiabilityEntry;
-import com.networth.model.document.SnapshotDocument;
 import com.networth.model.document.UserDocument;
-import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
 import com.networth.security.AuthConstants;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -31,21 +19,14 @@ import org.springframework.stereotype.Component;
  *
  * <p>Idempotent — the financial profile (and its snapshot history) is seeded only once; on restart
  * an existing profile is never duplicated or overwritten. The synthetic user is created when
- * missing and its settings are aligned with the §16 persona (age 34, retirement 52, 12% return, 6%
- * inflation).
+ * missing and its settings are aligned with the §16 persona. All dataset content comes from {@link
+ * SampleDatasetFactory}.
  */
 @Component
 @Profile("dev")
 @Slf4j
 @RequiredArgsConstructor
 public class DataSeeder implements ApplicationRunner {
-
-  private static final String PERSONA_FIRST_NAME = "Aarav";
-  private static final String PERSONA_LAST_NAME = "Mehta";
-  private static final int PERSONA_AGE = 34;
-  private static final int PERSONA_RETIREMENT_AGE = 52;
-  private static final double PERSONA_EXPECTED_RETURN = 12.0;
-  private static final double PERSONA_INFLATION = 6.0;
 
   private final UserRepository userRepository;
   private final FinancialProfileRepository profileRepository;
@@ -60,13 +41,14 @@ public class DataSeeder implements ApplicationRunner {
       return;
     }
     // ProfileService auto-creates an empty profile on read; populate it rather than skip.
-    FinancialProfileDocument profile = buildProfile(user.getId());
+    FinancialProfileDocument profile = SampleDatasetFactory.buildProfile(user.getId());
     if (existing != null) {
       profile.setId(existing.getId());
     }
     profileRepository.save(profile);
     if (snapshotRepository.findByUserIdOrderBySnapshotDateAsc(user.getId()).isEmpty()) {
-      seedSnapshotHistory(user.getId());
+      snapshotRepository.saveAll(SampleDatasetFactory.buildSnapshots(user.getId()));
+      log.info("✅ §16 snapshot history seeded");
     }
     log.info("✅ §16 canonical dataset seeded for user {}", user.getId());
   }
@@ -84,24 +66,15 @@ public class DataSeeder implements ApplicationRunner {
   /** Creates the synthetic dev user when missing and aligns its settings with the §16 persona. */
   private UserDocument seedUser() {
     UserDocument user = userRepository.findByGoogleId(AuthConstants.DUMMY_GOOGLE_ID).orElse(null);
-    UserSettingsDocument personaSettings =
-        UserSettingsDocument.builder()
-            .dateOfBirth(LocalDate.now().minusYears(PERSONA_AGE).toString())
-            .currencyCode("INR")
-            .retirementAge(PERSONA_RETIREMENT_AGE)
-            .expectedReturnRate(PERSONA_EXPECTED_RETURN)
-            .inflationRate(PERSONA_INFLATION)
-            .build();
-
     if (user == null) {
       UserDocument saved =
           userRepository.save(
               UserDocument.builder()
                   .googleId(AuthConstants.DUMMY_GOOGLE_ID)
                   .email(AuthConstants.DUMMY_USER_EMAIL)
-                  .firstName(PERSONA_FIRST_NAME)
-                  .lastName(PERSONA_LAST_NAME)
-                  .settings(personaSettings)
+                  .firstName(SampleDatasetFactory.PERSONA_FIRST_NAME)
+                  .lastName(SampleDatasetFactory.PERSONA_LAST_NAME)
+                  .settings(SampleDatasetFactory.personaSettings())
                   .build());
       log.info("✅ Persona user seeded — id: {}", saved.getId());
       return saved;
@@ -113,285 +86,14 @@ public class DataSeeder implements ApplicationRunner {
             .id(user.getId())
             .googleId(user.getGoogleId())
             .email(user.getEmail())
-            .firstName(PERSONA_FIRST_NAME)
-            .lastName(PERSONA_LAST_NAME)
+            .firstName(SampleDatasetFactory.PERSONA_FIRST_NAME)
+            .lastName(SampleDatasetFactory.PERSONA_LAST_NAME)
             .avatarUrl(user.getAvatarUrl())
-            .settings(personaSettings)
+            .settings(SampleDatasetFactory.personaSettings())
             .createdAt(user.getCreatedAt())
             .build();
     UserDocument saved = userRepository.save(updated);
     log.info("✅ Persona settings aligned on existing user — id: {}", saved.getId());
     return saved;
-  }
-
-  // ─── Financial profile (design.md §16) ───────────────────────────────────
-
-  private FinancialProfileDocument buildProfile(String userId) {
-    return FinancialProfileDocument.builder()
-        .userId(userId)
-        .investments(buildInvestments())
-        .assets(buildAssets())
-        .liabilities(buildLiabilities())
-        .incomes(buildIncomes())
-        .expenses(buildExpenses())
-        .build();
-  }
-
-  /**
-   * Investment portfolio: current ₹1,12,00,000 (DOMESTIC ₹87,80,000 + INTERNATIONAL ₹24,20,000),
-   * invested ₹84,20,000, liquid (LIQUID-tagged) ₹85,46,000.
-   */
-  private List<InvestmentEntry> buildInvestments() {
-    List<InvestmentEntry> list = new ArrayList<>();
-    // Liquid holdings (LIQUID + DOMESTIC) — total ₹85,46,000.
-    list.add(investment("HDFC Bank Savings Account", "CASH_EQUIVALENT", 450000, 450000));
-    list.add(investment("SBI Fixed Deposit — 5 Year", "FIXED_DEPOSITS", 1200000, 1020000));
-    list.add(investment("HDFC Bank Fixed Deposit", "FIXED_DEPOSITS", 800000, 660000));
-    list.add(investment("ICICI Prudential Liquid Fund", "MUTUAL_FUND", 1800000, 1420000));
-    list.add(investment("Aditya Birla SL Liquid Fund", "MUTUAL_FUND", 996000, 800000));
-    list.add(investment("Kotak Equity Arbitrage Fund", "MUTUAL_FUND", 1500000, 1240000));
-    list.add(investment("Nippon India Liquid Fund", "MUTUAL_FUND", 1800000, 1410000));
-    // International (locked) — total ₹24,20,000. FoFs/feeders are mutual funds, not direct equity.
-    list.add(
-        investment(
-            "Motilal Oswal Nasdaq 100 FoF", "MUTUAL_FUND", 1200000, 640000, "INTERNATIONAL"));
-    list.add(
-        investment("Navi US Total Market FoF", "MUTUAL_FUND", 740000, 420000, "INTERNATIONAL"));
-    list.add(
-        investment(
-            "Franklin US Opportunities Feeder", "MUTUAL_FUND", 480000, 290000, "INTERNATIONAL"));
-    // Domestic (locked) — total ₹2,34,000.
-    list.add(investment("Reliance Industries", "EQUITY", 124000, 40000, "DOMESTIC"));
-    list.add(investment("Tata Consultancy Services", "EQUITY", 110000, 30000, "DOMESTIC"));
-    return list;
-  }
-
-  private InvestmentEntry investment(String name, String type, double current, double invested) {
-    return investment(name, type, current, invested, "LIQUID", "DOMESTIC");
-  }
-
-  private InvestmentEntry investment(
-      String name, String type, double current, double invested, String... categories) {
-    Instant now = Instant.now();
-    return InvestmentEntry.builder()
-        .id(java.util.UUID.randomUUID().toString())
-        .name(name)
-        .investmentType(type)
-        .investedValue(invested)
-        .investedValueINR(invested)
-        .currentValue(current)
-        .currentValueINR(current)
-        .currency("INR")
-        .source("MANUAL")
-        .transactionsLinked(false)
-        .categories(new ArrayList<>(List.of(categories)))
-        .createdAt(now)
-        .updatedAt(now)
-        .build();
-  }
-
-  /** Physical assets: apartment ₹58,00,000 · car ₹11,20,000 · gold ₹1,20,000 = ₹70,40,000. */
-  private List<AssetEntry> buildAssets() {
-    Instant now = Instant.now();
-    return List.of(
-        asset("3BHK Apartment — Whitefield", "REAL_ESTATE", 4200000, 5800000, now),
-        asset("Hyundai Creta Asta", "VEHICLE", 1450000, 1120000, now),
-        asset("Gold jewellery", "GOLD", 80000, 120000, now));
-  }
-
-  private AssetEntry asset(
-      String name, String type, double acquisitionCost, double currentValue, Instant now) {
-    double pct =
-        acquisitionCost > 0 ? ((currentValue - acquisitionCost) / acquisitionCost) * 100 : 0;
-    return AssetEntry.builder()
-        .id(java.util.UUID.randomUUID().toString())
-        .name(name)
-        .type(type)
-        .acquisitionCost(acquisitionCost)
-        .currentValue(currentValue)
-        .currentValueINR(currentValue)
-        .currency("INR")
-        .percentChange(Math.round(pct * 100.0) / 100.0)
-        .createdAt(now)
-        .updatedAt(now)
-        .build();
-  }
-
-  /** Liabilities: home loan ₹31,20,000 + car loan ₹2,60,000; EMI ₹28,000 + ₹4,000 = ₹32,000. */
-  private List<LiabilityEntry> buildLiabilities() {
-    Instant now = Instant.now();
-    return List.of(
-        LiabilityEntry.builder()
-            .id(java.util.UUID.randomUUID().toString())
-            .name("HDFC Home Loan")
-            .type("HOME_LOAN")
-            .outstandingAmount(3120000.0)
-            .emi(28000.0)
-            .roi(8.5)
-            .loanType("REGULAR")
-            .currency("INR")
-            .firstEmiDate(LocalDate.now().minusYears(4).withDayOfMonth(1))
-            .tenureYears(20)
-            .remainingEmis(192)
-            .createdAt(now)
-            .updatedAt(now)
-            .build(),
-        LiabilityEntry.builder()
-            .id(java.util.UUID.randomUUID().toString())
-            .name("Hyundai Creta Car Loan")
-            .type("CAR_LOAN")
-            .outstandingAmount(260000.0)
-            .emi(4000.0)
-            .roi(9.2)
-            .loanType("REGULAR")
-            .currency("INR")
-            .firstEmiDate(LocalDate.now().minusMonths(28).withDayOfMonth(1))
-            .tenureYears(5)
-            .remainingEmis(32)
-            .createdAt(now)
-            .updatedAt(now)
-            .build());
-  }
-
-  /** Income: salary ₹2,60,000 + rent ₹38,000 + dividends ₹12,000 = ₹3,10,000 / month. */
-  private List<IncomeEntry> buildIncomes() {
-    Instant now = Instant.now();
-    return List.of(
-        income("Salary — Infotech Pvt Ltd", "SALARY", 260000, now),
-        income("Rental income — 2BHK HSR Layout", "RENTAL", 38000, now),
-        income("Dividends & interest", "OTHER", 12000, now));
-  }
-
-  private IncomeEntry income(String source, String type, double amount, Instant now) {
-    return IncomeEntry.builder()
-        .id(java.util.UUID.randomUUID().toString())
-        .source(type)
-        .amount(amount)
-        .amountInr(amount)
-        .currency("INR")
-        .frequency("MONTHLY")
-        .createdAt(now)
-        .updatedAt(now)
-        .build();
-  }
-
-  /**
-   * Expenses per month: NEED ₹1,17,800 (38%) · WANT ₹49,700 (16%) · SAVINGS ₹1,42,500 (46%).
-   *
-   * <p>WANT rows are excluded from the emergency runway ({@code includeInRunway=false}) so the
-   * emergency target is 6 × ₹1,17,800 = ₹7,06,800. NEED rows totalling ₹67,500 are excluded from
-   * FIRE ({@code includeInFIRE=false}) so FIRE = 25 × 12 × ₹1,00,000 = ₹3,00,00,000.
-   */
-  private List<ExpenseEntry> buildExpenses() {
-    List<ExpenseEntry> list = new ArrayList<>();
-    // NEED — in runway and in FIRE (₹50,300).
-    list.add(expense("Groceries & household", "NEED", 28000, true, true));
-    list.add(expense("Utilities & bills", "NEED", 12300, true, true));
-    list.add(expense("Fuel & commute", "NEED", 10000, true, true));
-    // NEED — in runway but excluded from FIRE (₹67,500).
-    list.add(expense("School fees", "NEED", 22000, true, false));
-    list.add(expense("Insurance premiums", "NEED", 18000, true, false));
-    list.add(expense("Staff & home maintenance", "NEED", 11300, true, false));
-    list.add(expense("Medical contingency", "NEED", 8000, true, false));
-    list.add(expense("Society & misc upkeep", "NEED", 8200, true, false));
-    // WANT — excluded from runway, included in FIRE (₹49,700).
-    list.add(expense("Dining & entertainment", "WANT", 18000, false, true));
-    list.add(expense("Travel & vacation fund", "WANT", 15000, false, true));
-    list.add(expense("Subscriptions & gadgets", "WANT", 9700, false, true));
-    list.add(expense("Shopping", "WANT", 7000, false, true));
-    // SAVINGS — monthly investment commitments (₹1,42,500).
-    list.add(expense("Equity MF SIPs", "SAVINGS", 60000, false, false));
-    list.add(expense("Debt fund SIP", "SAVINGS", 25000, false, false));
-    list.add(expense("PPF contribution", "SAVINGS", 20000, false, false));
-    list.add(expense("NPS contribution", "SAVINGS", 15000, false, false));
-    list.add(expense("Direct equity lumpsum", "SAVINGS", 22500, false, false));
-    return list;
-  }
-
-  private ExpenseEntry expense(
-      String name, String category, double amount, boolean inRunway, boolean inFire) {
-    return ExpenseEntry.builder()
-        .id(java.util.UUID.randomUUID().toString())
-        .name(name)
-        .category(category)
-        .amount(amount)
-        .monthlyAmountINR(amount)
-        .annualAmountINR(amount * 12.0)
-        .currency("INR")
-        .frequency("MONTHLY")
-        .isProjected(false)
-        .includeInRunway(inRunway)
-        .includeInFIRE(inFire)
-        .build();
-  }
-
-  // ─── Snapshot history ────────────────────────────────────────────────────
-
-  /**
-   * Seeds 36 months of monthly snapshots (design.md §11.3 net-worth-over-time chart), ramping
-   * linearly to today's §16 values; the latest snapshot exactly matches the computed summary.
-   */
-  private void seedSnapshotHistory(String userId) {
-    int months = 36;
-    double startNetWorth = 10500000;
-    double endNetWorth = 14860000;
-    double startLiabilities = 3800000;
-    double endLiabilities = 3380000;
-    double startInvestments = 8200000;
-    double endInvestments = 11200000;
-    double startLiquid = 6000000;
-    double endLiquid = 8546000;
-
-    LocalDate today = LocalDate.now();
-    List<SnapshotDocument> snapshots = new ArrayList<>();
-    for (int i = months - 1; i >= 0; i--) {
-      double t = (double) (months - 1 - i) / (months - 1);
-      double netWorth = startNetWorth + (endNetWorth - startNetWorth) * t;
-      double liabilities = startLiabilities + (endLiabilities - startLiabilities) * t;
-      double investments = startInvestments + (endInvestments - startInvestments) * t;
-      double liquid = startLiquid + (endLiquid - startLiquid) * t;
-      double realEstate = 5800000; // 3BHK apartment value (REAL_ESTATE assets only)
-      snapshots.add(
-          buildSnapshot(
-              userId,
-              today.minusMonths(i),
-              netWorth,
-              liabilities,
-              investments,
-              liquid,
-              realEstate));
-    }
-    snapshotRepository.saveAll(snapshots);
-    log.info("✅ Seeded {} monthly snapshots", months);
-  }
-
-  private SnapshotDocument buildSnapshot(
-      String userId,
-      LocalDate date,
-      double netWorth,
-      double liabilities,
-      double investments,
-      double liquid,
-      double realEstate) {
-    double totalAssets = netWorth + liabilities;
-    return SnapshotDocument.builder()
-        .userId(userId)
-        .snapshotDate(date)
-        .totalAssets(totalAssets)
-        .totalLiabilities(liabilities)
-        .netWorth(netWorth)
-        .liquidAssets(liquid)
-        .totalInvestments(investments)
-        .totalRealEstate(realEstate)
-        .savingsRate(46.0)
-        .liabilitiesBreakdown(
-            Map.of(
-                "homeLoans", liabilities - 260000,
-                "personalLoans", 0.0,
-                "otherDebts", 260000.0))
-        .fireAmount(30000000)
-        .fireDiff(Math.max(0, 30000000 - netWorth))
-        .runwayMonths(liquid / 117800)
-        .build();
   }
 }

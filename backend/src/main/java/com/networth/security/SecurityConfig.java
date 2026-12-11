@@ -24,6 +24,8 @@ public class SecurityConfig {
 
   private static final String[] PUBLIC_PATHS = {
     "/api/health",
+    "/api/auth/config",
+    "/api/auth/demo",
     "/api/auth/exchange",
     "/api/zerodha/callback",
     "/oauth2/**",

@@ -4,6 +4,7 @@ import com.networth.model.DashboardSummary;
 import com.networth.model.document.SnapshotDocument;
 import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
+import com.networth.security.AuthConstants;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -77,7 +78,7 @@ public class SnapshotService {
 
   /**
    * Runs at 00:05 on the 1st of every month. Takes a snapshot for every registered user
-   * automatically.
+   * automatically, skipping the public demo account so its curated history is preserved.
    *
    * <p>cron = "second minute hour day-of-month month day-of-week"
    */
@@ -86,7 +87,11 @@ public class SnapshotService {
     log.info("Running monthly auto-snapshot...");
     @SuppressWarnings("null")
     List<String> allUserIds =
-        userRepo.findAll().stream().map(u -> u.getId()).filter(id -> id != null).toList();
+        userRepo.findAll().stream()
+            .filter(user -> !AuthConstants.DEMO_GOOGLE_ID.equals(user.getGoogleId()))
+            .map(user -> user.getId())
+            .filter(id -> id != null)
+            .toList();
 
     for (String userId : allUserIds) {
       try {

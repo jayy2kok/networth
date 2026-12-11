@@ -20,4 +20,7 @@ public interface NewsArticleRepository extends MongoRepository<NewsArticleDocume
 
   /** Deletes expired, unpinned articles and returns the count. */
   long deleteByPinnedFalseAndExpiresAtBefore(Instant cutoff);
+
+  /** Deletes all news articles for a user. */
+  void deleteByUserId(String userId);
 }
