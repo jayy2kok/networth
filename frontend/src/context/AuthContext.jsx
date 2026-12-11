@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom'
 import api, { clearStoredToken, getStoredToken, setStoredToken } from '../services/api'
 import * as authApi from '../services/auth'
+import { resetFinancialData } from '../hooks/useSharedFinancialData'
 
 const AuthContext = createContext(null)
 
@@ -43,6 +44,7 @@ export function AuthProvider({ children }) {
 
   const loginWithCode = useCallback(
     async code => {
+      resetFinancialData()
       const data = await authApi.exchangeCode(code)
       if (data?.token) {
         setStoredToken(data.token)
@@ -57,6 +59,20 @@ export function AuthProvider({ children }) {
     [reloadUser],
   )
 
+  const loginAsDemo = useCallback(async () => {
+    resetFinancialData()
+    const data = await authApi.loginDemo()
+    if (data?.token) {
+      setStoredToken(data.token)
+      setHasToken(true)
+    }
+    if (data?.user) {
+      setUser(data.user)
+      return data.user
+    }
+    return reloadUser()
+  }, [reloadUser])
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout()
@@ -66,6 +82,7 @@ export function AuthProvider({ children }) {
     clearStoredToken()
     setHasToken(false)
     setUser(null)
+    resetFinancialData()
     navigate('/login', { replace: true })
   }, [navigate])
 
@@ -74,12 +91,14 @@ export function AuthProvider({ children }) {
       user,
       loading,
       isAuthenticated: Boolean(user),
+      isDemo: Boolean(user?.demo),
       hasToken,
       loginWithCode,
+      loginAsDemo,
       logout,
       reloadUser,
     }),
-    [user, loading, hasToken, loginWithCode, logout, reloadUser],
+    [user, loading, hasToken, loginWithCode, loginAsDemo, logout, reloadUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -13,6 +13,7 @@ import {
   useToast,
 } from '../components'
 import { relativeTime } from '../components/domain/formatDates'
+import { useAuth } from '../context/AuthContext'
 import { getNews, refreshNews, setPinned } from '../services/news'
 import { weightText } from '../components/domain/NewsCard'
 import './NewsPage.css'
@@ -61,7 +62,7 @@ function matchesFilter(item, filter) {
   }
 }
 
-function AnalysisStatus({ item, retrying, onRetry }) {
+function AnalysisStatus({ item, retrying, onRetry, isDemo }) {
   switch (item.analysisStatus) {
     case 'PENDING':
       return (
@@ -86,7 +87,14 @@ function AnalysisStatus({ item, retrying, onRetry }) {
       return (
         <div className="news-detail__state news-detail__state--error" role="alert">
           <p>{item.errorMessage || 'Analysis failed for this article. Refresh to try again.'}</p>
-          <Button variant="secondary" size="sm" onClick={onRetry} loading={retrying}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onRetry}
+            loading={retrying}
+            disabled={isDemo}
+            title={isDemo ? 'Disabled in demo mode' : undefined}
+          >
             Retry analysis
           </Button>
         </div>
@@ -96,7 +104,7 @@ function AnalysisStatus({ item, retrying, onRetry }) {
   }
 }
 
-function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying }) {
+function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying, isDemo }) {
   const sentiment = SENTIMENTS[item.sentiment]
   const status = STATUS_META[item.analysisStatus]
 
@@ -136,7 +144,7 @@ function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying }) {
           ) : null}
         </div>
 
-        <AnalysisStatus item={item} retrying={retrying} onRetry={onRetry} />
+        <AnalysisStatus item={item} retrying={retrying} onRetry={onRetry} isDemo={isDemo} />
 
         {item.summary ? (
           <section className="news-detail__section">
@@ -207,6 +215,7 @@ function ArticleDetail({ item, onClose, onPin, pinning, onRetry, retrying }) {
 }
 
 export default function NewsPage() {
+  const { isDemo } = useAuth()
   const { toast } = useToast()
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
@@ -313,11 +322,23 @@ export default function NewsPage() {
           </div>
         </div>
         <div className="news-page__actions">
-          <Button onClick={handleRefresh} loading={refreshing}>
+          <Button
+            onClick={handleRefresh}
+            loading={refreshing}
+            disabled={isDemo}
+            title={isDemo ? 'Disabled in demo mode' : undefined}
+          >
             {refreshing ? 'Starting…' : 'Refresh'}
           </Button>
         </div>
       </div>
+
+      {isDemo ? (
+        <div className="demo-notice" role="note">
+          Live news refresh is disabled in demo mode. Preloaded portfolio signals can still be
+          filtered and pinned.
+        </div>
+      ) : null}
 
       <div className="news-page__filters">
         <FilterChipRow label="Filter news">
@@ -360,7 +381,12 @@ export default function NewsPage() {
             title="No signals yet"
             description="No signals yet. Refresh or check your feeds."
             action={
-              <Button onClick={handleRefresh} loading={refreshing}>
+              <Button
+                onClick={handleRefresh}
+                loading={refreshing}
+                disabled={isDemo}
+                title={isDemo ? 'Disabled in demo mode' : undefined}
+              >
                 Refresh news
               </Button>
             }
@@ -399,6 +425,7 @@ export default function NewsPage() {
           pinning={pinning}
           onRetry={handleRetryAnalysis}
           retrying={retrying}
+          isDemo={isDemo}
         />
       ) : null}
     </div>

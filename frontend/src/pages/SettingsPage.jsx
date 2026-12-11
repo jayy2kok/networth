@@ -322,6 +322,7 @@ function AppearanceSection({ reducedMotion, onReducedMotionChange }) {
 }
 
 function McpKeysSection() {
+  const { isDemo } = useAuth()
   const { toast } = useToast()
   const [keys, setKeys] = useState([])
   const [keysState, setKeysState] = useState('loading') // loading | ready | error
@@ -410,10 +411,21 @@ function McpKeysSection() {
             Read-only keys for MCP clients such as Hermes. The secret is shown once at creation.
           </div>
         </div>
-        <Button onClick={() => setCreateOpen(true)} disabled={keysState === 'error'}>
+        <Button
+          onClick={() => setCreateOpen(true)}
+          disabled={keysState === 'error' || isDemo}
+          title={isDemo ? 'Disabled in demo mode' : undefined}
+        >
           Create key
         </Button>
       </div>
+
+      {isDemo ? (
+        <div className="demo-notice" role="note">
+          MCP API key management is disabled in the demo account. Sign in with Google to create
+          keys.
+        </div>
+      ) : null}
 
       {keysState === 'loading' && (
         <div className="settings-key-loading" aria-hidden="true">
@@ -436,11 +448,17 @@ function McpKeysSection() {
           <EmptyState
             icon="◇"
             title="No API keys yet"
-            description="Create a key to connect an MCP client to your read-only financial data."
+            description={
+              isDemo
+                ? 'MCP API keys cannot be created in the demo account.'
+                : 'Create a key to connect an MCP client to your read-only financial data.'
+            }
             action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                Create key
-              </Button>
+              isDemo ? undefined : (
+                <Button size="sm" onClick={() => setCreateOpen(true)}>
+                  Create key
+                </Button>
+              )
             }
           />
         ) : (

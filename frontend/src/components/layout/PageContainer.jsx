@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom'
 import Navbar from './Navbar'
 import Sidebar, { NavIcon } from './Sidebar'
 import Modal from '../common/Modal'
+import Button from '../ui/Button'
 import Switch from '../ui/Switch'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../hooks/useTheme'
@@ -27,7 +28,7 @@ export default function PageContainer({ children }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const { pathname } = useLocation()
   const { isDark, toggleTheme } = useTheme()
-  const { user, hasToken, logout } = useAuth()
+  const { user, hasToken, isDemo, logout } = useAuth()
 
   // SPA navigations keep the previous scroll offset; start each route at the top.
   useEffect(() => {
@@ -44,6 +45,16 @@ export default function PageContainer({ children }) {
       <Sidebar />
       <div className="main-area">
         <Navbar />
+        {isDemo ? (
+          <div className="demo-banner" role="region" aria-label="Demo mode">
+            <span className="demo-banner__text">
+              Demo account — sample data resets on every deployment.
+            </span>
+            <Button variant="secondary" size="sm" className="demo-banner__action" onClick={logout}>
+              Sign in with Google
+            </Button>
+          </div>
+        ) : null}
         <main className="page-content">{children}</main>
       </div>
 

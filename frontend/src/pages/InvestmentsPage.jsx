@@ -19,6 +19,7 @@ import {
 import CasDropZone from '../components/common/CasDropZone'
 import TransactionHistoryModal from '../components/common/TransactionHistoryModal'
 import { groupTotals, holdingCurrentValue, holdingPnl } from '../components/domain/holdingMath'
+import { useAuth } from '../context/AuthContext'
 import useIsMobile from '../hooks/useIsMobile'
 import { useProfile } from '../hooks/useProfile'
 import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
@@ -147,6 +148,7 @@ function compareHoldings(first, second, sortBy, direction) {
 
 export default function InvestmentsPage() {
   const isMobile = useIsMobile()
+  const { isDemo } = useAuth()
   const { profile, loading, error, reload } = useProfile()
   const { toast } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -669,11 +671,17 @@ export default function InvestmentsPage() {
             variant="secondary"
             onClick={connectZerodha}
             loading={zerodhaBusy}
-            disabled={zerodhaBusy}
+            disabled={zerodhaBusy || isDemo}
+            title={isDemo ? 'Disabled in demo mode' : undefined}
           >
             Sync Zerodha
           </Button>
-          <Button variant="secondary" onClick={() => openCasImport(null)} disabled={casBusy}>
+          <Button
+            variant="secondary"
+            onClick={() => openCasImport(null)}
+            disabled={casBusy || isDemo}
+            title={isDemo ? 'Disabled in demo mode' : undefined}
+          >
             Import CAS PDF
           </Button>
           {hasCasInvestments ? (
@@ -681,13 +689,21 @@ export default function InvestmentsPage() {
               variant="ghost"
               onClick={handleRefreshNav}
               loading={refreshing}
-              disabled={refreshing}
+              disabled={refreshing || isDemo}
+              title={isDemo ? 'Disabled in demo mode' : undefined}
             >
               Refresh NAV
             </Button>
           ) : null}
         </div>
       </div>
+
+      {isDemo ? (
+        <div className="demo-notice" role="note">
+          Zerodha sync and CAS PDF import are disabled in demo mode. Manual holdings CRUD is
+          enabled.
+        </div>
+      ) : null}
 
       {hasPortfolio ? (
         <div className="investments-metrics">
@@ -924,10 +940,21 @@ export default function InvestmentsPage() {
             action={
               <div className="investments-empty__actions">
                 <Button onClick={openAdd}>Add holding</Button>
-                <Button variant="secondary" onClick={connectZerodha} loading={zerodhaBusy}>
+                <Button
+                  variant="secondary"
+                  onClick={connectZerodha}
+                  loading={zerodhaBusy}
+                  disabled={zerodhaBusy || isDemo}
+                  title={isDemo ? 'Disabled in demo mode' : undefined}
+                >
                   Sync Zerodha
                 </Button>
-                <Button variant="secondary" onClick={() => openCasImport(null)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => openCasImport(null)}
+                  disabled={isDemo}
+                  title={isDemo ? 'Disabled in demo mode' : undefined}
+                >
                   Import CAS PDF
                 </Button>
               </div>

@@ -9,3 +9,30 @@
   top: var(--space-5);
   right: var(--space-5);
 }
+
+/* "or" rule between Google and the demo account (design: §11.1 sign-in). */
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--text-label-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.auth-demo-btn {
+  width: 100%;
+  justify-content: center;
+  margin-top: var(--space-4);
+  padding: 0.75rem 1rem;
+}
