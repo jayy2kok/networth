@@ -454,12 +454,12 @@
 
 .holding-table th:nth-child(5),
 .holding-table td:nth-child(5) {
-  width: 10.5rem;
+  width: 13.5rem;
 }
 
 .holding-table th:nth-child(6),
 .holding-table td:nth-child(6) {
-  width: 12.5rem;
+  width: 9rem;
 }
 
 .holding-row__name {
@@ -496,7 +496,7 @@
 
 .holding-row__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: var(--space-1);
   justify-content: flex-end;
 }
@@ -590,13 +590,10 @@
   text-align: right;
 }
 
-/* Separate Category column on the desktop table (design.md §11.4). */
-.holding-row__category {
-  white-space: nowrap;
-}
-
+/* Separate Category column on the desktop table (design.md §11.4).
+   Wrap multi-tag rows inside the cell so badges never spill into Actions. */
 .holding-row__category .holding-row__tags {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .holding-row__category-empty {
@@ -630,13 +627,13 @@
 .holding-card__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
   grid-column: 1 / -1;
 }
 
 .holding-card__actions .btn {
   min-height: 44px;
-  flex: 1 1 auto;
 }
 
 /* ── Form modals ─────────────────────────────────────────────────────────── */

@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
+import { DeleteIconButton, EditIconButton, HistoryIconButton } from '../ui/ActionIcons'
 import Badge from '../ui/Badge'
-import Button from '../ui/Button'
 import useIsMobile from '../../hooks/useIsMobile'
 import { formatINR, formatPercent } from '../../utils/formatCurrency'
 import { holdingPnl, pnlTone } from './holdingMath'
@@ -48,42 +48,19 @@ function SourceAndTags({ holding, showCategories = true }) {
   )
 }
 
-function RowActions({ holding, isFund, size, onHistory, onEdit, onDelete }) {
+function RowActions({ holding, isFund, onHistory, onEdit, onDelete }) {
   const name = holding.name || 'this holding'
   return (
     <div className="holding-row__actions">
       {onHistory && isFund ? (
-        <Button
-          type="button"
-          size={size}
-          variant="ghost"
+        <HistoryIconButton
+          label={`Transaction history for ${name}`}
           onClick={() => onHistory(holding)}
-          aria-label={`Transaction history for ${name}`}
-        >
-          History
-        </Button>
+        />
       ) : null}
-      {onEdit ? (
-        <Button
-          type="button"
-          size={size}
-          variant="ghost"
-          onClick={() => onEdit(holding)}
-          aria-label={`Edit ${name}`}
-        >
-          Edit
-        </Button>
-      ) : null}
+      {onEdit ? <EditIconButton label={`Edit ${name}`} onClick={() => onEdit(holding)} /> : null}
       {onDelete ? (
-        <Button
-          type="button"
-          size={size}
-          variant="ghost"
-          onClick={() => onDelete(holding)}
-          aria-label={`Delete ${name}`}
-        >
-          Delete
-        </Button>
+        <DeleteIconButton label={`Delete ${name}`} onClick={() => onDelete(holding)} />
       ) : null}
     </div>
   )
@@ -202,7 +179,6 @@ export default function HoldingRow({ holding, variant, onHistory, onEdit, onDele
         <RowActions
           holding={holding}
           isFund={isFund}
-          size="sm"
           onHistory={onHistory}
           onEdit={onEdit}
           onDelete={onDelete}

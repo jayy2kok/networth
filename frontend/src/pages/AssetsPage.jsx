@@ -11,6 +11,8 @@ import {
   ErrorState,
   Skeleton,
   Button,
+  EditIconButton,
+  DeleteIconButton,
   useToast,
 } from '../components'
 import { useProfile } from '../hooks/useProfile'
@@ -20,7 +22,6 @@ import { formatINR, formatPercent } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
 import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
-import { ActionMenu } from './BudgetPage'
 import './AssetsPage.css'
 
 const TABS = [
@@ -220,16 +221,8 @@ export default function AssetsPage() {
       align: 'right',
       render: asset => (
         <div className="actions-cell">
-          <ActionMenu
-            triggerText="⋯"
-            triggerAriaLabel={`Actions for ${asset.name}`}
-            triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-            menuLabel={`Actions for ${asset.name}`}
-            items={[
-              { label: 'Edit', onSelect: () => openEdit(asset) },
-              { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
-            ]}
-          />
+          <EditIconButton label={`Edit ${asset.name}`} onClick={() => openEdit(asset)} />
+          <DeleteIconButton label={`Delete ${asset.name}`} onClick={() => setDeleting(asset)} />
         </div>
       ),
     },
@@ -332,16 +325,13 @@ export default function AssetsPage() {
                 }
                 summaryRight={<span className="assets-accordion-amount">{formatINR(current)}</span>}
                 actions={
-                  <ActionMenu
-                    triggerText="⋯"
-                    triggerAriaLabel={`Actions for ${asset.name}`}
-                    triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-                    menuLabel={`Actions for ${asset.name}`}
-                    items={[
-                      { label: 'Edit', onSelect: () => openEdit(asset) },
-                      { label: 'Delete', danger: true, onSelect: () => setDeleting(asset) },
-                    ]}
-                  />
+                  <>
+                    <EditIconButton label={`Edit ${asset.name}`} onClick={() => openEdit(asset)} />
+                    <DeleteIconButton
+                      label={`Delete ${asset.name}`}
+                      onClick={() => setDeleting(asset)}
+                    />
+                  </>
                 }
               >
                 <span className="accordion-detail-label">Acquisition cost</span>

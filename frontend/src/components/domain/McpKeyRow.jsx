@@ -1,3 +1,4 @@
+import { DeleteIconButton } from '../ui/ActionIcons'
 import Badge from '../ui/Badge'
 import Button from '../ui/Button'
 import { formatDay } from './formatDates'
@@ -52,15 +53,12 @@ export default function McpKeyRow({
       </div>
 
       {revoked ? (
-        <Button
-          variant="secondary"
-          size="sm"
+        <DeleteIconButton
+          label={`Delete ${apiKey.label}`}
           onClick={() => onDelete?.(apiKey)}
           disabled={deleting || !onDelete}
           loading={deleting}
-        >
-          Delete
-        </Button>
+        />
       ) : (
         <Button
           variant="danger"

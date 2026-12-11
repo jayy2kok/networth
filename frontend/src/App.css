@@ -1109,6 +1109,18 @@ h4 {
   padding: 0;
 }
 
+.btn-sm.btn-icon {
+  width: 32px;
+  min-width: 32px;
+}
+
+.btn-icon--danger:hover:not(:disabled),
+.btn-icon--danger:focus-visible:not(:disabled) {
+  color: var(--color-negative);
+  border-color: color-mix(in srgb, var(--color-negative) 45%, var(--color-border));
+  background: var(--color-negative-soft);
+}
+
 /* Loading state — spinner inherits the button's text colour. */
 .btn .spinner {
   width: 16px;
@@ -3155,6 +3167,11 @@ html[data-reduced-motion='true'] *::after {
   .btn-sm {
     min-width: var(--tap-target);
     min-height: var(--tap-target);
+  }
+
+  .btn-sm.btn-icon {
+    width: var(--tap-target);
+    height: var(--tap-target);
   }
 
   .toast__close {

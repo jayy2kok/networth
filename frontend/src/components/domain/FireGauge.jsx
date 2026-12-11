@@ -1,4 +1,4 @@
-import Button from '../ui/Button'
+import { EditIconButton } from '../ui/ActionIcons'
 import { formatINR } from '../../utils/formatCurrency'
 import './domain.css'
 
@@ -118,9 +118,11 @@ export default function FireGauge({
           Age {currentAge ?? '—'} · Retire at {retirementAge ?? '—'}
         </span>
         {onEditRetirement ? (
-          <Button type="button" variant="ghost" size="sm" onClick={onEditRetirement}>
-            Edit
-          </Button>
+          <EditIconButton
+            label="Edit retirement settings"
+            title="Edit retirement settings"
+            onClick={onEditRetirement}
+          />
         ) : null}
       </div>
     </div>

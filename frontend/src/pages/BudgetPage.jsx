@@ -3,6 +3,8 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  DeleteIconButton,
+  EditIconButton,
   EmptyState,
   ErrorState,
   ExpenseFormModal,
@@ -96,10 +98,10 @@ function savingsTone(savingsRate) {
 }
 
 /**
- * ActionMenu — button + keyboard-reachable menu used for the entry chooser and
- * per-row edit/delete actions (design.md §11.6).
+ * ActionMenu — button + keyboard-reachable menu used for the entry chooser
+ * (design.md §11.6).
  */
-export function ActionMenu({
+function ActionMenu({
   triggerText,
   triggerAriaLabel,
   triggerClassName = 'btn btn-secondary btn-sm',
@@ -540,16 +542,14 @@ export default function BudgetPage() {
                   }
                   actions={
                     <>
-                      <Button variant="ghost" size="sm" onClick={() => openExpenseForm(expense)}>
-                        Edit
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
+                      <EditIconButton
+                        label={`Edit ${expense.name}`}
+                        onClick={() => openExpenseForm(expense)}
+                      />
+                      <DeleteIconButton
+                        label={`Delete ${expense.name}`}
                         onClick={() => setConfirming({ type: 'expense', item: expense })}
-                      >
-                        Delete
-                      </Button>
+                      />
                     </>
                   }
                 >
@@ -605,20 +605,16 @@ export default function BudgetPage() {
                       <span className="budget-frequency">{frequencyLabel(expense.frequency)}</span>
                     </td>
                     <td data-label="" className="budget-table__actions">
-                      <ActionMenu
-                        triggerText="⋯"
-                        triggerAriaLabel={`Actions for ${expense.name}`}
-                        triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-                        menuLabel={`Actions for ${expense.name}`}
-                        items={[
-                          { label: 'Edit', onSelect: () => openExpenseForm(expense) },
-                          {
-                            label: 'Delete',
-                            danger: true,
-                            onSelect: () => setConfirming({ type: 'expense', item: expense }),
-                          },
-                        ]}
-                      />
+                      <div className="actions-cell">
+                        <EditIconButton
+                          label={`Edit ${expense.name}`}
+                          onClick={() => openExpenseForm(expense)}
+                        />
+                        <DeleteIconButton
+                          label={`Delete ${expense.name}`}
+                          onClick={() => setConfirming({ type: 'expense', item: expense })}
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -659,16 +655,14 @@ export default function BudgetPage() {
                 summaryRight={<span className="text-gain">{incomeAmountFor(income)}</span>}
                 actions={
                   <>
-                    <Button variant="ghost" size="sm" onClick={() => openIncomeForm(income)}>
-                      Edit
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="sm"
+                    <EditIconButton
+                      label={`Edit ${SOURCE_LABELS[income.source] || income.source} income`}
+                      onClick={() => openIncomeForm(income)}
+                    />
+                    <DeleteIconButton
+                      label={`Delete ${SOURCE_LABELS[income.source] || income.source} income`}
                       onClick={() => setConfirming({ type: 'income', item: income })}
-                    >
-                      Delete
-                    </Button>
+                    />
                   </>
                 }
               >
@@ -714,20 +708,16 @@ export default function BudgetPage() {
                     <span className="budget-frequency">{frequencyLabel(income.frequency)}</span>
                   </td>
                   <td data-label="" className="budget-table__actions">
-                    <ActionMenu
-                      triggerText="⋯"
-                      triggerAriaLabel={`Actions for ${SOURCE_LABELS[income.source] || income.source} income`}
-                      triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-                      menuLabel={`Actions for ${SOURCE_LABELS[income.source] || income.source} income`}
-                      items={[
-                        { label: 'Edit', onSelect: () => openIncomeForm(income) },
-                        {
-                          label: 'Delete',
-                          danger: true,
-                          onSelect: () => setConfirming({ type: 'income', item: income }),
-                        },
-                      ]}
-                    />
+                    <div className="actions-cell">
+                      <EditIconButton
+                        label={`Edit ${SOURCE_LABELS[income.source] || income.source} income`}
+                        onClick={() => openIncomeForm(income)}
+                      />
+                      <DeleteIconButton
+                        label={`Delete ${SOURCE_LABELS[income.source] || income.source} income`}
+                        onClick={() => setConfirming({ type: 'income', item: income })}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

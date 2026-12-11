@@ -11,6 +11,8 @@ import {
   ErrorState,
   Skeleton,
   Button,
+  EditIconButton,
+  DeleteIconButton,
   Tooltip,
   useToast,
 } from '../components'
@@ -20,7 +22,6 @@ import { formatINR } from '../utils/formatCurrency'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
 import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
-import { ActionMenu } from './BudgetPage'
 import './LiabilitiesPage.css'
 
 const TABS = [
@@ -203,15 +204,10 @@ export default function LiabilitiesPage() {
       align: 'right',
       render: liability => (
         <div className="actions-cell">
-          <ActionMenu
-            triggerText="⋯"
-            triggerAriaLabel={`Actions for ${liability.name}`}
-            triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-            menuLabel={`Actions for ${liability.name}`}
-            items={[
-              { label: 'Edit', onSelect: () => openEdit(liability) },
-              { label: 'Delete', danger: true, onSelect: () => setDeleting(liability) },
-            ]}
+          <EditIconButton label={`Edit ${liability.name}`} onClick={() => openEdit(liability)} />
+          <DeleteIconButton
+            label={`Delete ${liability.name}`}
+            onClick={() => setDeleting(liability)}
           />
         </div>
       ),
@@ -301,16 +297,16 @@ export default function LiabilitiesPage() {
                 <span className="text-loss">{formatINR(liability.outstandingAmount)}</span>
               }
               actions={
-                <ActionMenu
-                  triggerText="⋯"
-                  triggerAriaLabel={`Actions for ${liability.name}`}
-                  triggerClassName="btn btn-secondary btn-sm budget-row-menu__trigger"
-                  menuLabel={`Actions for ${liability.name}`}
-                  items={[
-                    { label: 'Edit', onSelect: () => openEdit(liability) },
-                    { label: 'Delete', danger: true, onSelect: () => setDeleting(liability) },
-                  ]}
-                />
+                <>
+                  <EditIconButton
+                    label={`Edit ${liability.name}`}
+                    onClick={() => openEdit(liability)}
+                  />
+                  <DeleteIconButton
+                    label={`Delete ${liability.name}`}
+                    onClick={() => setDeleting(liability)}
+                  />
+                </>
               }
             >
               <span className="accordion-detail-label">Outstanding</span>
