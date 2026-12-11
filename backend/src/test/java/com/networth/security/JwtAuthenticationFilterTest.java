@@ -32,10 +32,25 @@ class JwtAuthenticationFilterTest {
             new MockHttpServletResponse(),
             (req, res) -> {
               assertEquals("user-42", req.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR));
+              assertEquals(false, req.getAttribute(AuthConstants.IS_DEMO_USER_ATTR));
               assertNotNull(SecurityContextHolder.getContext().getAuthentication());
               assertEquals(
                   "user-42", SecurityContextHolder.getContext().getAuthentication().getName());
             });
+  }
+
+  @Test
+  void demoBearerTokenSetsDemoRequestAttribute() throws Exception {
+    JwtService jwtService = new JwtService(SECRET, 86_400_000);
+    String token = jwtService.generateToken("demo-id", "demo@networth.local", true);
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader("Authorization", "Bearer " + token);
+
+    new JwtAuthenticationFilter(jwtService)
+        .doFilter(
+            request,
+            new MockHttpServletResponse(),
+            (req, res) -> assertEquals(true, req.getAttribute(AuthConstants.IS_DEMO_USER_ATTR)));
   }
 
   @Test

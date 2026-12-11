@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
   }
 
+  /** Handles restricted demo-account actions with HTTP 403. */
+  @ExceptionHandler(DemoModeException.class)
+  public ResponseEntity<Map<String, String>> handleDemoMode(DemoModeException ex) {
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+  }
+
   /** Handles bean validation failures with HTTP 400. */
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {

@@ -9,6 +9,7 @@ import com.networth.service.ZerodhaService;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 class ZerodhaControllerTest {
   private static final String DEFAULT_FRONTEND = "https://networth.vercel.app";
@@ -22,7 +23,7 @@ class ZerodhaControllerTest {
   void loginResponseIncludesConfiguredAndUrl() {
     when(service.getLoginUrl()).thenReturn("https://kite.example/login");
 
-    var response = controller.loginUrl();
+    var response = controller.loginUrl(new MockHttpServletRequest());
 
     assertEquals(true, response.get("configured"));
     assertEquals("https://kite.example/login", response.get("loginUrl"));

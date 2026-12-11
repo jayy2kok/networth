@@ -638,6 +638,58 @@ h4 {
   overflow-x: clip;
 }
 
+/* ── Demo mode banner — shown when the public demo account is active ─────── */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-6);
+  background: color-mix(in srgb, var(--color-info) 10%, var(--color-surface-card));
+  border-bottom: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-info);
+  color: var(--color-text-primary);
+  font-size: var(--text-body-sm);
+  line-height: 1.4;
+}
+
+.demo-banner__text {
+  font-weight: 500;
+}
+
+.demo-banner__action {
+  flex-shrink: 0;
+}
+
+/* Inline "disabled in demo mode" notice used inside page headers/toolbars. */
+.demo-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--color-info) 30%, var(--color-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-info) 8%, var(--color-surface-card));
+  color: var(--color-text-primary);
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
+}
+
+@media (max-width: 767px) {
+  .demo-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .demo-banner__action {
+    width: 100%;
+  }
+}
+
 /* ── Navbar — sticky top bar (design.md §6) ──────────────────────────────── */
 .navbar {
   position: sticky;

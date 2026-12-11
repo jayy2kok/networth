@@ -10,6 +10,7 @@ import { getProfile } from '../services/profile'
 let state = { profile: null, loading: true, error: null }
 const listeners = new Set()
 let inflight = null
+let generation = 0
 
 function emit() {
   listeners.forEach(listener => listener())
@@ -22,12 +23,17 @@ function setState(patch) {
 
 function load() {
   if (inflight) return inflight
+  const current = generation
   setState({ loading: true, error: null })
   inflight = getProfile()
-    .then(data => setState({ profile: data, loading: false }))
-    .catch(e => setState({ error: e.message, loading: false }))
+    .then(data => {
+      if (current === generation) setState({ profile: data, loading: false })
+    })
+    .catch(e => {
+      if (current === generation) setState({ error: e.message, loading: false })
+    })
     .finally(() => {
-      inflight = null
+      if (current === generation) inflight = null
     })
   return inflight
 }
@@ -35,6 +41,18 @@ function load() {
 /** Module-level refetch — callable from invalidateFinancialData(). */
 export function reloadProfile() {
   return load()
+}
+
+/**
+ * Drop the cached profile when the session changes (demo ↔ Google sign-in)
+ * so the next consumer loads fresh data instead of flashing the old account's
+ * values. Bumping `generation` makes any in-flight response a no-op.
+ */
+export function resetProfile() {
+  generation += 1
+  inflight = null
+  state = { profile: null, loading: true, error: null }
+  emit()
 }
 
 function subscribe(listener) {

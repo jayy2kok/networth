@@ -32,10 +32,16 @@ public class JwtService {
 
   /** Issues a signed token for the given user. */
   public String generateToken(String userId, String email) {
+    return generateToken(userId, email, false);
+  }
+
+  /** Issues a signed token for the given user, flagging demo sessions with a {@code demo} claim. */
+  public String generateToken(String userId, String email, boolean demo) {
     Instant issuedAt = Instant.now();
     return Jwts.builder()
         .subject(userId)
         .claim("email", email)
+        .claim("demo", demo)
         .issuedAt(Date.from(issuedAt))
         .expiration(Date.from(issuedAt.plusMillis(expirationMillis)))
         .signWith(signingKey, Jwts.SIG.HS256)
@@ -51,12 +57,19 @@ public class JwtService {
       if (userId == null || userId.isBlank()) {
         return Optional.empty();
       }
-      return Optional.of(new JwtPrincipal(userId, claims.get("email", String.class)));
+      boolean demo = Boolean.TRUE.equals(claims.get("demo", Boolean.class));
+      return Optional.of(new JwtPrincipal(userId, claims.get("email", String.class), demo));
     } catch (JwtException | IllegalArgumentException exception) {
       return Optional.empty();
     }
   }
 
   /** Authenticated identity carried by a validated JWT. */
-  public record JwtPrincipal(String userId, String email) {}
+  public record JwtPrincipal(String userId, String email, boolean demo) {
+
+    /** Creates a non-demo principal for callers that do not track the demo flag. */
+    public JwtPrincipal(String userId, String email) {
+      this(userId, email, false);
+    }
+  }
 }

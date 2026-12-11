@@ -18,6 +18,7 @@ erDiagram
         string firstName
         string lastName
         string avatarUrl
+        boolean demo "derived: googleId == 'demo-account' (@JsonProperty demo, not stored)"
         object settings "UserSettingsDocument (embedded)"
         datetime createdAt
         datetime updatedAt
@@ -188,6 +189,13 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 - **Currency**: monetary fields normally carry an INR equivalent (`*INR`). Where FX is
   unavailable the original value is used (INR column) — see
   [requirements.md](requirements.md) DATA-7 for the mixed-currency caveat.
+- **Demo account**: the `demo` property on `USERS` is **derived**, not stored —
+  `UserDocument.isDemo()` returns `googleId == "demo-account"` and serializes as `demo`
+  (`@JsonProperty`). `DemoDataSeeder` (startup `ApplicationRunner`, gated by
+  `DEMO_AUTH_ENABLED`) resets every `demo-account`-scoped document — the user row (MongoDB id
+  preserved), its `financial_profiles` profile, `snapshots`, `mutual_fund_transactions`,
+  `news_articles`, and `mcp_api_keys` — back to the canonical sample dataset on every
+  deployment, so anonymous visitors always start clean.
 
 ## 4. Indexes
 

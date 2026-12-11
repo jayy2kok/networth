@@ -45,6 +45,7 @@ services:
       # Comma-separated Google email allowlist; blank means any verified Google account.
       AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
       MIGRATE_DUMMY_USER_EMAIL: ${MIGRATE_DUMMY_USER_EMAIL:-}
+      DEMO_AUTH_ENABLED: ${DEMO_AUTH_ENABLED:-true}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the Coolify environment}
       KITE_API_KEY: ${KITE_API_KEY:-}
       KITE_API_SECRET: ${KITE_API_SECRET:-}

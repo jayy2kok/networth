@@ -385,6 +385,16 @@ message area, theme toggle, footer "Single-owner, self-hosted". States: idle, re
 `error=not_allowed` ("This Google account is not on the allowlist"), OAuth failure, network
 error. Both themes.
 
+Demo Account (implemented): when `GET /api/auth/config` returns `demoEnabled: true`, the card
+shows a **"Try Demo Account"** button separated by an **"or" divider** below the Google button.
+Clicking it calls `POST /api/auth/demo` (no auth), exchanges the returned demo JWT for a
+session, and redirects into the app. The "Try Demo Account" button and divider are hidden when
+the `demoEnabled` toggle is `false` (visibility gated by `GET /api/auth/config`, enabled via
+`DEMO_AUTH_ENABLED`). While signed in as the demo persona, an in-app **`.demo-banner`** sits at
+the top of the layout ("Demo account — sample data resets on every deployment.") and the restricted
+actions (news refresh, MCP keys, Zerodha sync, CAS import) disable with inline notices alongside
+403 backend enforcement.
+
 ### 11.2 `/auth/callback` — One-time code exchange
 
 Minimal full-screen loader: brand mark, "Securing your session…", spinner. On failure, show

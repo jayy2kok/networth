@@ -11,6 +11,7 @@ import { getDashboardSummary } from '../services/dashboard'
 let state = { summary: null, loading: true, error: null }
 const listeners = new Set()
 let inflight = null
+let generation = 0
 
 function emit() {
   listeners.forEach(listener => listener())
@@ -23,12 +24,17 @@ function setState(patch) {
 
 function load() {
   if (inflight) return inflight
+  const current = generation
   setState({ loading: true, error: null })
   inflight = getDashboardSummary()
-    .then(data => setState({ summary: data, loading: false }))
-    .catch(e => setState({ error: e.message, loading: false }))
+    .then(data => {
+      if (current === generation) setState({ summary: data, loading: false })
+    })
+    .catch(e => {
+      if (current === generation) setState({ error: e.message, loading: false })
+    })
     .finally(() => {
-      inflight = null
+      if (current === generation) inflight = null
     })
   return inflight
 }
@@ -36,6 +42,18 @@ function load() {
 /** Module-level refetch — callable from invalidateFinancialData(). */
 export function reloadDashboard() {
   return load()
+}
+
+/**
+ * Drop the cached summary when the session changes (demo ↔ Google sign-in)
+ * so the next consumer loads fresh data instead of flashing the old account's
+ * values. Bumping `generation` makes any in-flight response a no-op.
+ */
+export function resetDashboard() {
+  generation += 1
+  inflight = null
+  state = { summary: null, loading: true, error: null }
+  emit()
 }
 
 function subscribe(listener) {

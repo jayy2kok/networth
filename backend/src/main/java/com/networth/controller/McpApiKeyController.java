@@ -2,6 +2,7 @@ package com.networth.controller;
 
 import com.networth.model.document.McpApiKeyDocument;
 import com.networth.security.AuthConstants;
+import com.networth.security.DemoActionGuard;
 import com.networth.service.McpApiKeyService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -45,6 +46,7 @@ public class McpApiKeyController {
   @Operation(operationId = "createMcpApiKey", summary = "Create a show-once MCP API key")
   public ResponseEntity<CreatedKeyResponse> create(
       HttpServletRequest request, @Valid @RequestBody CreateKeyRequest body) {
+    DemoActionGuard.rejectIfDemo(request, "MCP API key management is disabled in demo mode");
     McpApiKeyService.CreatedKey created =
         service.create(userId(request), body.label(), body.scopes(), body.expiresAt());
     return ResponseEntity.status(HttpStatus.CREATED)
@@ -70,6 +72,7 @@ public class McpApiKeyController {
       HttpServletRequest request,
       @PathVariable String id,
       @RequestParam(name = "permanent", defaultValue = "false") boolean permanent) {
+    DemoActionGuard.rejectIfDemo(request, "MCP API key management is disabled in demo mode");
     if (permanent) {
       service.deleteRevoked(userId(request), id);
     } else {

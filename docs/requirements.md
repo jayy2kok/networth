@@ -24,6 +24,7 @@ and automated portfolio-news monitoring.
 | AUTH-4 | One-time migration of the seeded `dummy-local-dev` user to the real Google identity (`MIGRATE_DUMMY_USER_EMAIL`) preserving all linked records. | ✅ |
 | AUTH-5 | Dev profile bypass: `dev` Spring profile permits all requests and seeds a dummy user; production (`prod`) never runs it. | ✅ |
 | AUTH-6 | Logout endpoint clearing client token. | ✅ |
+| AUTH-7 | Public Demo Account: `POST /api/auth/demo` (no auth) returns a demo-scoped JWT for the canonical sample persona; `GET /api/auth/config` (no auth) exposes the `demoEnabled` toggle (`DEMO_AUTH_ENABLED`, default true); demo user data is reset to the canonical sample dataset on every backend startup; demo mode blocks external/costly/credential actions — news refresh, MCP API key create/revoke, Zerodha login/sync, and CAS import/NAV refresh — with HTTP 403 while standard CRUD and read endpoints stay enabled. | ✅ |
 
 ### 2.2 Financial Data Management (CRUD)
 

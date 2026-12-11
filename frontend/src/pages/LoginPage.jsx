@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { getBackendOrigin } from '../services/api'
+import * as authApi from '../services/auth'
 import { useTheme } from '../hooks/useTheme'
 import { Button } from '../components'
 import './LoginPage.css'
@@ -44,15 +45,35 @@ function GoogleIcon() {
 }
 
 export default function LoginPage() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, loginAsDemo } = useAuth()
   const [searchParams] = useSearchParams()
   const location = useLocation()
   const { isDark, toggleTheme } = useTheme()
   const [redirecting, setRedirecting] = useState(false)
   const [networkError, setNetworkError] = useState(false)
+  const [demoEnabled, setDemoEnabled] = useState(false)
+  const [demoLoading, setDemoLoading] = useState(false)
+  const [demoError, setDemoError] = useState(null)
   const fallbackTimer = useRef(null)
 
   useEffect(() => () => clearTimeout(fallbackTimer.current), [])
+
+  // Ask the backend whether the public demo account is available. Hide the
+  // button on any failure or when the deployment has it turned off.
+  useEffect(() => {
+    let cancelled = false
+    authApi
+      .getAuthConfig()
+      .then(config => {
+        if (!cancelled) setDemoEnabled(Boolean(config?.demoEnabled))
+      })
+      .catch(() => {
+        if (!cancelled) setDemoEnabled(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   if (loading) {
     return (
@@ -70,15 +91,34 @@ export default function LoginPage() {
   }
 
   const oauthError = searchParams.get('error')
-  const errorMessage = networkError
-    ? 'Could not reach the sign-in server. Check your connection and try again.'
-    : oauthError
-      ? ERROR_MESSAGES[oauthError] || `Sign-in failed (${oauthError}).`
-      : null
+  const errorMessage =
+    demoError ||
+    (networkError
+      ? 'Could not reach the sign-in server. Check your connection and try again.'
+      : oauthError
+        ? ERROR_MESSAGES[oauthError] || `Sign-in failed (${oauthError}).`
+        : null)
+
+  const startDemoLogin = async () => {
+    setDemoLoading(true)
+    setDemoError(null)
+    setNetworkError(false)
+    try {
+      await loginAsDemo()
+    } catch (demoLoginError) {
+      setDemoError(
+        demoLoginError.response?.data?.error ||
+          'Could not start the demo session. Please try again.',
+      )
+    } finally {
+      setDemoLoading(false)
+    }
+  }
 
   const startGoogleSignIn = () => {
     setRedirecting(true)
     setNetworkError(false)
+    setDemoError(null)
     clearTimeout(fallbackTimer.current)
     fallbackTimer.current = setTimeout(() => {
       setRedirecting(false)
@@ -126,7 +166,28 @@ export default function LoginPage() {
           {redirecting ? 'Redirecting…' : 'Continue with Google'}
         </Button>
 
-        <p className="auth-note">Only authorised Google accounts can access this deployment.</p>
+        {demoEnabled ? (
+          <>
+            <div className="auth-divider" role="separator" aria-label="or">
+              <span aria-hidden="true">or</span>
+            </div>
+            <Button
+              variant="secondary"
+              className="auth-demo-btn"
+              onClick={startDemoLogin}
+              loading={demoLoading}
+              disabled={redirecting || demoLoading}
+            >
+              Try Demo Account
+            </Button>
+          </>
+        ) : null}
+
+        <p className="auth-note">
+          {demoEnabled
+            ? 'Explore with sample data (resets on every deployment), or sign in with an authorised Google account.'
+            : 'Only authorised Google accounts can access this deployment.'}
+        </p>
       </div>
     </div>
   )
