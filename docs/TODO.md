@@ -90,6 +90,23 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 - [x] New-user usability pass (`docs/plans/user-test-ut-pass-1.md`): F1–F12 plus polish/copy items fixed and re-verified live at 1440/768/375 in both themes (2026-12-07)
 - N/A Mobile emulator `Pixel_9a_jayraj`: this milestone is the web UI; no Flutter client changes were made.
 
+### 7. Public Demo Account — ✅ implemented & verified
+
+Anonymous visitors can explore the app from the canonical §16 sample persona without Google
+sign-in. Backend, frontend, Coolify env wiring, living docs, and live E2E verification are
+complete.
+
+- [x] OpenAPI: `demo` on `UserProfile`, `AuthConfigResponse`, public `GET /api/auth/config` + `POST /api/auth/demo`
+- [x] Demo JWT (`demo` claim) + `isDemoUser` request attribute; standard CRUD/read endpoints enabled for demo
+- [x] `DemoDataSeeder` resets the `demo-account` dataset on every startup (id preserved); `ensureSeeded()`/`resetDemoData()` `synchronized`
+- [x] Demo-mode 403 guards: news refresh, MCP key create/revoke, Zerodha login/sync, CAS import/NAV refresh (`DemoModeException` → 403)
+- [x] `SampleDatasetFactory` shared by dev seed and demo seed, including 4 aligned sample news articles
+- [x] Schedulers (`NewsScheduler`, `SnapshotService`) skip the demo user
+- [x] Tests: `SecurityIntegrationTest` demo flow/403/reset coverage + `DemoDisabledIntegrationTest`; backend `mvn clean compile checkstyle:check test` → 68 tests passing, 0 violations
+- [x] Frontend: "Try Demo Account" button on `/login`, `.demo-banner` with "Sign in with Google", disabled restricted actions + inline notices, and store resets on session switch
+- [x] Deploy: `DEMO_AUTH_ENABLED` env wired in `deploy/coolify/docker-compose.yml` and `docker-compose.yml`
+- [x] E2E verification: verified `/login`, demo sign-in, interactive holding CRUD, news pinning, 403 guards, backend restart reset back to ₹1,48,60,000, and demo sign-out
+
 ## Cross-cutting / quality debt
 
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
@@ -106,6 +123,7 @@ final tokens, shape language, metric-honesty rules, and canonical sample data.
 
 ## Recently completed (for history)
 
+- ✅ Public Demo Account: `/api/auth/config`, `/api/auth/demo`, startup dataset reset, demo-mode 403 guards, `/login` demo button + `.demo-banner`, and E2E verification (2026-12)
 - ✅ Production deployment live & E2E verified: Vercel UI + Coolify (Oracle ARM64) backend/sidecar/mcp-server + Atlas; OAuth sign-in, CORS, CAS upload confirmed (2026-12)
 - ✅ Zerodha sync E2E verified against a real Kite login
 - ✅ Real Google OAuth2 login replacing the dummy-user-only design; dev profile retains the seeded dummy user

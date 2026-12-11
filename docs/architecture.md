@@ -160,12 +160,28 @@ sequenceDiagram
     BE-->>FE: { token (JWT, 24 h), user }
     FE->>BE: API calls with Authorization: Bearer <JWT>
     BE->>BE: JwtAuthenticationFilter → CURRENT_USER_ID_ATTR
+    Note over FE,BE: Demo login (no Google)
+    FE->>BE: GET /api/auth/config → { demoEnabled }
+    FE->>BE: POST /api/auth/demo (no auth)
+    BE->>BE: DemoDataSeeder.ensureSeeded() (resets demo-account to canonical data)
+    BE-->>FE: { token (JWT, 24 h, demo flag), user }
+    FE->>BE: API calls with Authorization: Bearer <demo JWT>
+    BE->>BE: JwtAuthenticationFilter → CURRENT_USER_ID_ATTR + isDemoUser
+    Note over BE: 403 guard on restricted actions when isDemoUser
 ```
 
 Key properties:
 
 - **Stateless**: signed cookie carries OAuth state (no HTTP session); JWT carries `sub`=userId
-  and email; `SecurityContext` is populated per request.
+  , `email`, and a `demo` claim; `SecurityContext` is populated per request.
+- **Demo Account**: `GET /api/auth/config` (public) reports the `demoEnabled` toggle
+  (`DEMO_AUTH_ENABLED`, default true); `POST /api/auth/demo` (public) returns a demo-scoped
+  JWT for the canonical sample persona. `DemoDataSeeder` (`@Order(10)` `ApplicationRunner`)
+  resets the `demo-account` user to the canonical sample dataset on every startup (preserving
+  its MongoDB id so issued demo JWTs stay valid), and `ensureSeeded()` races are excluded by
+  `synchronized`. The demo JWT authenticates all standard CRUD/read endpoints, but
+  `DemoActionGuard` blocks external/costly/credential actions (news refresh, MCP API key
+  create/revoke, Zerodha login/sync, CAS import/NAV refresh) with HTTP 403.
 - **Dev bypass**: with the `dev` profile, all requests are permitted and `DummyUserFilter`
   injects the seeded `dev@networth.local` user when no JWT is present. In `prod` the filter
   and `DataSeeder` are not loaded.
@@ -182,7 +198,7 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Area | Endpoints |
 |---|---|
 | Health | `GET /api/health` (unauthenticated, for Coolify/Traefik probes) |
-| Auth | `GET /oauth2/authorization/google`, `GET /login/oauth2/code/google`, `POST /api/auth/exchange`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Auth | `GET /oauth2/authorization/google`, `GET /login/oauth2/code/google`, `POST /api/auth/exchange`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `POST /api/auth/demo` |
 | Profile & settings | `GET/PUT /api/users/profile`, `PUT /api/users/settings` |
 | Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}` |
 | Dashboard | `GET /api/dashboard/summary` |
@@ -193,8 +209,15 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
 | Swagger | `/swagger-ui.html`, `/v3/api-docs` (gated by `SWAGGER_ENABLED`) |
 
-Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/api/zerodha/callback`, `/oauth2/**`, `/login/oauth2/**`,
+Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/api/auth/config`, `/api/auth/demo`,
+`/api/zerodha/callback`, `/oauth2/**`, `/login/oauth2/**`,
 Swagger (dev), `/error`.
+
+Demo-mode guards (HTTP 403, `{"error": "<message>"}` via `DemoModeException`): when the
+authenticated principal carries the `demo` JWT claim, `NewsController.refresh`,
+`McpApiKeyController.create`/`revoke`, `ZerodhaController.loginUrl`/`sync`, and
+`CasImportController.importCas`/`refreshNav` are rejected. All other CRUD and read endpoints
+remain enabled for the demo user.
 
 ### 4.4 Financial Calculations (`CalculationService`)
 
