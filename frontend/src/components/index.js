@@ -3,6 +3,14 @@
  * Prefer these primitives over ad-hoc markup on new screens.
  */
 export { default as Button } from './ui/Button'
+export {
+  DeleteIcon,
+  DeleteIconButton,
+  EditIcon,
+  EditIconButton,
+  HistoryIcon,
+  HistoryIconButton,
+} from './ui/ActionIcons'
 export { default as SegmentedControl } from './ui/SegmentedControl'
 export { default as FilterChip, FilterChipRow } from './ui/FilterChip'
 export { default as Field } from './ui/Field'
