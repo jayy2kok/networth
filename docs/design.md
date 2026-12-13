@@ -313,8 +313,17 @@ always `more_horiz`; never a hamburger/settings glyph.
 - **Income form modal** — source, amount, currency, frequency.
 - **Expense form modal** — name, category (`NEED · WANT · SAVINGS`), amount, currency,
   frequency, `includeInRunway`, `includeInFIRE`.
-- **Import strip / drop zone** — Sync Zerodha, Import CAS PDF; idle, connecting, uploading,
-  parsing, success, partial, error, retry.
+- **Import strip** — Sync Zerodha; `Import CAS PDF` opens the guided CAS import
+  modal, and dropping a PDF on the strip pre-loads it. States: idle,
+  connecting, uploading, parsing, success, partial, error, retry.
+- **CAS import modal (CasDropZone)** — wide modal with an
+  `Upload PDF` / `Auto-Sync via Gmail (Optional · Free)` segmented control.
+  Upload: drag-drop or browse with a client-side PDF pre-flight (magic bytes +
+  `/Encrypt` detection), show/hide PAN password, a collapsible free
+  CAMS/KFintech generation guide, and a per-user 10-minute cooldown countdown.
+  Auto-sync: scoped `nwc_...` tokens (show-once secret, revoke/delete) plus a
+  copy-ready Google Apps Script that keeps the CAS password in the user's own
+  Google account.
 - **Transaction history modal** — date, description, amount, units, NAV, balance, type;
   paginated/scrollable; empty state.
 - **News card** — source, time, title, matched-holding/topic tags, sentiment/stance badge,
@@ -431,7 +440,9 @@ Each has a definition tooltip; delta only where a previous snapshot exists.
 
 ### 11.4 `/investments` — Portfolio
 
-- Header: title, subtitle, `+ Add holding`, Sync Zerodha, Import CAS PDF.
+- Header: title, subtitle, `+ Add holding`, Sync Zerodha, `Import CAS PDF`
+  (opens the guided CAS import modal; dropping a PDF on the import strip
+  pre-loads it).
 - Summary: current value, invested, unrealised P&L (₹ and **P&L %**), liquid vs locked
   (value and %). Replace "XIRR" with P&L %.
 - Controls: search (name/ticker), type/category chips, source filter, sort (value, P&L %,
@@ -445,6 +456,11 @@ Each has a definition tooltip; delta only where a previous snapshot exists.
   tags, units/NAV (MF only), History/Edit/Delete.
 - Import states: connecting, uploading, parsing, success ("14 equities, 8 funds"), partial,
   error with retry; never leave the user on a spinner without a message.
+- CAS import modal: `Upload PDF` tab — drag-drop/browse with a client-side
+  pre-flight (magic bytes + `/Encrypt` detection), show/hide PAN password,
+  collapsible free CAMS/KFintech guide, per-user 10-minute cooldown countdown;
+  `Auto-Sync via Gmail (Optional · Free)` tab — scoped `nwc_...` token +
+  Google Apps Script copy workflow.
 - Empty state: "No investments yet" + Add holding / Sync / Import.
 - Currency: every form includes currency; display INR-normalised value with original
   currency in the edit form. Mixed-currency caveat (DATA-7) in a helper tooltip.
