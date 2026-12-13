@@ -59,7 +59,7 @@ and automated portfolio-news monitoring.
 | CALC-4 | Investment category breakdown with per-category share of total (filter-independent denominator). | ✅ |
 | CALC-5 | Retirement countdown from configurable retirement age and DOB. | ✅ |
 | CALC-6 | Dashboard charts: net-worth-over-time line, category pie, expense breakdown, FIRE gauge. | ✅ |
-| CALC-7 | Prominent Dashboard FIRE savings pace (`FireSavingsPaceCard`): Coast-aware required monthly net savings (`fireRequiredMonthlySavings`) vs. current (`savingsPA / 12`) with a `fireMonthlySavingsSurplus` pace badge on the `Monthly net savings` KPI, and Coast-aware `yearsToFire` symmetry (`current == required ⇔ yearsToFire == yearsToRetirement`). | ✅ |
+| CALC-7 | Dashboard FIRE savings pace (compact `FireSavingsPaceCard` in slot 1 of the `.dashboard-kpis` grid): Coast-aware required monthly net savings (`fireRequiredMonthlySavings`) vs. current (`savingsPA / 12`) shown side-by-side with a status badge (`✓ FIRE achieved` · `✓ Coast FIRE` · `On pace` · `↑ Ahead` / `↓ Short` · `Setup needed`), and Coast-aware `yearsToFire` symmetry (`current == required ⇔ yearsToFire == yearsToRetirement`). | ✅ |
 | CALC-8 | Cash-flow & runway EMI alignment: include `totalMonthlyEmi` in `savingsPA`/`savingsRate` and `monthlyExpenses` (`NEED` with `includeInRunway` + EMIs, raising `emergencyFundTarget` and tightening `runwayMonths`) while excluding finite EMIs from perpetual `25×` `fireAmount`. | ✅ |
 
 ### 2.5 Historical Tracking

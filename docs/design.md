@@ -425,27 +425,29 @@ error + "Back to sign in". No navigation chrome.
    age + age (inline edit opens Settings/ retirement-age modal). If DOB missing, show
    "Add your date of birth in Settings". Footnote:
    "Liquid assets cover X months of essential NEED expenses and loan EMIs."
-4. **FIRE savings pace panel** (`FireSavingsPaceCard`, rendered between the hero/top block
-   and the KPI row):
-   - Header: title "FIRE savings pace" + `<Tooltip />` + status badge (`✓ FIRE achieved` ·
-     `✓ Coast FIRE · ₹0/mo needed` · `↑ Ahead by ₹X/mo` · `↓ Short by ₹X/mo` ·
-     `↓ Spending exceeds income by ₹X/mo` · `Setup needed`).
-   - 3-stat strip — **Current net savings** (`savingsPA / 12`, `--color-negative` when < 0;
-     caption `savingsPA/yr · savingsRate% rate`) · **Required for FIRE**
-     (`fireRequiredMonthlySavings` or `—`; caption `By age N (X yrs)` or the Coast-FIRE note) ·
-     **Monthly pace difference** (`+₹X/mo` / `−₹X/mo` with positive/negative tone; caption
-     "Buffer above required pace" / "Additional monthly savings needed").
-   - Dual **comparison bars** (when computable): `Current net savings` fill
-     (`--color-positive` on pace, else `--color-negative`) vs `Required for FIRE`
-     (`--color-info`), both scaled to the larger of the two.
-   - Missing-input CTA (when `fireRequiredMonthlySavings == null`): action link to `/settings`
-     (missing DOB or past retirement age) or `/budget` (`fireAmount ≤ 0`).
 
-**KPI row:** Monthly net savings · Total liquidity · Investments total · Physical assets.
-Each has a definition tooltip; delta only where a previous snapshot exists. The **Monthly net
-savings** card adds a FIRE pace delta badge (`↑ ₹X/mo vs FIRE pace` (positive) · `↓ ₹X/mo vs FIRE
-pace` (negative) · `✓ Coast FIRE reached` · `✓ FIRE target reached`) and the hint "Income minus
-NEED, WANT and loan EMIs, divided across twelve months."
+**KPI row** (`repeat(4, minmax(0, 1fr))`, 2-col tablet ≤ 1199px, 1-col mobile ≤ 560px):
+**FIRE savings pace** (`FireSavingsPaceCard`, slot 1 — the standalone full-width panel and the
+`Monthly net savings` KPI are removed; user-testing edit 2026-12-14) · Total liquidity ·
+Investments total · Physical assets. Each has a definition tooltip; delta only where a previous
+snapshot exists.
+
+**FIRE savings pace KPI card** (`FireSavingsPaceCard`, `.metric-card.fire-pace-kpi`):
+   - Header: `.metric-card__label` "FIRE savings pace" + `<Tooltip />` + status badge
+     (`.metric-card__delta` tone: `✓ FIRE achieved` · `✓ Coast FIRE · ₹0/mo needed` ·
+     `✓ On pace · ₹0/mo needed` · `↑ Ahead by ₹X/mo` · `↓ Short by ₹X/mo` ·
+     `↓ Exceeds income by ₹X/mo` · `Setup needed`; wrapping allowed on narrow widths).
+   - Compact 2-column **Current vs Needed** strip (`.fire-pace-kpi__pair`): **Current / mo**
+     (`savingsPA / 12`, `--color-negative` when < 0) and **Needed / mo**
+     (`fireRequiredMonthlySavings` or `—`); both `tabular-nums`, Space Grotesk, tuned so the two
+     `₹X.XX L/mo` figures fit at 375/768/1440 px.
+   - Slim dual **comparison bars** (when computable, 6px tracks): `Current` fill
+     (`--color-positive` on pace, else `--color-negative`) vs `Needed` (`--color-info`), both
+     scaled to the larger of the two (width clamped ≥ 0) + concise meta
+     (`Savings rate X% · Coast FIRE` or `Savings rate X% · Retire at N (X yrs)`).
+   - Missing-input CTA (when `fireRequiredMonthlySavings == null`): concise note + action button
+     (≥ 44px touch target) to `/settings` (missing DOB or past retirement age) or `/budget`
+     (`fireAmount ≤ 0`).
 
 **Analytical row**
 

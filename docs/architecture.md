@@ -297,8 +297,9 @@ API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Ngin
 `frontend/vercel.json` provides the SPA rewrite. Auth token lives in `localStorage`
 (`networth_auth_token`) with a redirect-loop guard.
 
-Pages mirror the Excel-tracker sections: Dashboard (KPIs, charts, FIRE gauge, inline-editable
-retirement age), Investments (CRUD + CAS drop zone + Zerodha sync + category rollups),
+Pages mirror the Excel-tracker sections: Dashboard (FIRE savings pace KPI + asset KPIs in a four-card
+`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age), Investments (CRUD + CAS
+drop zone + Zerodha sync + category rollups),
 Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), News (feed with pins and
 AI analysis), Profile, Settings (incl. MCP key management).
 

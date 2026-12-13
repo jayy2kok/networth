@@ -1169,183 +1169,151 @@
   }
 }
 
-/* ── FIRE savings pace card ─────────────────────────────────────────────── */
-/* Mirrors .dashboard-panel, .dashboard-stat, .dashboard-bars and
-   .hero-networth__delta tokens so the card sits naturally between the hero
-   row and the KPI row on the Dashboard (design.md §11.3). */
-.fire-pace {
-  gap: var(--space-4);
+/* ── FIRE savings pace KPI card ─────────────────────────────────────────── */
+/* Compact KPI card occupying slot 1 of the four-column `.dashboard-kpis` grid
+   beside Liquid assets, Investments total and Physical assets (design.md §11.3).
+   Mirrors .metric-card tokens so the card reads as one of the KPI row. */
+.fire-pace-kpi {
+  min-width: 0;
 }
 
-.fire-pace__head {
-  display: flex;
+/* Badge can outgrow one KPI row ("✓ Coast FIRE · ₹0/mo needed"), so let the
+   header wrap; `margin-left: auto` keeps the badge right-aligned on its line. */
+.fire-pace-kpi .metric-card__head {
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
-.fire-pace__title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-headline-sm);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--color-text-primary);
+/* Long status text wraps inside the card on narrow widths; `--positive` /
+   `--negative` / `--neutral` tones come from .metric-card__delta--*. */
+.fire-pace-kpi__badge {
+  margin-left: auto;
+  white-space: normal;
+  text-align: left;
 }
 
-.fire-pace__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono);
-  font-size: var(--text-label-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.fire-pace__badge--positive {
-  background: var(--color-positive-soft);
-  color: var(--color-positive);
-}
-
-.fire-pace__badge--negative {
-  background: var(--color-negative-soft);
-  color: var(--color-negative);
-}
-
-.fire-pace__badge--neutral {
-  background: var(--color-surface-high);
-  color: var(--color-text-secondary);
-}
-
-.fire-pace__stats {
+.fire-pace-kpi__pair {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
 
-.fire-pace__stat {
+.fire-pace-kpi__figure {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: var(--space-3);
-  background: var(--color-surface-elevated);
-  border-radius: var(--radius-md);
 }
 
-.fire-pace__stat-label {
+.fire-pace-kpi__figure-label {
   font-size: var(--text-body-sm);
   color: var(--color-text-muted);
 }
 
-.fire-pace__stat-value {
-  font-family: var(--font-mono);
-  font-size: var(--text-body-lg);
-  font-weight: 600;
+/* Tuned so both `₹X.XX L/mo` figures sit side-by-side at 1440px, 768px and
+   375px without truncating (matches .metric-card__value type and tone). */
+.fire-pace-kpi__figure-value {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 0.8rem + 0.45vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.fire-pace__stat-value--positive {
-  color: var(--color-positive);
-}
-
-.fire-pace__stat-value--negative {
+.fire-pace-kpi__figure-value--negative {
   color: var(--color-negative);
 }
 
-.fire-pace__stat-caption {
+/* ── Compact current-vs-needed comparison bars ──────────────────────────── */
+.fire-pace-kpi__bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fire-pace-kpi__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.fire-pace-kpi__bar-label {
   font-size: var(--text-body-sm);
-  line-height: 1.5;
   color: var(--color-text-muted);
 }
 
-/* ── Comparison bars ────────────────────────────────────────────────────── */
-.fire-pace__bars {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-top: var(--space-1);
-}
-
-.fire-pace__bar {
-  display: grid;
-  /* Label column wide enough that "Current net savings" never wraps at desktop. */
-  grid-template-columns: minmax(160px, auto) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.fire-pace__bar-label {
-  font-size: var(--text-body-md);
-  color: var(--color-text-secondary);
-}
-
-.fire-pace__bar-track {
-  height: 12px;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-elevated);
+.fire-pace-kpi__bar-track {
+  grid-column: 1 / -1;
+  height: 6px;
   overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
 }
 
-.fire-pace__bar-fill {
+.fire-pace-kpi__bar-fill {
   display: block;
   height: 100%;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   background: var(--color-positive);
   transition: width var(--motion-fast) var(--ease-out);
 }
 
-.fire-pace__bar-fill--negative {
+.fire-pace-kpi__bar-fill--negative {
   background: var(--color-negative);
 }
 
-.fire-pace__bar-fill--info {
+.fire-pace-kpi__bar-fill--info {
   background: var(--color-info);
 }
 
-.fire-pace__bar-value {
+.fire-pace-kpi__bar-value {
   font-family: var(--font-mono);
-  font-size: var(--text-label-md);
+  font-size: var(--text-label-sm);
   font-weight: 600;
   color: var(--color-text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* ── Missing-input guidance ─────────────────────────────────────────────── */
-.fire-pace__setup {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--color-border);
-}
-
-.fire-pace__setup-text {
-  font-size: var(--text-body-sm);
+.fire-pace-kpi__meta {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  line-height: 1.5;
   color: var(--color-text-muted);
 }
 
-.fire-pace__setup-btn {
+.fire-pace-kpi__meta strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+/* ── Missing-input guidance ─────────────────────────────────────────────── */
+.fire-pace-kpi__setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.fire-pace-kpi__setup-text {
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.fire-pace-kpi__setup-btn {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-target);
-  padding-inline: var(--space-2);
-  border: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-info) 30%, var(--color-border));
   border-radius: var(--radius-md);
-  background: transparent;
+  background: color-mix(in srgb, var(--color-info) 8%, var(--color-surface-card));
   color: var(--color-info);
   font-family: var(--font-body);
   font-size: var(--text-body-md);
@@ -1354,41 +1322,17 @@
   cursor: pointer;
 }
 
-.fire-pace__setup-btn:hover {
+.fire-pace-kpi__setup-btn:hover {
   color: var(--color-text-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
-.fire-pace__setup-btn:focus-visible {
+.fire-pace-kpi__setup-btn:focus-visible {
   outline: 2px solid var(--color-info);
   outline-offset: 2px;
 }
 
-@media (max-width: 560px) {
-  .fire-pace__badge {
-    white-space: normal;
-    text-align: left;
-  }
-
-  .fire-pace__stats {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .fire-pace__bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-2);
-  }
-
-  .fire-pace__bar-track {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .fire-pace__bar-fill,
-  .fire-pace__setup-btn {
+  .fire-pace-kpi__bar-fill {
     transition: none;
   }
 }

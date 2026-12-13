@@ -4,8 +4,13 @@
 > `fireRequiredMonthlySavings`, inclusion of `totalMonthlyEmi` in cash-flow savings & Emergency
 > Fund/Runway (kept out of perpetual `25×` FIRE), consistent `NEED` + `includeInRunway`
 > filtering, `annualMultiplier` fix, OpenAPI + `DashboardSummary` contract updates, prominent
-> `FireSavingsPaceCard` + KPI pace badge on `DashboardPage`, unit tests, living docs sync, and
+> `FireSavingsPaceCard` on `DashboardPage`, unit tests, living docs sync, and
 > Docker/browser E2E verification.
+>
+> **Follow-up (2026-12-14):** per user-testing feedback, `FireSavingsPaceCard` was refactored from
+> the full-width panel into a compact `.metric-card.fire-pace-kpi` card in **slot 1** of the
+> `.dashboard-kpis` grid — showing **Current vs Needed monthly savings** + status badge + compact
+> comparison bars — and the standalone `Monthly net savings` KPI card was removed.
 
 ## 1. Goal Description
 
@@ -31,8 +36,7 @@ flowchart LR
     Calc -->|"Essential Runway:<br/>monthlyExpenses = NEED(includeInRunway) + EMI<br/>emergencyTarget = 6 × monthlyExpenses<br/>runwayMonths = liquidAssets ÷ monthlyExpenses"| Summary
     Calc -->|"FIRE (Coast-aware TVM):<br/>fireAmount = 25 × FIRE-eligible non-SAVINGS<br/>computeYearsToFire(netWorth, currentMonthlyNetSavings)<br/>computeRequiredMonthlySavingsForFire(netWorth, retirementMonthsLeft)"| Summary
     Summary -->|"GET /api/dashboard/summary"| Dash["DashboardPage & BudgetPage"]
-    Dash --> PaceCard["FireSavingsPaceCard<br/>(3 stat tiles + dual comparison bars + pace badge)"]
-    Dash --> KpiCard["MetricCard: Monthly net savings<br/>(+ FIRE pace delta badge)"]
+    Dash --> PaceCard["FireSavingsPaceCard<br/>(KPI slot 1: Current vs Needed monthly savings<br/>+ compact comparison bars + status badge)"]
 ```
 
 ### Mathematical Consistency Proof (Coast-Aware TVM)
@@ -212,16 +216,23 @@ Fix `annualMultiplier(frequency)` to support all six backend frequencies (`YEARL
 
 #### [NEW] [FireSavingsPaceCard.jsx](../../frontend/src/components/domain/FireSavingsPaceCard.jsx)
 
-Dedicated prominent Dashboard panel rendered directly below `.dashboard-top` and above `.dashboard-kpis`:
-1. **Header**: Title `"FIRE savings pace"` + `<Tooltip />` + status badge (`✓ FIRE achieved`, `✓ Coast FIRE · ₹0/mo needed`, `↑ Ahead by ₹X/mo`, `↓ Short by ₹X/mo`, `↓ Spending exceeds income by ₹X/mo`, or `Setup needed`).
-2. **3-column Stat Strip** (reusing `.dashboard-emergency__stats` / `.dashboard-stat` layout):
-   - **Current net savings**: `{formatINR(currentMonthlySavings)}/mo` (`--color-negative` if `< 0`), caption `{formatINR(savingsPA)}/yr · {savingsRate.toFixed(1)}% rate`
-   - **Required for FIRE**: `{required != null ? formatINR(required) + '/mo' : '—'}`, caption contextual to FIRE achieved / Coast FIRE / retirement age (`By age ${retirementAge} (${yearsToRetirement.toFixed(1)} yrs)`).
-   - **Monthly pace difference**: `{surplus >= 0 ? '+' : '-'}{formatINR(Math.abs(surplus))}/mo` with `positive` / `negative` tone, caption `{surplus >= 0 ? 'Buffer above required pace' : 'Additional monthly savings needed'}`.
-3. **Dual Comparison Bars** (when `required != null`, scaled to `Math.max(Math.max(0, currentMonthlySavings), required)`):
-   - Bar 1: `Current net savings` (`--color-positive` if on pace else `--color-negative`).
-   - Bar 2: `Required for FIRE` (`--color-info`).
-4. **Missing-Input Guidance**: Actionable link/button to `/settings` (missing DOB or past retirement age) or `/budget` (`fireAmount <= 0`).
+Compact `.metric-card.fire-pace-kpi` card occupying slot 1 of the four-column `.dashboard-kpis` grid
+(replacing the standalone full-width panel and the `Monthly net savings` KPI; user-testing edit 2026-12-14):
+1. **Header** (`.metric-card__head`): `.metric-card__label` `"FIRE savings pace"` + `<Tooltip />` +
+   status badge (`.metric-card__delta` tone: `✓ FIRE achieved`, `✓ Coast FIRE · ₹0/mo needed`,
+   `✓ On pace · ₹0/mo needed`, `↑ Ahead by ₹X/mo`, `↓ Short by ₹X/mo`, `↓ Exceeds income by ₹X/mo`,
+   or `Setup needed`; wrapping allowed on narrow widths).
+2. **2-column Current vs Needed strip** (`.fire-pace-kpi__pair`):
+   - **Current / mo**: `{formatINR(currentMonthlySavings)}/mo` (`--color-negative` if `< 0`).
+   - **Needed / mo**: `{required != null ? formatINR(required) + '/mo' : '—'}`.
+3. **Compact Dual Comparison Bars** (when `required != null`, 6px tracks, scaled to
+   `Math.max(Math.max(0, currentMonthlySavings), required)`, width clamped ≥ 0):
+   - Bar 1: `Current` (`--color-positive` if on pace else `--color-negative`).
+   - Bar 2: `Needed` (`--color-info`).
+   - Meta caption: `Savings rate {savingsRate.toFixed(1)}% · {requiredCaption}` (`Coast FIRE` /
+     `Retire at N (X yrs)`).
+4. **Missing-Input Guidance**: concise note + action button (≥ 44px touch target) to `/settings`
+   (missing DOB or past retirement age) or `/budget` (`fireAmount <= 0`).
 
 #### [MODIFY] [index.js](../../frontend/src/components/domain/index.js) & [index.js](../../frontend/src/components/index.js)
 
@@ -229,14 +240,17 @@ Export `FireSavingsPaceCard` from both component barrels.
 
 #### [MODIFY] [domain.css](../../frontend/src/components/domain/domain.css)
 
-Add `.fire-pace__*` styles matching `.dashboard-panel`, `.dashboard-stat`, `.dashboard-bars`, and `.hero-networth__delta` tokens (including `<= 560px` responsive stack and `prefers-reduced-motion`).
+Add `.fire-pace-kpi__*` styles matching `.metric-card` tokens (semantic tokens only, including `prefers-reduced-motion`).
 
 #### [MODIFY] [DashboardPage.jsx](../../frontend/src/pages/DashboardPage.jsx)
 
-1. Render `<FireSavingsPaceCard />` between `.dashboard-top` and `.dashboard-kpis`.
-2. Enhance the `"Monthly net savings"` `MetricCard` with a FIRE pace badge (`deltaText` & `deltaTone`) and updated hint (`"Income minus NEED, WANT and loan EMIs, divided across twelve months."`).
+1. Render `<FireSavingsPaceCard />` as the **first** item inside `.dashboard-kpis` (slot 1) instead of
+   between `.dashboard-top` and `.dashboard-kpis`.
+2. Remove the `"Monthly net savings"` `MetricCard` and its FIRE pace delta block — the compact card
+   now shows Current vs Needed monthly savings, savings rate, and the status badge itself.
 3. Update `FireGauge` footnote (`"Liquid assets cover X months of essential NEED expenses and loan EMIs."`) and `Emergency fund` panel note (`"Target is six months of essential NEED expenses and loan EMIs."`).
-4. Update `DashboardSkeleton` to match the new panel layout.
+4. Update `DashboardSkeleton` to match the 4-card `.dashboard-kpis` grid (drop the extra full-width
+   skeleton panel).
 
 #### [MODIFY] [BudgetPage.jsx](../../frontend/src/pages/BudgetPage.jsx) & [BudgetPage.css](../../frontend/src/pages/BudgetPage.css)
 
@@ -258,7 +272,7 @@ Update Section 4.4 (`CalculationService`) with the Coast-aware TVM formulas (`ye
 
 #### [MODIFY] [design.md](../design.md)
 - §10 Metric Dictionary: add `fireRequiredMonthlySavings` and `fireMonthlySavingsSurplus`; align `monthlyExpenses`, `runway`, and `emergencyFundTarget` descriptions.
-- §11.3 Dashboard & §11.6 Budget specs: document the `FIRE savings pace` panel, `Monthly net savings` KPI pace badge, and EMI line in `Gross-income allocation`.
+- §11.3 Dashboard & §11.6 Budget specs: document the `FIRE savings pace` KPI card in slot 1 of `.dashboard-kpis` (Current vs Needed monthly savings + status badge) and EMI line in `Gross-income allocation`.
 - §16 Canonical Sample Dataset: fix existing drift (`₹1,12,00,000` investments) and update numbers to match the aligned formulas (`Monthly net savings: ₹1,10,500`, `Savings rate: 35.6%`, `Emergency target: ₹8,98,800`, `Runway: 57.0 months → 4.8 yrs`, `Years to FIRE: ~5.4`, `Required for FIRE: ₹0/mo (Coast FIRE)`).
 
 #### [MODIFY] [TODO.md](../TODO.md) & [README.md](../README.md)
@@ -295,8 +309,8 @@ Update Section 4.4 (`CalculationService`) with the Coast-aware TVM formulas (`ye
 2. **API Contract Check**:
    - Inspect `GET /api/dashboard/summary` response in dev/demo mode and verify `fireRequiredMonthlySavings`, `fireMonthlySavingsSurplus`, Coast-aware `yearsToFire`, EMI-inclusive `savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`runwayMonths`, and `25×` `fireAmount` (EMIs excluded).
 3. **Browser E2E & Visual Verification** (via Orca embedded browser / Playwright at desktop `1440px`, tablet `768px`, and mobile `375px` in both **Dark** and **Light** themes):
-   - **Coast FIRE case (default canonical demo/dev dataset)**: verify `FIRE savings pace` card prominently shows `₹1.11 L/mo` (`₹1,10,500/mo`) current vs `₹0/mo` required, `✓ Coast FIRE · ₹0/mo needed` badge, `+₹1.11 L/mo` surplus, and finite `yearsToFire` (`~5.4 yrs`).
-   - **Positive required & ahead/shortfall cases**: via Settings / Budget UI, temporarily adjust `retirementAge` (e.g., to `38` or `40`) and/or add an expense so `required > 0`; verify both **Ahead** (green) and **Shortfall** (coral/red) states, comparison bars, `Monthly net savings` KPI badge, and `yearsToFire` vs `yearsToRetirement` consistency.
-   - **Budget reconciliation & Emergency Fund check**: verify `BudgetPage` `Net savings` matches Dashboard `Monthly net savings`, `Liability EMIs` appears in `Gross-income allocation`, and adding a `WANT` or `SAVINGS` expense does **not** alter `emergencyFundTarget` or `runwayMonths`.
+   - **Coast FIRE case (default canonical demo/dev dataset)**: verify the `FIRE savings pace` KPI card (slot 1) shows `₹1.11 L/mo` (`₹1,10,500/mo`) Current vs `₹0/mo` Needed, `✓ Coast FIRE · ₹0/mo needed` badge, and finite `yearsToFire` (`~5.4 yrs`).
+   - **Positive required & ahead/shortfall cases**: via Settings / Budget UI, temporarily adjust `retirementAge` (e.g., to `38` or `40`) and/or add an expense so `required > 0`; verify both **Ahead** (green) and **Shortfall** (coral/red) badges, comparison bars, and `yearsToFire` vs `yearsToRetirement` consistency.
+   - **Budget reconciliation & Emergency Fund check**: verify `BudgetPage` `Net savings` matches the card's `Current / mo`, `Liability EMIs` appears in `Gross-income allocation`, and adding a `WANT` or `SAVINGS` expense does **not** alter `emergencyFundTarget` or `runwayMonths`.
    - **Missing DOB / missing expenses case**: verify graceful `—` state and actionable Settings/Budget link without layout breakage or console errors.
    - **Responsive & Accessibility**: confirm no horizontal overflow at `375px` / `768px` / `1440px`, keyboard focus reaches tooltips and action buttons, and light/dark themes both use semantic tokens cleanly.

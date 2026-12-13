@@ -207,10 +207,6 @@ function DashboardSkeleton() {
           <Skeleton variant="chart" />
         </div>
       </div>
-      <div className="dashboard-panel dashboard-skeleton">
-        <Skeleton variant="title" />
-        <Skeleton variant="chart" />
-      </div>
       <div className="dashboard-kpis">
         {['savings', 'liquidity', 'investments', 'physical'].map(name => (
           <Skeleton key={name} variant="card" />
@@ -320,26 +316,6 @@ export default function DashboardPage() {
   const emergencyCoverage =
     emergencyTarget > 0 ? (Number(s.liquidAssets) / emergencyTarget) * 100 : null
   const emergencyCoverageBar = emergencyCoverage == null ? 0 : Math.min(100, emergencyCoverage)
-  // FIRE pace delta for the "Monthly net savings" KPI (design.md §11.3).
-  const fireRequiredSavings = s.fireRequiredMonthlySavings ?? null
-  const fireSavingsSurplus = s.fireMonthlySavingsSurplus ?? null
-  const fireNetSavingsDelta = (() => {
-    if (fireRequiredSavings == null || fireSavingsSurplus == null) return null
-    if (fireRequiredSavings === 0) {
-      return s.fireAmount > 0 && s.netWorth >= s.fireAmount
-        ? { text: '✓ FIRE target reached', tone: 'positive' }
-        : { text: '✓ Coast FIRE reached', tone: 'positive' }
-    }
-    // A sub-half-rupee surplus is floating-point drift around the required pace;
-    // the KPI reads "on pace" instead of flashing "₹0/mo vs FIRE pace".
-    if (fireRequiredSavings > 0 && s.savingsPA >= 0 && Math.abs(fireSavingsSurplus) < 0.5) {
-      return { text: '✓ On pace · ₹0/mo vs FIRE pace', tone: 'positive' }
-    }
-    if (fireSavingsSurplus >= 0) {
-      return { text: `↑ ${formatINR(fireSavingsSurplus)}/mo vs FIRE pace`, tone: 'positive' }
-    }
-    return { text: `↓ ${formatINR(-fireSavingsSurplus)}/mo vs FIRE pace`, tone: 'negative' }
-  })()
 
   const expenseAriaLabel = expenseRows
     .filter(item => item.value > 0)
@@ -504,22 +480,8 @@ export default function DashboardPage() {
         </DashboardPanel>
       </div>
 
-      <FireSavingsPaceCard />
-
       <div className="dashboard-kpis">
-        <MetricCard
-          label="Monthly net savings"
-          value={
-            <span className={s.savingsPA < 0 ? 'dashboard-tone-negative' : undefined}>
-              {formatINR(s.savingsPA / 12)}
-            </span>
-          }
-          hint="Income minus NEED, WANT and loan EMIs, divided across twelve months."
-          deltaText={fireNetSavingsDelta?.text}
-          deltaTone={fireNetSavingsDelta?.tone}
-        >
-          Savings rate {Number(s.savingsRate || 0).toFixed(1)}%
-        </MetricCard>
+        <FireSavingsPaceCard />
         <MetricCard
           label={metricLabel('liquidAssets')}
           value={formatINR(s.liquidAssets)}
