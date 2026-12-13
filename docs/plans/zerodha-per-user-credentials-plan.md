@@ -1,9 +1,10 @@
 # Zerodha Per-User Credentials — Design & Implementation Plan
 
-> **Status:** ✅ **Backend implemented** (2026-12): OpenAPI contract, MongoDB document +
-> repository, AES-256-GCM crypto service, per-user `ZerodhaService`/`ZerodhaController`,
-> env/config cleanup, backend tests, and living docs. The Settings UI is delivered by a
-> sibling frontend worker. See [architecture.md](../architecture.md) §7.2.
+> **Status:** ✅ **Implemented & E2E verified** (2026-12): OpenAPI contract, MongoDB
+> `zerodha_credentials` document + repository, AES-256-GCM crypto service, per-user
+> `ZerodhaService`/`ZerodhaController`, env/config cleanup, Settings & Investments UI with
+> step-by-step free Kite Personal guide, backend/frontend gates, and Docker browser E2E
+> verification. See [architecture.md](../architecture.md) §7.2.
 
 ## 1. Problem
 

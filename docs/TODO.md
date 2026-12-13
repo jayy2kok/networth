@@ -53,6 +53,8 @@ credentials in [`docs/plans/zerodha-per-user-credentials-plan.md`](plans/zerodha
 - [x] Removed server-level `KITE_API_KEY`/`KITE_API_SECRET` env fallback; login-url/sync return 503 until the user saves credentials; decryption failures return 422; Kite 401/403 return 401 with a Settings hint
 - [x] Demo guards: credential save/delete 403; demo credentials status fixed to `{configured:false}`; demo reset wipes stored credentials
 - [x] Backend tests: `CredentialCryptoServiceTest`, per-user `ZerodhaServiceTest`, controller + security integration coverage (`mvn clean compile checkstyle:check test` green)
+- [x] Frontend UI & setup guide: `ZerodhaCredentialsModal` (free Personal tier guide, copyable `/api/zerodha/callback`, show/hide secret), `ZerodhaIntegrationSection` in Settings, guided sync/recovery on Investments (`npm run lint && npx prettier --check . && npm run build` green)
+- [x] Docker + browser E2E & visual verification (light/dark, 1440px & 390px mobile, MongoDB encrypted `v1:` ciphertext verified, demo guards verified)
 
 ### 4. TailAdmin theme — ✅ implemented
 
