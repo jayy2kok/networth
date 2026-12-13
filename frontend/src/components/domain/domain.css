@@ -1151,6 +1151,11 @@
     align-items: stretch;
   }
 
+  .zerodha-guide__url {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .zerodha-guide__url-row .btn {
     justify-content: center;
   }
