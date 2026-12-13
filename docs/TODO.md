@@ -114,13 +114,13 @@ complete.
 - [x] Deploy: `DEMO_AUTH_ENABLED` env wired in `deploy/coolify/docker-compose.yml` and `docker-compose.yml`
 - [x] E2E verification: verified `/login`, demo sign-in, interactive holding CRUD, news pinning, 403 guards, backend restart reset back to ₹1,48,60,000, and demo sign-out
 
-### 8. FIRE savings pace & formula alignment — 🚧 in progress
+### 8. FIRE savings pace & formula alignment — ✅ implemented & E2E verified
 
 Prominent Dashboard comparison of Current vs. Required Monthly Net Savings for FIRE,
 plus Indian-context formula audit fixes. Design in
 [`docs/plans/fire-savings-pace-plan.md`](plans/fire-savings-pace-plan.md).
-Backend, frontend utility/UI, and living docs are merged on `feature/fire-savings-pace`;
-**the final Docker + browser E2E verification is still pending** before this can be marked done.
+Backend, OpenAPI contract, frontend utility/UI, living docs, and Docker + browser E2E
+verification are complete on `feature/fire-savings-pace`.
 
 - [x] OpenAPI (`backend/api/networth-api.yaml`) & `DashboardSummary`: add `fireRequiredMonthlySavings` and `fireMonthlySavingsSurplus`; align `runwayMonths` type (`double`) and `expensePA`/`savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`yearsToFire` descriptions
 - [x] `CalculationService`: add Coast-aware TVM `computeRequiredMonthlySavingsForFire` and align `computeYearsToFire` (compound existing `netWorth` at `realMonthly` using `currentMonthlyNetSavings = savingsPA / 12`)
@@ -131,7 +131,7 @@ Backend, frontend utility/UI, and living docs are merged on `feature/fire-saving
 - [x] Frontend: fix `annualMultiplier` in `frontend/src/utils/formatCurrency.js` and reuse in `BudgetPage.jsx` (incl. `Liability EMIs` segment in `Gross-income allocation`)
 - [x] Frontend UI: add `FireSavingsPaceCard` below `.dashboard-top` and FIRE pace delta badge on `Monthly net savings` KPI card in `DashboardPage.jsx` (dark/light parity, responsive 375/768/1440px, `npm run lint && npx prettier --check . && npm run build`)
 - [x] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16, `TODO.md`, `README.md`)
-- [ ] **E2E verification in Docker + browser**: API contract check on `GET /api/dashboard/summary` (Coast FIRE ₹0 required, EMI-inclusive `savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`runwayMonths`, `25×` `fireAmount`), FIRE savings pace card + KPI badge at 375/768/1440 px in dark/light, ahead/shortfall & missing-input states, and Budget `Gross-income allocation` reconciliation
+- [x] **E2E verification in Docker + browser**: API contract check on `GET /api/dashboard/summary` (Coast FIRE ₹0 required, EMI-inclusive `savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`runwayMonths`, `25×` `fireAmount`), FIRE savings pace card + KPI badge at 375/768/1440 px in dark/light, ahead/shortfall/negative-savings & missing-DOB states, and Budget `Gross-income allocation` reconciliation (verified on `feature/fire-savings-pace`)
 
 ## Cross-cutting / quality debt
 
@@ -158,6 +158,8 @@ Backend, frontend utility/UI, and living docs are merged on `feature/fire-saving
   [`architecture.md`](architecture.md), [`ERD.md`](ERD.md)) in sync with each migration.
 
 ## Recently completed (for history)
+
+- ✅ FIRE savings pace & formula alignment: Coast-aware TVM (`yearsToFire`, `fireRequiredMonthlySavings`, `fireMonthlySavingsSurplus`), EMI-inclusive cash-flow savings & essential runway (`25×` FIRE excludes finite EMIs), unified `NEED + includeInRunway` filtering, `FireSavingsPaceCard` + KPI badge, Budget EMI allocation, OpenAPI/docs sync, and Docker + browser E2E verification (2026-12)
 
 - ✅ Per-user Zerodha Kite Connect credentials: encrypted-at-rest `zerodha_credentials`, `GET/PUT/DELETE /api/zerodha/credentials`, server-level env fallback removed (503 until configured), demo guards + reset (2026-12)
 - ✅ Public Demo Account: `/api/auth/config`, `/api/auth/demo`, startup dataset reset, demo-mode 403 guards, `/login` demo button + `.demo-banner`, and E2E verification (2026-12)

@@ -1,6 +1,6 @@
 # FIRE Savings Pace & Formula Alignment — Implementation Plan
 
-> **Status:** ⬜ **Planned** (2026-12-13): Coast-aware TVM alignment across `yearsToFire` and
+> **Status:** ✅ **Implemented & E2E verified** (2026-12-13): Coast-aware TVM alignment across `yearsToFire` and
 > `fireRequiredMonthlySavings`, inclusion of `totalMonthlyEmi` in cash-flow savings & Emergency
 > Fund/Runway (kept out of perpetual `25×` FIRE), consistent `NEED` + `includeInRunway`
 > filtering, `annualMultiplier` fix, OpenAPI + `DashboardSummary` contract updates, prominent
