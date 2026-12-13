@@ -1,5 +1,6 @@
 package com.networth.service;
 
+import com.networth.exception.CasSidecarUnavailableException;
 import com.networth.model.document.CasImportResult;
 import com.networth.model.document.CasImportSchemeResult;
 import com.networth.model.document.FinancialProfileDocument;
@@ -11,6 +12,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.JsonNode;
@@ -50,14 +53,27 @@ public class CasImportService {
   @Value("${casparser.url:http://localhost:7070}")
   private String casparserUrl;
 
+  /** RestTemplate used to call the casparser sidecar; replaceable for tests. */
+  private RestTemplate sidecarRestTemplate = new RestTemplate();
+
   // ─── Public API ─────────────────────────────────────────────────────────────
 
-  /** Imports holdings and transactions from a CAS PDF into a user's profile. */
+  /**
+   * Imports holdings and transactions from a CAS PDF into a user's profile.
+   *
+   * <p>Passwords that look like a PAN in lowercase are retried once automatically with the
+   * uppercase PAN when the first parse fails.
+   */
   public CasImportResult importCas(String userId, MultipartFile file, String password)
       throws IOException {
 
-    // 1. Call sidecar
-    JsonNode casJson = callSidecar(file, password);
+    if (password == null || password.isBlank()) {
+      throw new CasParseException("PDF password is required");
+    }
+    String trimmedPassword = password.trim();
+
+    // 1. Call sidecar (auto-retry once with an uppercase PAN when applicable)
+    JsonNode casJson = parseWithPanRetry(file, trimmedPassword);
 
     // 2. Extract top-level meta
     String fileType = casJson.path("file_type").asText("UNKNOWN");
@@ -116,7 +132,36 @@ public class CasImportService {
 
   // ─── Private helpers ─────────────────────────────────────────────────────────
 
-  private JsonNode callSidecar(MultipartFile file, String password) throws IOException {
+  /**
+   * Calls the sidecar, retrying once with the uppercase PAN when the first attempt failed and the
+   * password looks like a PAN containing lowercase letters.
+   */
+  private JsonNode parseWithPanRetry(MultipartFile file, String trimmedPassword)
+      throws IOException {
+    try {
+      return callSidecar(file, trimmedPassword);
+    } catch (CasParseException e) {
+      if (isLowercasePan(trimmedPassword)) {
+        log.info("CAS parse failed; retrying once with uppercase PAN password");
+        return callSidecar(file, trimmedPassword.toUpperCase(Locale.ROOT));
+      }
+      throw e;
+    }
+  }
+
+  /** A 10-character PAN password (5 letters, 4 digits, 1 letter) containing lowercase letters. */
+  private static boolean isLowercasePan(String password) {
+    return password.matches("^[a-zA-Z]{5}[0-9]{4}[a-zA-Z]$")
+        && !password.equals(password.toUpperCase(Locale.ROOT));
+  }
+
+  /**
+   * Forwards the PDF and password to the casparser sidecar. A {@code 4xx} answer (bad PDF or
+   * wrong password) carrying a JSON body is mapped to a clean {@link CasParseException} by
+   * extracting the sidecar's {@code detail} message; a {@code 5xx} answer or a connectivity
+   * failure is mapped to {@link CasSidecarUnavailableException} (HTTP 503, no PAN retry).
+   */
+  JsonNode callSidecar(MultipartFile file, String password) throws IOException {
     try {
       // Build multipart body
       MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
@@ -144,16 +189,54 @@ public class CasImportService {
 
       HttpEntity<MultiValueMap<String, Object>> requestEntity = new HttpEntity<>(body, headers);
 
-      RestTemplate restTemplate = new RestTemplate();
       ResponseEntity<String> response =
-          restTemplate.postForEntity(casparserUrl + "/parse", requestEntity, String.class);
+          sidecarRestTemplate.postForEntity(
+              casparserUrl + "/parse", requestEntity, String.class);
 
       return objectMapper.readTree(response.getBody());
 
+    } catch (RestClientResponseException e) {
+      if (e.getStatusCode().is4xxClientError()) {
+        // The sidecar accepted the request but rejected the upload/credentials (4xx) — a genuine
+        // parse/validation failure that may trigger the PAN-uppercase retry and counts toward the
+        // failed-attempt burst guard.
+        String detail = extractDetail(e.getResponseBodyAsString());
+        String message =
+            detail != null
+                ? detail
+                : "CAS parser rejected the file (HTTP " + e.getStatusCode().value() + ")";
+        throw new CasParseException(message);
+      }
+      // 5xx (or unknown) — the sidecar is up but failing; treat it as a service outage.
+      log.error(
+          "CAS parser sidecar returned HTTP {}: {}",
+          e.getStatusCode().value(),
+          e.getResponseBodyAsString());
+      throw new CasSidecarUnavailableException(e);
     } catch (RestClientException e) {
-      log.error("Error calling casparser sidecar: {}", e.getMessage());
-      throw new CasParseException("CAS parser unavailable or returned an error: " + e.getMessage());
+      // Connectivity / I/O / timeout — the sidecar is unreachable; do not retry the PAN and do
+      // not consume the user's failed-attempt budget.
+      log.error("Error calling casparser sidecar: {}", e.getMessage(), e);
+      throw new CasSidecarUnavailableException(e);
     }
+  }
+
+  /** Extracts the {@code detail} field from a sidecar JSON error body, or {@code null}. */
+  private String extractDetail(String body) {
+    if (body == null || body.isBlank()) {
+      return null;
+    }
+    try {
+      String detail = objectMapper.readTree(body).path("detail").asText(null);
+      return detail == null || detail.isBlank() ? null : detail;
+    } catch (Exception unparseableBody) {
+      return null;
+    }
+  }
+
+  /** Test seam: replaces the RestTemplate used to call the casparser sidecar. */
+  void setSidecarRestTemplate(RestTemplate restTemplate) {
+    this.sidecarRestTemplate = restTemplate;
   }
 
   private CasImportSchemeResult processScheme(

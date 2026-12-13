@@ -467,6 +467,18 @@ export default function InvestmentsPage() {
   }
 
   const handleCasStatus = status => {
+    // A 429 cooldown is a pause, not a failure: show it with the warning tone
+    // instead of the red error state so the message reads gracefully.
+    if (status.state === 'cooldown') {
+      setImportState({
+        state: 'partial',
+        action: 'cas',
+        message:
+          status.message || 'CAS imports are paused for a few minutes. Please try again shortly.',
+        summary: null,
+      })
+      return
+    }
     setImportState({
       state: status.state,
       action: 'cas',
@@ -846,6 +858,7 @@ export default function InvestmentsPage() {
             summary={importState.summary}
             needsCredentials={Boolean(importState.needsCredentials)}
             onConfigureZerodha={configureZerodhaAfterError}
+            onOpenCasModal={() => openCasImport(null)}
             showActions={false}
             onRetry={retryImport}
           />
@@ -1103,6 +1116,7 @@ export default function InvestmentsPage() {
       <CasDropZone
         open={casOpen}
         initialFile={casFile}
+        hasCasInvestments={hasCasInvestments}
         onClose={closeCas}
         onImported={refreshData}
         onStatus={handleCasStatus}
