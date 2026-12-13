@@ -330,6 +330,11 @@ export default function DashboardPage() {
         ? { text: '✓ FIRE target reached', tone: 'positive' }
         : { text: '✓ Coast FIRE reached', tone: 'positive' }
     }
+    // A sub-half-rupee surplus is floating-point drift around the required pace;
+    // the KPI reads "on pace" instead of flashing "₹0/mo vs FIRE pace".
+    if (fireRequiredSavings > 0 && s.savingsPA >= 0 && Math.abs(fireSavingsSurplus) < 0.5) {
+      return { text: '✓ On pace · ₹0/mo vs FIRE pace', tone: 'positive' }
+    }
     if (fireSavingsSurplus >= 0) {
       return { text: `↑ ${formatINR(fireSavingsSurplus)}/mo vs FIRE pace`, tone: 'positive' }
     }

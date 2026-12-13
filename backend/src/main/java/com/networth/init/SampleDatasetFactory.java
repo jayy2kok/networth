@@ -361,9 +361,11 @@ public final class SampleDatasetFactory {
   /**
    * Expenses per month: NEED ₹1,17,800 (38%) · WANT ₹49,700 (16%) · SAVINGS ₹1,42,500 (46%).
    *
-   * <p>WANT rows are excluded from the emergency runway ({@code includeInRunway=false}) so the
-   * emergency target is 6 × ₹1,17,800 = ₹7,06,800. NEED rows totalling ₹67,500 are excluded from
-   * FIRE ({@code includeInFIRE=false}) so FIRE = 25 × 12 × ₹1,00,000 = ₹3,00,00,000.
+   * <p>WANT rows are excluded from the emergency runway ({@code includeInRunway=false}). Adding
+   * the ₹32,000 monthly loan EMIs gives ₹1,49,800 of monthly runway spend, so the emergency
+   * target is 6 × ₹1,49,800 = ₹8,98,800 and the sample runway divisor is {@code liquid / 149800}.
+   * NEED rows totalling ₹67,500 are excluded from FIRE ({@code includeInFIRE=false}) so FIRE =
+   * 25 × 12 × ₹1,00,000 = ₹3,00,00,000.
    */
   private static List<ExpenseEntry> buildExpenses() {
     List<ExpenseEntry> list = new ArrayList<>();

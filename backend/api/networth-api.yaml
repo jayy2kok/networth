@@ -885,7 +885,8 @@ components:
           format: double
           example: 29502588
         runwayMonths:
-          type: integer
+          type: number
+          format: double
           example: 48
         savingsRate:
           type: number

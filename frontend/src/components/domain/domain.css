@@ -1279,7 +1279,8 @@
 
 .fire-pace__bar {
   display: grid;
-  grid-template-columns: minmax(78px, 108px) minmax(0, 1fr) auto;
+  /* Label column wide enough that "Current net savings" never wraps at desktop. */
+  grid-template-columns: minmax(160px, auto) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
 }
@@ -1365,6 +1366,11 @@
 }
 
 @media (max-width: 560px) {
+  .fire-pace__badge {
+    white-space: normal;
+    text-align: left;
+  }
+
   .fire-pace__stats {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -18,6 +18,11 @@ function paceStatus({ current, required, surplus, netWorth, fireAmount }) {
   if (current < 0) {
     return { tone: 'negative', text: `↓ Spending exceeds income by ${formatINR(-current)}/mo` }
   }
+  // A sub-half-rupee surplus is floating-point drift around a full required month;
+  // treat it as exactly on pace instead of flashing "Ahead by ₹0/mo" / "Short by ₹0/mo".
+  if (required > 0 && current >= 0 && surplus != null && Math.abs(surplus) < 0.5) {
+    return { tone: 'positive', text: '✓ On pace · ₹0/mo needed' }
+  }
   if (surplus < 0) return { tone: 'negative', text: `↓ Short by ${formatINR(-surplus)}/mo` }
   return { tone: 'positive', text: `↑ Ahead by ${formatINR(surplus)}/mo` }
 }
@@ -58,6 +63,8 @@ export default function FireSavingsPaceCard() {
   const { retirementAge, currentAge, yearsToRetirement } = summary
   const required = summary.fireRequiredMonthlySavings ?? null
   const surplus = summary.fireMonthlySavingsSurplus ?? null
+  // Sub-half-rupee surplus is floating-point drift around a full required month.
+  const nearZeroSurplus = surplus != null && Math.abs(surplus) < 0.5
 
   const status = paceStatus({
     current: currentMonthlySavings,
@@ -69,14 +76,18 @@ export default function FireSavingsPaceCard() {
   const setup = setupAction({ required, fireAmount, currentAge, yearsToRetirement })
 
   // Dual comparison bars scale to the larger of the two (never dividing by zero).
-  const onPace = required != null && currentMonthlySavings >= required
+  const onPace =
+    required != null &&
+    (currentMonthlySavings >= required ||
+      (required > 0 && currentMonthlySavings >= 0 && nearZeroSurplus))
   const barScale = Math.max(Math.max(0, currentMonthlySavings), required ?? 0)
-  const barWidth = value => (barScale > 0 ? (value / barScale) * 100 : 0)
+  // Clamp the fill width at zero so a negative savings month never renders a negative width.
+  const barWidth = value => (barScale > 0 ? (Math.max(0, value) / barScale) * 100 : 0)
 
   const surplusTone =
     surplus == null
       ? ''
-      : surplus >= 0
+      : surplus >= 0 || nearZeroSurplus
         ? ' fire-pace__stat-value--positive'
         : ' fire-pace__stat-value--negative'
 
@@ -130,15 +141,19 @@ export default function FireSavingsPaceCard() {
           <span className="fire-pace__stat-label">Monthly pace difference</span>
           <span className={`fire-pace__stat-value${surplusTone}`}>
             {surplus != null
-              ? `${surplus >= 0 ? '+' : '-'}${formatINR(Math.abs(surplus))}/mo`
+              ? nearZeroSurplus
+                ? `${formatINR(0)}/mo`
+                : `${surplus >= 0 ? '+' : '-'}${formatINR(Math.abs(surplus))}/mo`
               : '—'}
           </span>
           <span className="fire-pace__stat-caption">
             {surplus == null
               ? '—'
-              : surplus >= 0
-                ? 'Buffer above required pace'
-                : 'Additional monthly savings needed'}
+              : nearZeroSurplus
+                ? 'On required pace'
+                : surplus >= 0
+                  ? 'Buffer above required pace'
+                  : 'Additional monthly savings needed'}
           </span>
         </div>
       </div>

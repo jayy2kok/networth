@@ -70,7 +70,7 @@ const METRICS = {
   },
   fireAmount: {
     label: 'FIRE target',
-    hint: '25 × annual non-SAVINGS expenses.',
+    hint: '25 × annual non-SAVINGS expenses included in the FIRE target (finite loan EMIs excluded).',
   },
   fireDiff: {
     label: 'Still need',

@@ -549,7 +549,7 @@ export default function BudgetPage() {
             </div>
             <div className="budget-totals">
               <div>
-                <span>Total spending (excl. savings)</span>
+                <span>Total spending (excl. savings, incl. loan EMIs)</span>
                 <strong>{formatINR(spendingPA * factor)}</strong>
               </div>
               <div>
@@ -609,7 +609,7 @@ export default function BudgetPage() {
             </table>
             <div className="budget-totals">
               <div>
-                <span>Total spending (excl. savings)</span>
+                <span>Total spending (excl. savings, incl. loan EMIs)</span>
                 <strong>{formatINR(spendingPA * factor)}</strong>
               </div>
               <div>
