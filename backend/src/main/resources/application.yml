@@ -63,6 +63,13 @@ logging:
 casparser:
   url: ${CASPARSER_URL:http://localhost:7070}
 
+cas:
+  import:
+    # Per-user cooldown enforced across both manual and automated CAS imports.
+    cooldown-minutes: ${CAS_IMPORT_COOLDOWN_MINUTES:10}
+    # Max failed parse attempts inside the rolling cooldown window before the 429 lockout.
+    max-failed-attempts: ${CAS_IMPORT_MAX_FAILED_ATTEMPTS:3}
+
 mfapi:
   base-url: ${MFAPI_BASE_URL:https://api.mfapi.in}
 

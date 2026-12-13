@@ -1,9 +1,16 @@
 # CAS Import Guide, Free Automation & Rate Limiting — Design & Implementation Plan
 
-> **Status:** 🚧 **In Progress** (2026-12): Contract-first OpenAPI spec, 10-minute per-user CAS
+> **Status:** 🚧 **In Progress** (2026-12-13): Contract-first OpenAPI spec, 10-minute per-user CAS
 > import rate limiting, PAN uppercase auto-retry, optional scoped `cas_auto_keys` + Gmail
 > Apps Script automation, guided `CasDropZone` + `ImportStrip` UX with client-side PDF
 > pre-flight checks, and living documentation updates.
+>
+> **Backend phase complete** ✅ (2026-12-13): rate limiting (`CasRateLimitService` +
+> `cas_import_rate_limits`, 429/`Retry-After`), PAN-lowercase auto-retry + blank-password
+> rejection in `CasImportService`, `CasAutoKeyService` + `/api/cas/auto-keys`, `CasImportTokenFilter`
+> least-privilege `nwc_` validation, `POST /api/cas/import/auto`, `GET /api/cas/import/status`.
+> Gate green: `mvn clean compile checkstyle:check test` → 131 tests, 0 violations. **Frontend
+> guide/UX (`CasDropZone` + `ImportStrip`) still pending.**
 
 ## 1. Problem & Goals
 

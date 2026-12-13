@@ -4,6 +4,7 @@ import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.UserRepository;
 import com.networth.security.AuthConstants;
+import com.networth.security.CasImportTokenFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,9 +20,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Local development only. Injects the synthetic dev user when no authenticated user has already
- * been set by {@link com.networth.security.JwtAuthenticationFilter}. Never active without the
- * {@code dev} profile (i.e. production), and can be switched off with
- * {@code DUMMY_AUTH_ENABLED=false} to exercise the unauthenticated login flow locally.
+ * been set by {@link com.networth.security.JwtAuthenticationFilter} or {@link
+ * com.networth.security.CasImportTokenFilter}. Never active without the {@code dev} profile (i.e.
+ * production), and can be switched off with {@code DUMMY_AUTH_ENABLED=false} to exercise the
+ * unauthenticated login flow locally.
  */
 @Component
 @Profile("dev")
@@ -46,7 +48,10 @@ public class DummyUserFilter extends OncePerRequestFilter {
       return;
     }
 
-    if (request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR) != null) {
+    // A JWT or a scoped nwc_... CAS token already authenticated this request; never overwrite it
+    // with the synthetic dev user.
+    if (request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR) != null
+        || Boolean.TRUE.equals(request.getAttribute(CasImportTokenFilter.CAS_TOKEN_AUTH_ATTR))) {
       filterChain.doFilter(request, response);
       return;
     }
