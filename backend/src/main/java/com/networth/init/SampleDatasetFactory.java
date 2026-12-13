@@ -426,7 +426,7 @@ public final class SampleDatasetFactory {
         .liquidAssets(liquid)
         .totalInvestments(investments)
         .totalRealEstate(realEstate)
-        .savingsRate(46.0)
+        .savingsRate(35.6)
         .liabilitiesBreakdown(
             Map.of(
                 "homeLoans", liabilities - 260000,
@@ -434,7 +434,7 @@ public final class SampleDatasetFactory {
                 "otherDebts", 260000.0))
         .fireAmount(30000000)
         .fireDiff(Math.max(0, 30000000 - netWorth))
-        .runwayMonths(liquid / 117800)
+        .runwayMonths(liquid / 149800)
         .build();
   }
 
