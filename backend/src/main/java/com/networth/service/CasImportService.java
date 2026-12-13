@@ -1,5 +1,6 @@
 package com.networth.service;
 
+import com.networth.exception.CasSidecarUnavailableException;
 import com.networth.model.document.CasImportResult;
 import com.networth.model.document.CasImportSchemeResult;
 import com.networth.model.document.FinancialProfileDocument;
@@ -155,8 +156,10 @@ public class CasImportService {
   }
 
   /**
-   * Forwards the PDF and password to the casparser sidecar. Client errors carrying a JSON body are
-   * mapped to clean parse failures by extracting the sidecar's {@code detail} message.
+   * Forwards the PDF and password to the casparser sidecar. A {@code 4xx} answer (bad PDF or
+   * wrong password) carrying a JSON body is mapped to a clean {@link CasParseException} by
+   * extracting the sidecar's {@code detail} message; a {@code 5xx} answer or a connectivity
+   * failure is mapped to {@link CasSidecarUnavailableException} (HTTP 503, no PAN retry).
    */
   JsonNode callSidecar(MultipartFile file, String password) throws IOException {
     try {
@@ -193,16 +196,28 @@ public class CasImportService {
       return objectMapper.readTree(response.getBody());
 
     } catch (RestClientResponseException e) {
-      // The sidecar answered (4xx/5xx) — surface its JSON "detail" message cleanly.
-      String detail = extractDetail(e.getResponseBodyAsString());
-      String message =
-          detail != null
-              ? detail
-              : "CAS parser returned an error (HTTP " + e.getStatusCode().value() + ")";
-      throw new CasParseException(message);
+      if (e.getStatusCode().is4xxClientError()) {
+        // The sidecar accepted the request but rejected the upload/credentials (4xx) — a genuine
+        // parse/validation failure that may trigger the PAN-uppercase retry and counts toward the
+        // failed-attempt burst guard.
+        String detail = extractDetail(e.getResponseBodyAsString());
+        String message =
+            detail != null
+                ? detail
+                : "CAS parser rejected the file (HTTP " + e.getStatusCode().value() + ")";
+        throw new CasParseException(message);
+      }
+      // 5xx (or unknown) — the sidecar is up but failing; treat it as a service outage.
+      log.error(
+          "CAS parser sidecar returned HTTP {}: {}",
+          e.getStatusCode().value(),
+          e.getResponseBodyAsString());
+      throw new CasSidecarUnavailableException(e);
     } catch (RestClientException e) {
-      log.error("Error calling casparser sidecar: {}", e.getMessage());
-      throw new CasParseException("CAS parser unavailable or returned an error: " + e.getMessage());
+      // Connectivity / I/O / timeout — the sidecar is unreachable; do not retry the PAN and do
+      // not consume the user's failed-attempt budget.
+      log.error("Error calling casparser sidecar: {}", e.getMessage(), e);
+      throw new CasSidecarUnavailableException(e);
     }
   }
 

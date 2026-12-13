@@ -16,6 +16,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.networth.init.DemoDataSeeder;
+import com.networth.model.document.CasAutoKeyDocument;
+import com.networth.model.document.CasImportRateLimitDocument;
 import com.networth.model.document.FinancialProfileDocument;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.McpApiKeyDocument;
@@ -34,6 +36,7 @@ import com.networth.repository.UserRepository;
 import com.networth.repository.ZerodhaCredentialRepository;
 import com.networth.service.CasAutoKeyService;
 import com.networth.service.CasImportService;
+import com.networth.service.CasRateLimitService;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -355,6 +358,19 @@ class SecurityIntegrationTest {
             .encryptedApiSecret("v1:demo")
             .apiKeyMasked("••••")
             .build());
+    casAutoKeyRepository.save(
+        CasAutoKeyDocument.builder()
+            .userId(demoUserId)
+            .keyId("nwc_demokey")
+            .secretHash("demo-hash")
+            .label("demo")
+            .build());
+    casImportRateLimitRepository.save(
+        CasImportRateLimitDocument.builder()
+            .userId(demoUserId)
+            .lastAttemptStatus(CasRateLimitService.STATUS_FAILED)
+            .windowAttemptCount(2)
+            .build());
 
     // A separate Google user must survive the demo reset untouched.
     UserDocument otherUser =
@@ -397,6 +413,8 @@ class SecurityIntegrationTest {
     assertEquals(4, newsArticleRepository.findByUserId(demoUserId).size());
     assertTrue(mcpApiKeyRepository.findByUserIdOrderByCreatedAtDesc(demoUserId).isEmpty());
     assertTrue(zerodhaCredentialRepository.findByUserId(demoUserId).isEmpty());
+    assertTrue(casAutoKeyRepository.findByUserIdOrderByCreatedAtDesc(demoUserId).isEmpty());
+    assertTrue(casImportRateLimitRepository.findByUserId(demoUserId).isEmpty());
 
     FinancialProfileDocument otherProfile =
         profileRepository.findByUserId(otherUser.getId()).orElseThrow();
@@ -578,6 +596,109 @@ class SecurityIntegrationTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.cooldownMinutes").value(10))
         .andExpect(jsonPath("$.cooldownRemainingSeconds").value(0));
+  }
+
+  @Test
+  void casAutoKeyCreateAndDeleteLifecycle() throws Exception {
+    UserDocument user = saveUser("google-cas-key-lifecycle", "lifecycle@example.com");
+    String authorization = "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+
+    // 201 valid create, show-once plaintext returned.
+    String created =
+        mockMvc
+            .perform(
+                post("/api/cas/auto-keys")
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"label\":\"GAS monthly\"}"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.plaintextKey", matchesRegex("nwc_.*\\..*")))
+            .andExpect(jsonPath("$.key.label").value("GAS monthly"))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    String keyId = JsonPath.read(created, "$.key.id");
+
+    // 400 blank label is rejected.
+    mockMvc
+        .perform(
+            post("/api/cas/auto-keys")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"label\":\"\"}"))
+        .andExpect(status().isBadRequest());
+
+    // 400 permanent=true on a non-revoked token.
+    mockMvc
+        .perform(
+            delete("/api/cas/auto-keys/" + keyId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("permanent", "true"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Revoke the token before deleting it."));
+
+    // 204 revoke.
+    mockMvc
+        .perform(
+            delete("/api/cas/auto-keys/" + keyId)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isNoContent());
+
+    // 204 permanent delete after revoke.
+    mockMvc
+        .perform(
+            delete("/api/cas/auto-keys/" + keyId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("permanent", "true"))
+        .andExpect(status().isNoContent());
+
+    // 404 cross-owner delete: another user's token is invisible to this caller.
+    UserDocument other = saveUser("google-cas-key-owner-2", "owner2@example.com");
+    CasAutoKeyService.CreatedKey owned = casAutoKeyService.create(other.getId(), "theirs");
+    mockMvc
+        .perform(
+            delete("/api/cas/auto-keys/" + owned.key().getId())
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .param("permanent", "true"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void casImportMissingMultipartPartReturns400() throws Exception {
+    UserDocument user = saveUser("google-cas-missing-part", "missing@example.com");
+    String authorization = "Bearer " + jwtService.generateToken(user.getId(), user.getEmail());
+
+    // Missing password part -> 400 (not 500).
+    mockMvc
+        .perform(
+            multipart("/api/cas/import")
+                .file(casPdfFile())
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error", containsString("password")));
+
+    // Missing file part -> 400 (not 500).
+    MockMultipartFile onlyPassword =
+        new MockMultipartFile("password", "", "text/plain", "secret".getBytes());
+    mockMvc
+        .perform(
+            multipart("/api/cas/import")
+                .file(onlyPassword)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void nwcTokenIsRejectedOnZerodhaCredentials() throws Exception {
+    UserDocument user = saveUser("google-cas-zerodha-403", "cas403@example.com");
+    String nwc = casAutoKeyService.create(user.getId(), "GAS automation").plaintextKey();
+
+    // A scoped nwc_ token only holds ROLE_CAS_IMPORT, so a ROLE_USER-only route is a 403.
+    mockMvc
+        .perform(
+            get("/api/zerodha/credentials")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + nwc))
+        .andExpect(status().isForbidden());
   }
 
   private String loginDemoToken() throws Exception {

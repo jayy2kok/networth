@@ -22,6 +22,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.networth.exception.CasSidecarUnavailableException;
 import com.networth.model.document.FinancialProfileDocument;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.MutualFundTransactionDocument;
@@ -175,18 +176,48 @@ class CasImportServiceTest {
   }
 
   @Test
-  void sidecarFailureMapsToParseException() {
+  void sidecarConnectivityFailureIsOutageNotParseFailure() {
     RestTemplate template = new RestTemplate();
     MockRestServiceServer server = bindSidecar(service, template);
     server
         .expect(requestTo("http://casparser:7070/parse"))
         .andRespond(withException(new IOException("connection refused")));
 
-    CasImportService.CasParseException exception =
+    CasSidecarUnavailableException exception =
         assertThrows(
-            CasImportService.CasParseException.class, () -> service.callSidecar(file, "secret"));
+            CasSidecarUnavailableException.class, () -> service.callSidecar(file, "secret"));
 
-    assertTrue(exception.getMessage().contains("CAS parser unavailable"));
+    assertEquals(CasSidecarUnavailableException.DEFAULT_MESSAGE, exception.getMessage());
+  }
+
+  @Test
+  void sidecarServerErrorIsOutageNotParseFailure() {
+    RestTemplate template = new RestTemplate();
+    MockRestServiceServer server = bindSidecar(service, template);
+    server
+        .expect(requestTo("http://casparser:7070/parse"))
+        .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR).body("sidecar failed"));
+
+    CasSidecarUnavailableException exception =
+        assertThrows(
+            CasSidecarUnavailableException.class, () -> service.callSidecar(file, "secret"));
+
+    assertEquals(CasSidecarUnavailableException.DEFAULT_MESSAGE, exception.getMessage());
+  }
+
+  @Test
+  void sidecarOutageDoesNotTriggerPanRetry() throws Exception {
+    CasImportService spy = newServiceWithSpy();
+    doThrow(new CasSidecarUnavailableException(new IOException("connection refused")))
+        .when(spy)
+        .callSidecar(any(MockMultipartFile.class), anyString());
+
+    assertThrows(
+        CasSidecarUnavailableException.class,
+        () -> spy.importCas("user-1", file, "abcde1234f"));
+
+    // An outage must not trigger the redundant PAN-uppercase retry.
+    verify(spy, times(1)).callSidecar(any(MockMultipartFile.class), anyString());
   }
 
   @Test

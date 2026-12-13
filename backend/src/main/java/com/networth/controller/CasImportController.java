@@ -1,6 +1,7 @@
 package com.networth.controller;
 
 import com.networth.exception.CasRateLimitException;
+import com.networth.exception.CasSidecarUnavailableException;
 import com.networth.exception.ResourceNotFoundException;
 import com.networth.model.document.CasImportResult;
 import com.networth.model.document.FinancialProfileDocument;
@@ -119,6 +120,11 @@ public class CasImportController {
           return tooManyRequests(rateLimit);
         }
         return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+      } catch (CasSidecarUnavailableException e) {
+        // Sidecar outage (connectivity or 5xx): do not record a failure (keep the burst budget)
+        // and do not consume the success cooldown. The caller may simply retry shortly.
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+            .body(Map.of("error", e.getMessage()));
       } catch (IOException e) {
         return ResponseEntity.internalServerError()
             .body(Map.of("error", "Failed to read uploaded file: " + e.getMessage()));

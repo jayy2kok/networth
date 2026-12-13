@@ -128,21 +128,12 @@ components:
     # ── Error ─────────────────────────────────────────────────────────────────
     ErrorResponse:
       type: object
-      required: [status, message, timestamp]
+      description: 'Standard error body returned as {"error": "<message>"}'
+      required: [error]
       properties:
-        status:
-          type: integer
-          example: 400
-        message:
+        error:
           type: string
-          example: "Validation failed"
-        timestamp:
-          type: string
-          format: date-time
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/FieldError"
+          example: "Invalid CAS password"
 
     FieldError:
       type: object
@@ -2433,6 +2424,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: CAS parser sidecar is unreachable or failing (outage); retry shortly
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "429":
           description: Per-user 10-minute CAS import cooldown is active
           headers:
@@ -2488,6 +2485,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: CAS parser sidecar is unreachable or failing (outage); retry shortly
           content:
             application/json:
               schema:
@@ -2587,6 +2590,12 @@ paths:
       responses:
         "204":
           description: Token revoked or deleted
+        "400":
+          description: Invalid request, e.g. deleting a non-revoked token without revoking first (permanent=true)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

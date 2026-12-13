@@ -221,7 +221,8 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 - **cas_auto_keys**: the plaintext `nwc_...` token is never stored — only `secretHash` (SHA-256
   of the secret suffix, base64url). `keyId` is the public prefix of the bearer token
   (`nwc_<keyId>.<secret>`). Tokens stay active until revoked (`revokedAt` set); revoked keys are
-  rejected by `CasImportTokenFilter` and garbage-collected on the next list/verify.
+  rejected by `CasImportTokenFilter` but are retained for audit and removed only when explicitly
+  purged via `DELETE /api/cas/auto-keys/{id}?permanent=true`.
 - **cas_import_rate_limits**: one document per user (unique index on `userId`), shared by the
   manual (`POST /api/cas/import`) and automated (`POST /api/cas/import/auto`) import paths. A
   successful import cooldowns further imports for `CAS_IMPORT_COOLDOWN_MINUTES` (default 10); a

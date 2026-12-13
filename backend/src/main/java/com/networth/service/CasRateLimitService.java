@@ -127,7 +127,7 @@ public class CasRateLimitService {
       Instant now = clock.instant();
       CasImportRateLimitDocument state = repository.findByUserId(userId).orElse(null);
       if (state == null) {
-        return new CasImportStatus((int) cooldownMinutes, 0, null, null, null);
+        return new CasImportStatus((int) Math.max(1, cooldownMinutes), 0, null, null, null);
       }
       long remaining =
           isBlocked(state.getBlockedUntil(), now)
@@ -135,7 +135,10 @@ public class CasRateLimitService {
               : 0;
       Instant nextAllowedAt = remaining > 0 ? state.getBlockedUntil() : null;
       return new CasImportStatus(
-          (int) cooldownMinutes, remaining, nextAllowedAt, state.getLastSuccessAt(),
+          (int) Math.max(1, cooldownMinutes),
+          remaining,
+          nextAllowedAt,
+          state.getLastSuccessAt(),
           state.getLastAttemptStatus());
     }
   }

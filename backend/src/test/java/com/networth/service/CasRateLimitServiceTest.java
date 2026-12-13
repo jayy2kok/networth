@@ -83,6 +83,15 @@ class CasRateLimitServiceTest {
   }
 
   @Test
+  void getStatusClampsCooldownMinutesToAtLeastOne() {
+    ReflectionTestUtils.setField(service, "cooldownMinutes", 0L);
+
+    CasImportStatus status = service.getStatus("user-1");
+
+    assertEquals(1, status.cooldownMinutes());
+  }
+
+  @Test
   void getStatusReportsActiveCooldownAfterSuccess() {
     service.recordSuccess("user-1");
 

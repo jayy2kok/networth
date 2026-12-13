@@ -7,10 +7,17 @@
 >
 > **Backend phase complete** ✅ (2026-12-13): rate limiting (`CasRateLimitService` +
 > `cas_import_rate_limits`, 429/`Retry-After`), PAN-lowercase auto-retry + blank-password
-> rejection in `CasImportService`, `CasAutoKeyService` + `/api/cas/auto-keys`, `CasImportTokenFilter`
+> rejection in `CasImportService`, sidecar outage (5xx/connectivity) → 503 without burning the
+> failure budget, `CasAutoKeyService` + `/api/cas/auto-keys`, `CasImportTokenFilter`
 > least-privilege `nwc_` validation, `POST /api/cas/import/auto`, `GET /api/cas/import/status`.
-> Gate green: `mvn clean compile checkstyle:check test` → 131 tests, 0 violations. **Frontend
-> guide/UX (`CasDropZone` + `ImportStrip`) still pending.**
+> Gate green: `mvn clean compile checkstyle:check test` → 0 violations.
+>
+> **Frontend phase complete** ✅ (2026-12-13): guided `CasDropZone` modal — two-tab
+> `SegmentedControl` (Upload PDF / Auto-Sync via Gmail), collapsible free CAMS & KFintech guide,
+> client-side PDF pre-flight (`casPdfPreflight.js`), show/hide PAN password, live 10-minute
+> cooldown countdown, and optional revocable `nwc_` token + copyable Google Apps Script.
+> Gates green: ESLint + Prettier + Vite build. **Full-stack live E2E is the remaining
+> milestone; review follow-ups on the frontend worker branch are in progress.**
 
 ## 1. Problem & Goals
 

@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.networth.exception.CasRateLimitException;
+import com.networth.exception.CasSidecarUnavailableException;
 import com.networth.exception.DemoModeException;
 import com.networth.model.document.CasImportResult;
 import com.networth.repository.FinancialProfileRepository;
@@ -176,6 +177,23 @@ class CasImportControllerTest {
 
     assertEquals(500, response.getStatusCode().value());
     verify(casRateLimitService, never()).recordSuccess("user-1");
+  }
+
+  @Test
+  @SuppressWarnings("unchecked")
+  void sidecarOutageBecomes503WithoutBurningTheFailureBudget() throws Exception {
+    when(casImportService.importCas("user-1", file, "secret"))
+        .thenThrow(new CasSidecarUnavailableException(new IOException("connection refused")));
+
+    ResponseEntity<?> response = controller.importCas(requestFor("user-1"), file, "secret");
+
+    assertEquals(503, response.getStatusCode().value());
+    assertEquals(
+        CasSidecarUnavailableException.DEFAULT_MESSAGE,
+        ((Map<String, Object>) response.getBody()).get("error"));
+    // A sidecar outage must not consume the success cooldown or the failed-attempt burst budget.
+    verify(casRateLimitService, never()).recordSuccess("user-1");
+    verify(casRateLimitService, never()).recordFailure("user-1");
   }
 
   @Test
