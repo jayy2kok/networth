@@ -168,7 +168,6 @@ export default function InvestmentsPage() {
     status: null,
     modalOpen: false,
     pendingSyncAfterSave: false,
-    guideOnly: false,
   })
   const [casOpen, setCasOpen] = useState(false)
   const [casFile, setCasFile] = useState(null)
@@ -425,27 +424,17 @@ export default function InvestmentsPage() {
         ...current,
         modalOpen: true,
         pendingSyncAfterSave: true,
-        guideOnly: false,
       }))
       return
     }
     connectZerodha()
   }
 
-  const openZerodhaSetup = () =>
-    setZerodhaCreds(current => ({
-      ...current,
-      modalOpen: true,
-      pendingSyncAfterSave: false,
-      guideOnly: true,
-    }))
-
   const closeZerodhaModal = () =>
     setZerodhaCreds(current => ({
       ...current,
       modalOpen: false,
       pendingSyncAfterSave: false,
-      guideOnly: false,
     }))
 
   const configureZerodhaAfterError = () =>
@@ -453,7 +442,6 @@ export default function InvestmentsPage() {
       ...current,
       modalOpen: true,
       pendingSyncAfterSave: true,
-      guideOnly: false,
     }))
 
   const handleZerodhaSaved = nextStatus => {
@@ -463,7 +451,6 @@ export default function InvestmentsPage() {
       status: nextStatus,
       modalOpen: false,
       pendingSyncAfterSave: false,
-      guideOnly: false,
     }))
     toast('Zerodha credentials saved', 'success')
     if (pendingSyncAfterSave) connectZerodha()
@@ -758,14 +745,6 @@ export default function InvestmentsPage() {
             title={isDemo ? 'Disabled in demo mode' : undefined}
           >
             Sync Zerodha
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={openZerodhaSetup}
-            disabled={isDemo}
-            title={isDemo ? 'Disabled in demo mode' : undefined}
-          >
-            {zerodhaCreds.status?.configured ? 'Zerodha settings' : 'Zerodha setup'}
           </Button>
           <Button
             variant="secondary"
@@ -1112,7 +1091,7 @@ export default function InvestmentsPage() {
         onClose={closeZerodhaModal}
         onSaved={handleZerodhaSaved}
         initialConfigured={Boolean(zerodhaCreds.status?.configured)}
-        showGuideByDefault={zerodhaCreds.guideOnly || !zerodhaCreds.status?.configured}
+        showGuideByDefault={!zerodhaCreds.status?.configured}
         submitLabel={zerodhaCreds.pendingSyncAfterSave ? 'Save & Sync Zerodha' : undefined}
         introMessage={
           zerodhaCreds.pendingSyncAfterSave
