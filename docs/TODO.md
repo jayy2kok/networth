@@ -133,6 +133,32 @@ verification are complete on `feature/fire-savings-pace`.
 - [x] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16, `TODO.md`, `README.md`)
 - [x] **E2E verification in Docker + browser**: API contract check on `GET /api/dashboard/summary` (Coast FIRE ₹0 required, EMI-inclusive `savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`runwayMonths`, `25×` `fireAmount`), FIRE savings pace card + KPI badge at 375/768/1440 px in dark/light, ahead/shortfall/negative-savings & missing-DOB states, and Budget `Gross-income allocation` reconciliation (verified on `feature/fire-savings-pace`)
 
+### 9. CAS import guide & free automation — ✅ implemented & E2E verified
+
+Design in [`docs/plans/cas-import-guide-and-automation-plan.md`](plans/cas-import-guide-and-automation-plan.md).
+Backend (2026-12-13): 10-minute per-user CAS import cooldown shared by manual + automated
+imports; rolling failed-attempt lockout (429 + `Retry-After`); PAN-lowercase auto-retry,
+blank-password rejection, and sidecar 5xx/outage → 503 without burning burst guard; revocable
+`nwc_...` auto-import tokens (hashed at rest) via `/api/cas/auto-keys` with least-privilege
+`CasImportTokenFilter`; `POST /api/cas/import/auto` and `GET /api/cas/import/status`;
+`DemoDataSeeder` resets `cas_auto_keys` and `cas_import_rate_limits`. Gate green:
+`mvn clean compile checkstyle:check test` → 138 tests, 0 violations.
+Frontend (2026-12-13): PDF pre-flight validation (`casPdfPreflight.js`), `ImportStrip` modal
+opening fix, upgraded `CasDropZone` (`CasGenerationGuide.jsx` + `CasAutoSyncPanel.jsx`) with
+step-by-step CAMS/KFintech free guide + show/hide password + wall-clock 10-min cooldown
+countdown + optional Gmail Auto-Sync tab (`nwc_` tokens + `casAutoSyncScript.js`). Gates
+green: `npm run lint && npm run format:check && npm run build`.
+
+- [x] `CasRateLimitService` + `cas_import_rate_limits` (success cooldown; failed-attempt window lockout; `retryAfterSeconds` ≥ 1; `nextAllowedAt`)
+- [x] `POST /api/cas/import` gated by the rate limiter; 429 body `{error, retryAfterSeconds, nextAllowedAt}` + `Retry-After` header; failure records attempts; sidecar outages return 503
+- [x] `CasImportService`: lowercase-PAN auto-retry (`abcde1234f` → uppercase), blank-password 400, sidecar `detail` error surfaced
+- [x] `CasAutoKeyService` + `cas_auto_keys`: create/list/revoke/delete; `nwc_<keyId>.<secret>`; SHA-256 secret hash only, constant-time verify, `lastUsedAt`
+- [x] `CasImportTokenFilter`: valid `nwc_` token → `ROLE_CAS_IMPORT` on `POST /api/cas/import/auto`; 403 on every other route (least privilege); invalid/revoked → 401 (even in dev)
+- [x] Demo-account 403 guards for import + auto-key management + demo reset cleanup
+- [x] Tests: `CasImportServiceTest`, `CasRateLimitServiceTest`, `CasAutoKeyServiceTest`, `CasImportControllerTest`, `CasImportControllerOwnershipTest`, `SecurityIntegrationTest` (429/Retry-After, token auth/403/401, demo guards, missing multipart 400)
+- [x] Frontend guide & UX: `CasDropZone` + `CasGenerationGuide` + `CasAutoSyncPanel` + `ImportStrip` + `casPdfPreflight.js` + `casAutoSyncScript.js`
+- [x] Antigravity code review, automated gates (138 tests, 0 violations, lint/format/build), and live Docker API + Light/Dark Desktop/Mobile browser verification (`PASS`)
+
 ## Cross-cutting / quality debt
 
 - [x] **Contract-drift check**: `runwayMonths` type (`double`/`number`) and the

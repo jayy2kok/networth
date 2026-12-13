@@ -5,7 +5,8 @@
 entity migration.
 
 Collections: `users`, `financial_profiles`, `snapshots`, `mf_nav_cache`,
-`mutual_fund_transactions`, `mcp_api_keys`, `news_articles`, `zerodha_credentials`.
+`mutual_fund_transactions`, `mcp_api_keys`, `news_articles`, `zerodha_credentials`,
+`cas_import_rate_limits`, `cas_auto_keys`.
 
 ## 1. Entity Relationship
 
@@ -125,6 +126,26 @@ erDiagram
         datetime createdAt
         datetime updatedAt
     }
+    CAS_IMPORT_RATE_LIMITS {
+        ObjectId _id PK
+        string userId UK "FK -> users._id"
+        datetime lastSuccessAt "last successful CAS import"
+        datetime windowStartedAt "rolling failed-attempt window start (null when clean)"
+        int windowAttemptCount "failed parse attempts in current window"
+        datetime blockedUntil "imports allowed again after this (null when not blocked)"
+        string lastAttemptStatus "SUCCESS | FAILED | RATE_LIMITED"
+        datetime updatedAt
+    }
+    CAS_AUTO_KEYS {
+        ObjectId _id PK
+        string keyId UK "public prefix of nwc_<keyId>.<secret> token"
+        string secretHash "SHA-256 (base64url) of secret — plaintext never stored"
+        string userId "FK -> users._id"
+        string label "display label (<=80 chars)"
+        datetime createdAt
+        datetime lastUsedAt "set on each successful token verification"
+        datetime revokedAt "null until revoked"
+    }
 
     USERS ||--|| USER_SETTINGS : "embeds settings"
     USERS ||--o{ FINANCIAL_PROFILES : "1 : 1 (userId unique)"
@@ -133,6 +154,8 @@ erDiagram
     USERS ||--o{ MCP_API_KEYS : "1 : N"
     USERS ||--o{ NEWS_ARTICLES : "1 : N"
     USERS ||--|| ZERODHA_CREDENTIALS : "1 : 1 (userId unique)"
+    USERS ||--o{ CAS_IMPORT_RATE_LIMITS : "1 : 1 (userId unique)"
+    USERS ||--o{ CAS_AUTO_KEYS : "1 : N"
     FINANCIAL_PROFILES ||--o{ MUTUAL_FUND_TRANSACTIONS : "investmentId -> investments[].id"
     FINANCIAL_PROFILES ||--o{ MF_NAV_CACHE : "schemeCode (ref) — not enforced"
 ```
@@ -185,15 +208,26 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 
 - **users → financial_profiles**: 1:1 enforced by a unique index on `financial_profiles.userId`.
   All aggregations run inside the single profile document; no JOINs.
-- **users → snapshots / mutual_fund_transactions / mcp_api_keys / news_articles**: 1:N,
-  always filtered by `userId` (ownership). `mutual_fund_transactions` is indexed on both
-  `investmentId` and `userId`.
+- **users → snapshots / mutual_fund_transactions / mcp_api_keys / news_articles / cas_auto_keys**:
+  1:N, always filtered by `userId` (ownership). `mutual_fund_transactions` is indexed on both
+  `investmentId` and `userId`. `cas_auto_keys` is 1:1 with `users` per key; the same user can hold
+  several keys and revoke each independently.
 - **CAS-imported investments** carry MF fields (`amfiCode`, `isin`, `folio`, units, NAV) and
   reference their transactions via `transactionsLinked` + `mutual_fund_transactions.investmentId`.
 - **mf_nav_cache** is a shared cache (one doc per AMFI `schemeCode`), refreshed every 6 h by
   `NavRefreshScheduler`; overwritten in place (no TTL).
 - **mcp_api_keys**: the plaintext secret is never stored — only `secretHash` (SHA-256).
   `keyId` is the public prefix used by the MCP bearer credential (`keyId.secret`).
+- **cas_auto_keys**: the plaintext `nwc_...` token is never stored — only `secretHash` (SHA-256
+  of the secret suffix, base64url). `keyId` is the public prefix of the bearer token
+  (`nwc_<keyId>.<secret>`). Tokens stay active until revoked (`revokedAt` set); revoked keys are
+  rejected by `CasImportTokenFilter` but are retained for audit and removed only when explicitly
+  purged via `DELETE /api/cas/auto-keys/{id}?permanent=true`.
+- **cas_import_rate_limits**: one document per user (unique index on `userId`), shared by the
+  manual (`POST /api/cas/import`) and automated (`POST /api/cas/import/auto`) import paths. A
+  successful import cooldowns further imports for `CAS_IMPORT_COOLDOWN_MINUTES` (default 10); a
+  window of `CAS_IMPORT_MAX_FAILED_ATTEMPTS` (default 3) failed parse attempts locks the user out
+  for the same cooldown. Denied requests return 429 with `Retry-After`.
 - **zerodha_credentials**: one document per user (unique index on `userId`), 1:1 with
   `users`. The Zerodha API key and secret are stored AES-256-GCM encrypted
   (`v1:<base64(iv || ciphertext)>`, fresh 12-byte IV per value); the key is SHA-256 of
@@ -227,5 +261,7 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 | `mf_nav_cache` | `schemeCode` | ✅ |
 | `mcp_api_keys` | `keyId` | ✅ |
 | `zerodha_credentials` | `userId` | ✅ |
+| `cas_import_rate_limits` | `userId` | ✅ |
+| `cas_auto_keys` | `keyId` | ✅ |
 | `news_articles` | `userId` | ❌ |
 | `news_articles` | `(userId, link)` compound `user_link_unique` | ✅ |

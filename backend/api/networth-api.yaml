@@ -64,6 +64,10 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: JWT token obtained after Google OAuth login
+    casAutoAuth:
+      type: http
+      scheme: bearer
+      description: Scoped CAS auto-import token (nwc_<keyId>.<secret>) restricted to POST /api/cas/import/auto
 
   # ────────────────────────────────────────────────────────────────────────────
   # Schemas
@@ -124,21 +128,12 @@ components:
     # ── Error ─────────────────────────────────────────────────────────────────
     ErrorResponse:
       type: object
-      required: [status, message, timestamp]
+      description: 'Standard error body returned as {"error": "<message>"}'
+      required: [error]
       properties:
-        status:
-          type: integer
-          example: 400
-        message:
+        error:
           type: string
-          example: "Validation failed"
-        timestamp:
-          type: string
-          format: date-time
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/FieldError"
+          example: "Invalid CAS password"
 
     FieldError:
       type: object
@@ -1131,6 +1126,98 @@ components:
           type: string
           nullable: true
           description: Warning message if any issue occurred for this scheme
+
+    CasImportStatus:
+      type: object
+      description: Per-user CAS import cooldown and last-import status
+      required: [cooldownMinutes, cooldownRemainingSeconds]
+      properties:
+        cooldownMinutes:
+          type: integer
+          description: Configured rate-limit window in minutes
+          example: 10
+        cooldownRemainingSeconds:
+          type: integer
+          format: int64
+          description: Seconds remaining before the next CAS import is allowed (0 when ready)
+          example: 0
+        nextAllowedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp when the current cooldown expires, or null when ready
+        lastImportAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp of the most recent successful CAS import
+        lastImportStatus:
+          type: string
+          nullable: true
+          enum: [SUCCESS, FAILED, RATE_LIMITED]
+          description: Outcome of the most recent CAS import attempt
+
+    CasRateLimitResponse:
+      type: object
+      description: Returned with HTTP 429 when the per-user 10-minute CAS import limit is active
+      required: [error, retryAfterSeconds, nextAllowedAt]
+      properties:
+        error:
+          type: string
+          example: "CAS import is limited to once every 10 minutes. Please wait 9m 45s before importing again."
+        retryAfterSeconds:
+          type: integer
+          format: int64
+          example: 585
+        nextAllowedAt:
+          type: string
+          format: date-time
+
+    CasAutoKey:
+      type: object
+      description: Metadata for a scoped CAS auto-import token (plaintext secret never stored)
+      required: [id, keyId, label, createdAt]
+      properties:
+        id:
+          type: string
+        keyId:
+          type: string
+          description: Public key identifier (nwc_...); not a secret
+        label:
+          type: string
+          example: "Personal Gmail Auto-Sync"
+        createdAt:
+          type: string
+          format: date-time
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateCasAutoKeyRequest:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 80
+          example: "Personal Gmail Auto-Sync"
+
+    CreatedCasAutoKey:
+      type: object
+      required: [key, plaintextKey]
+      properties:
+        key:
+          $ref: "#/components/schemas/CasAutoKey"
+        plaintextKey:
+          type: string
+          writeOnly: true
+          description: Show once only. Store in the user's Google Apps Script properties.
 
     # ── News Analyzer ──────────────────────────────────────────────────────
     NewsArticle:
@@ -2315,6 +2402,11 @@ paths:
         the user's financial profile investments array. Live NAV is fetched from
         mfapi.in during import.
 
+        If a 10-character PAN password contains lowercase letters and fails initial
+        parsing, the backend automatically retries once with the uppercase PAN.
+        Rate-limited to 1 successful import per 10 minutes per user (plus a burst
+        guard of 3 failed parse attempts per 10 minutes).
+
         **Merge behaviour**: Existing holdings are merged (updated), not replaced.
         Duplicate detection uses folio + scheme + transaction_date + amount + units.
       requestBody:
@@ -2348,6 +2440,194 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: CAS parser sidecar is unreachable or failing (outage); retry shortly
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Per-user 10-minute CAS import cooldown is active
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+              description: Seconds until the next CAS import attempt is allowed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasRateLimitResponse"
+
+  /api/cas/import/auto:
+    post:
+      tags: [Mutual Funds]
+      operationId: importCasAuto
+      summary: Automated CAS PDF import via scoped token (e.g. Google Apps Script)
+      description: |
+        Accepts the same multipart CAS PDF + password payload as `/api/cas/import` and
+        enforces the exact same per-user 10-minute rate limit, but accepts a scoped
+        `nwc_<keyId>.<secret>` bearer token restricted exclusively to this endpoint.
+      security:
+        - bearerAuth: []
+        - casAutoAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, password]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                password:
+                  type: string
+      responses:
+        "200":
+          description: CAS imported successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasImportResult"
+        "400":
+          description: Invalid PDF, wrong password, or unsupported CAS format
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: CAS parser sidecar is unreachable or failing (outage); retry shortly
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Per-user 10-minute CAS import cooldown is active
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasRateLimitResponse"
+
+  /api/cas/import/status:
+    get:
+      tags: [Mutual Funds]
+      operationId: getCasImportStatus
+      summary: Get the current user's CAS import cooldown status
+      responses:
+        "200":
+          description: Current cooldown and last-import status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CasImportStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/cas/auto-keys:
+    get:
+      tags: [Mutual Funds]
+      operationId: listCasAutoKeys
+      summary: List CAS auto-import token metadata for the current owner
+      responses:
+        "200":
+          description: Key metadata without plaintext secrets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CasAutoKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Mutual Funds]
+      operationId: createCasAutoKey
+      summary: Create a show-once scoped CAS auto-import token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCasAutoKeyRequest"
+      responses:
+        "201":
+          description: Key created. Save plaintextKey now; it is never returned again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedCasAutoKey"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/cas/auto-keys/{id}:
+    delete:
+      tags: [Mutual Funds]
+      operationId: revokeCasAutoKey
+      summary: Revoke or permanently delete a CAS auto-import token
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: permanent
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "204":
+          description: Token revoked or deleted
+        "400":
+          description: Invalid request, e.g. deleting a non-revoked token without revoking first (permanent=true)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /api/investments/{id}/transactions:
     parameters:

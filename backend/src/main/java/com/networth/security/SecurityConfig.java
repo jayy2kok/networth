@@ -1,10 +1,12 @@
 package com.networth.security;
 
+import com.networth.service.CasAutoKeyService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -16,7 +18,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * Stateless API security: JWT bearer authentication for {@code /api/**}, Google OAuth2 login for
- * the browser flow, and JSON 401 responses instead of redirects.
+ * the browser flow, and JSON 401 responses instead of redirects. Scoped {@code nwc_...} tokens are
+ * accepted only on {@code POST /api/cas/import/auto} via {@link CasImportTokenFilter}.
  */
 @Configuration
 @EnableWebSecurity
@@ -39,15 +42,18 @@ public class SecurityConfig {
   private final JwtService jwtService;
   private final OAuth2SuccessHandler oauth2SuccessHandler;
   private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
+  private final CasAutoKeyService casAutoKeyService;
 
   /** Creates the security configuration with its required collaborators. */
   public SecurityConfig(
       JwtService jwtService,
       OAuth2SuccessHandler oauth2SuccessHandler,
-      HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository) {
+      HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository,
+      CasAutoKeyService casAutoKeyService) {
     this.jwtService = jwtService;
     this.oauth2SuccessHandler = oauth2SuccessHandler;
     this.authorizationRequestRepository = authorizationRequestRepository;
+    this.casAutoKeyService = casAutoKeyService;
   }
 
   /** Builds the HTTP security filter chain for the API. */
@@ -68,7 +74,11 @@ public class SecurityConfig {
               if (devProfile && dummyAuthEnabled) {
                 authorize.anyRequest().permitAll();
               } else {
-                authorize.anyRequest().authenticated();
+                authorize
+                    .requestMatchers(HttpMethod.POST, "/api/cas/import/auto")
+                    .hasAnyRole("USER", "CAS_IMPORT")
+                    .anyRequest()
+                    .hasRole("USER");
               }
             })
         .oauth2Login(
@@ -82,7 +92,9 @@ public class SecurityConfig {
             exceptionHandling ->
                 exceptionHandling.authenticationEntryPoint(unauthorizedEntryPoint()))
         .addFilterBefore(
-            new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+            new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+        .addFilterBefore(
+            new CasImportTokenFilter(casAutoKeyService), JwtAuthenticationFilter.class);
     return http.build();
   }
 

@@ -1,6 +1,8 @@
 package com.networth.init;
 
 import com.networth.model.document.UserDocument;
+import com.networth.repository.CasAutoKeyRepository;
+import com.networth.repository.CasImportRateLimitRepository;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.McpApiKeyRepository;
 import com.networth.repository.MutualFundTransactionRepository;
@@ -34,6 +36,8 @@ public class DemoDataSeeder implements ApplicationRunner {
   private final NewsArticleRepository newsRepository;
   private final McpApiKeyRepository mcpApiKeyRepository;
   private final ZerodhaCredentialRepository zerodhaCredentialRepository;
+  private final CasAutoKeyRepository casAutoKeyRepository;
+  private final CasImportRateLimitRepository casImportRateLimitRepository;
   private final boolean demoEnabled;
 
   /** Creates the seeder with its repositories and the demo-mode switch. */
@@ -45,6 +49,8 @@ public class DemoDataSeeder implements ApplicationRunner {
       NewsArticleRepository newsRepository,
       McpApiKeyRepository mcpApiKeyRepository,
       ZerodhaCredentialRepository zerodhaCredentialRepository,
+      CasAutoKeyRepository casAutoKeyRepository,
+      CasImportRateLimitRepository casImportRateLimitRepository,
       @Value("${app.auth.demo-enabled:true}") boolean demoEnabled) {
     this.userRepository = userRepository;
     this.profileRepository = profileRepository;
@@ -53,6 +59,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     this.newsRepository = newsRepository;
     this.mcpApiKeyRepository = mcpApiKeyRepository;
     this.zerodhaCredentialRepository = zerodhaCredentialRepository;
+    this.casAutoKeyRepository = casAutoKeyRepository;
+    this.casImportRateLimitRepository = casImportRateLimitRepository;
     this.demoEnabled = demoEnabled;
   }
 
@@ -112,6 +120,8 @@ public class DemoDataSeeder implements ApplicationRunner {
     newsRepository.deleteByUserId(userId);
     mcpApiKeyRepository.deleteByUserId(userId);
     zerodhaCredentialRepository.deleteByUserId(userId);
+    casAutoKeyRepository.deleteByUserId(userId);
+    casImportRateLimitRepository.deleteByUserId(userId);
 
     profileRepository.save(SampleDatasetFactory.buildProfile(userId));
     snapshotRepository.saveAll(SampleDatasetFactory.buildSnapshots(userId));

@@ -118,9 +118,9 @@ springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, ga
 
 | Package | Contents |
 |---|---|
-| `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController` |
-| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
-| `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
+| `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `CasAutoKeyController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController` |
+| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
+| `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `CasImportTokenFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
 | `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
 | `init/` | `DataSeeder` (`@Profile("dev")` only) |
 | `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
@@ -181,7 +181,8 @@ Key properties:
   its MongoDB id so issued demo JWTs stay valid), and `ensureSeeded()` races are excluded by
   `synchronized`. The demo JWT authenticates all standard CRUD/read endpoints, but
   `DemoActionGuard` blocks external/costly/credential actions (news refresh, MCP API key
-  create/revoke, Zerodha login/sync, CAS import/NAV refresh) with HTTP 403.
+  create/revoke, Zerodha login/sync, CAS import/NAV refresh, CAS auto-key create/revoke) with
+  HTTP 403.
 - **Dev bypass**: with the `dev` profile, all requests are permitted and `DummyUserFilter`
   injects the seeded `dev@networth.local` user when no JWT is present. In `prod` the filter
   and `DataSeeder` are not loaded.
@@ -203,7 +204,7 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}` |
 | Dashboard | `GET /api/dashboard/summary` |
 | Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
-| CAS import | `POST /api/cas/import` (multipart PDF + password), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
+| CAS import | `POST /api/cas/import` (multipart PDF + password), `POST /api/cas/import/auto` (scoped `nwc_...` bearer), `GET /api/cas/import/status` (cooldown), CRUD under `/api/cas/auto-keys` (create/list/revoke/purge tokens), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
 | Zerodha | `GET/PUT/DELETE /api/zerodha/credentials` (per-user encrypted API key/secret), `GET /api/zerodha/login-url`, `GET /api/zerodha/callback`, `POST /api/zerodha/sync` |
 | MCP keys | `POST/GET /api/mcp-keys`, `DELETE /api/mcp-keys/{id}` (revoke) |
 | News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
@@ -216,10 +217,10 @@ Swagger (dev), `/error`.
 Demo-mode guards (HTTP 403, `{"error": "<message>"}` via `DemoModeException`): when the
 authenticated principal carries the `demo` JWT claim, `NewsController.refresh`,
 `McpApiKeyController.create`/`revoke`, `ZerodhaController.loginUrl`/`sync`/
-`saveCredentials`/`deleteCredentials`, and `CasImportController.importCas`/`refreshNav` are
-rejected. The demo user's `GET /api/zerodha/credentials` returns the fixed unconfigured
-status (`{configured:false}`) rather than touching storage. All other CRUD and read
-endpoints remain enabled for the demo user.
+`saveCredentials`/`deleteCredentials`, `CasImportController.importCas`/`refreshNav`, and
+`CasAutoKeyController.create`/`revoke` are rejected. The demo user's
+`GET /api/zerodha/credentials` returns the fixed unconfigured status (`{configured:false}`)
+rather than touching storage. All other CRUD and read endpoints remain enabled for the demo user.
 
 ### 4.4 Financial Calculations (`CalculationService`)
 
@@ -339,6 +340,22 @@ Planned-but-not-implemented tools and the Hermes monitoring workflow are tracked
 create/update `InvestmentEntry`s (`source=CAS_IMPORT`) + `MutualFundTransactionDocument`s in a
 separate collection (dedup on `investmentId + date + amount + units + description`) → live NAVs
 from mfapi.in. Transactions endpoint is ownership-checked.
+
+Manual and automated imports share one **per-user rate limit** (`CasRateLimitService` +
+`cas_import_rate_limits`: 1 successful import per 10 minutes plus a rolling 3-failed-attempt
+burst guard). Blocked attempts return `429` with `Retry-After` + `nextAllowedAt`. When a
+10-character PAN password contains lowercase letters and the sidecar rejects it with `4xx`
+(→ `CasParseException`), the backend auto-retries once with the uppercase PAN. Sidecar
+connectivity failures or `5xx` are a service outage (`CasSidecarUnavailableException` →
+`503`), which does **not** retry the PAN and does **not** consume the failed-attempt budget.
+
+The frontend `CasDropZone` modal runs a client-side **PDF pre-flight** first (rejects non-PDF
+magic `%PDF-`, warns when `/Encrypt` is missing — a typical Print-to-PDF re-save) and shows a
+live 10-minute cooldown countdown. An optional ₹0 **Gmail Apps Script flow** uses a revocable
+scoped `nwc_<keyId>.<secret>` bearer token (`GET/POST/DELETE /api/cas/auto-keys`,
+`CasImportTokenFilter`, SHA-256-hashed in `cas_auto_keys`) against `POST /api/cas/import/auto`;
+the script keeps the user's own `CAS_TOKEN`/`CAS_PASSWORD` in its script properties, backs off
+on `429`, and labels the email only on `200 OK`.
 
 ### 7.2 Zerodha Kite sync (per-user credentials)
 
