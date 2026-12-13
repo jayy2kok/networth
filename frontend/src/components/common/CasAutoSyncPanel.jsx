@@ -266,8 +266,9 @@ export default function CasAutoSyncPanel({ active, isDemo, onClose }) {
           Google account; NetWorth never stores them.
         </li>
         <li>
-          Run <code>installDailyTrigger</code> once and approve the Gmail permission prompt. It
-          schedules <code>importLatestCasPdf</code> daily.
+          Run <code>installWeeklyTrigger</code> once and approve the Gmail permission prompt. It
+          schedules <code>importLatestCasPdf</code> weekly (you can switch it to daily in Apps
+          Script if you prefer).
         </li>
         <li>
           Run <code>importLatestCasPdf</code> once to test. Emails are labelled{' '}

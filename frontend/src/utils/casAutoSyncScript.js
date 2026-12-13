@@ -12,7 +12,7 @@ export function buildCasAutoSyncScript(endpoint) {
  *
  * Setup:
  *   1. Project Settings > Script Properties: add CAS_TOKEN and CAS_PASSWORD.
- *   2. Run installDailyTrigger() once and approve the Gmail permission prompt.
+ *   2. Run installWeeklyTrigger() once and approve the Gmail permission prompt.
  *   3. Run importLatestCasPdf() once to test an immediate import.
  *
  * Gmail access is limited to searching and labelling the CAS email you own.
@@ -91,15 +91,17 @@ function importLatestCasPdf() {
   thread.addLabel(label)
 }
 
-function installDailyTrigger() {
+function installWeeklyTrigger() {
   const existing = ScriptApp.getProjectTriggers().filter(trigger => (
     trigger.getHandlerFunction() === 'importLatestCasPdf'
   ))
   existing.forEach(trigger => ScriptApp.deleteTrigger(trigger))
 
+  // Weekly by default; switch to .everyDays(1) if you prefer daily checks.
   ScriptApp.newTrigger('importLatestCasPdf')
     .timeBased()
-    .everyDays(1)
+    .everyWeeks(1)
+    .onWeekDay(ScriptApp.WeekDay.MONDAY)
     .atHour(9)
     .create()
 }
