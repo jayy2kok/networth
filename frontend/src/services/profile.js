@@ -42,6 +42,16 @@ export const importCAS = (file, password) => {
     .then(r => r.data)
 }
 
+// CAS import cooldown + optional Gmail auto-sync tokens
+export const getCasImportStatus = () => api.get('/cas/import/status').then(r => r.data)
+
+export const listCasAutoKeys = () => api.get('/cas/auto-keys').then(r => r.data)
+
+export const createCasAutoKey = data => api.post('/cas/auto-keys', data).then(r => r.data)
+
+export const revokeCasAutoKey = (id, permanent = false) =>
+  api.delete(`/cas/auto-keys/${id}`, { params: { permanent } })
+
 export const getTransactions = (investmentId, type = 'ALL') =>
   api.get(`/investments/${investmentId}/transactions`, { params: { type } }).then(r => r.data)
 

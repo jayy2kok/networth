@@ -46,6 +46,8 @@ and automated portfolio-news monitoring.
 | IMP-2 | Zerodha Kite Connect sync with **per-user credentials**: each user saves their own API Key/Secret in Settings (`GET/PUT/DELETE /api/zerodha/credentials`), stored AES-256-GCM encrypted in `zerodha_credentials` with only a masked key preview returned. No server-level `KITE_API_KEY`/`KITE_API_SECRET` fallback — login-url and sync fail with HTTP 503 until the user configures credentials. Import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. E2E verified against a real Kite login. | ✅ |
 | IMP-3 | Live MF NAV pricing from mfapi.in, cached in `mf_nav_cache`; scheduled refresh every 6 h plus on-demand refresh endpoint. | ✅ |
 | IMP-4 | FX rates for INR conversion from open.er-api.com with 1 h cache; fallback to stored value on failure. | ✅ |
+| IMP-5 | CAS import rate limiting: per-user 10-minute cooldown shared across manual (`POST /api/cas/import`) and automated (`POST /api/cas/import/auto`) imports; a rolling window of failed parse attempts (default 3) locks further imports; blocked attempts return 429 with `Retry-After` + `nextAllowedAt`. | ✅ backend |
+| IMP-6 | Optional hands-free CAS automation: revocable scoped `nwc_<keyId>.<secret>` tokens via `GET/POST/DELETE /api/cas/auto-keys`, secret hashed (SHA-256) at rest, token validated by `CasImportTokenFilter` on `POST /api/cas/import/auto`, least-privilege 403 on all other routes. | ✅ backend |
 
 ### 2.4 Dashboard & Calculations
 

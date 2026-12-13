@@ -130,6 +130,30 @@ plus Indian-context formula audit fixes. Design in
 - [ ] Frontend UI: add `FireSavingsPaceCard` below `.dashboard-top` and FIRE pace delta badge on `Monthly net savings` KPI card in `DashboardPage.jsx` (dark/light parity, responsive 375/768/1440px, `npm run lint && npx prettier --check . && npm run build`)
 - [ ] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16, `TODO.md`, `README.md`) and verify E2E in Docker + browser
 
+### 9. CAS import guide & free automation — 🚧 code complete, review & E2E pending
+
+Design in [`docs/plans/cas-import-guide-and-automation-plan.md`](plans/cas-import-guide-and-automation-plan.md).
+Backend (2026-12-13): 10-minute per-user CAS import cooldown shared by manual + automated
+imports; rolling failed-attempt lockout (429 + `Retry-After`); PAN-lowercase auto-retry and
+blank-password rejection; revocable `nwc_...` auto-import tokens (hashed at rest) via
+`/api/cas/auto-keys` with least-privilege `CasImportTokenFilter`; `POST /api/cas/import/auto`
+and `GET /api/cas/import/status`. Gate green: `mvn clean compile checkstyle:check test` →
+131 tests, 0 violations.
+Frontend (2026-12-13): PDF pre-flight validation (`casPdfPreflight.js`), `ImportStrip` modal
+opening fix, upgraded `CasDropZone` with step-by-step CAMS/KFintech free guide + show/hide
+password + 10-min cooldown countdown + optional Gmail Auto-Sync tab (`nwc_` tokens +
+`casAutoSyncScript.js`). Gates green: `npm run lint && npm run format:check && npm run build`.
+
+- [x] `CasRateLimitService` + `cas_import_rate_limits` (success cooldown; failed-attempt window lockout; `retryAfterSeconds` ≥ 1; `nextAllowedAt`)
+- [x] `POST /api/cas/import` gated by the rate limiter; 429 body `{error, retryAfterSeconds, nextAllowedAt}` + `Retry-After` header; failure records attempts
+- [x] `CasImportService`: lowercase-PAN auto-retry (`abcde1234f` → uppercase), blank-password 400, sidecar `detail` error surfaced
+- [x] `CasAutoKeyService` + `cas_auto_keys`: create/list/revoke/garbage-collect; `nwc_<keyId>.<secret>`; SHA-256 secret hash only, constant-time verify, `lastUsedAt`
+- [x] `CasImportTokenFilter`: valid `nwc_` token → `ROLE_CAS_IMPORT` on `POST /api/cas/import/auto`; 403 on every other route (least privilege); invalid/revoked → 401 (even in dev)
+- [x] Demo-account 403 guards for import + auto-key management
+- [x] Tests: `CasImportServiceTest`, `CasRateLimitServiceTest`, `CasAutoKeyServiceTest`, `CasImportControllerTest`, `CasImportControllerOwnershipTest`, `SecurityIntegrationTest` (429/Retry-After, token auth/403/401, demo guards)
+- [x] Frontend guide & UX: `CasDropZone` + `ImportStrip` + `casPdfPreflight.js` + `casAutoSyncScript.js`
+- [ ] Antigravity code review, automated verification, and live visual/E2E verification (light/dark, 1440px/390px) — **in progress**
+
 ## Cross-cutting / quality debt
 
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
