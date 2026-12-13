@@ -68,8 +68,14 @@ export function annualMultiplier(frequency) {
   switch ((frequency || '').toUpperCase()) {
     case 'YEARLY':
       return 1
+    case 'HALF_YEARLY':
+      return 2
     case 'QUARTERLY':
       return 4
+    case 'BI_WEEKLY':
+      return 26
+    case 'WEEKLY':
+      return 52
     default:
       return 12 // MONTHLY
   }

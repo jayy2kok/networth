@@ -20,7 +20,7 @@ import { useProfile } from '../hooks/useProfile'
 import useIsMobile from '../hooks/useIsMobile'
 import MobileAccordionRow from '../components/common/MobileAccordionRow'
 import * as profileApi from '../services/profile'
-import { formatINR } from '../utils/formatCurrency'
+import { annualMultiplier, formatINR } from '../utils/formatCurrency'
 import './BudgetPage.css'
 
 const PERIOD_OPTIONS = [
@@ -66,26 +66,6 @@ const SOURCE_VARIANTS = {
 }
 
 const EMPTY_BREAKDOWN = {}
-
-/** Mirrors the backend's annualisation for income entries (design.md §11.6). */
-function annualIncomeMultiplier(frequency) {
-  switch ((frequency || '').toUpperCase()) {
-    case 'YEARLY':
-      return 1
-    case 'HALF_YEARLY':
-      return 2
-    case 'QUARTERLY':
-      return 4
-    case 'MONTHLY':
-      return 12
-    case 'BI_WEEKLY':
-      return 26
-    case 'WEEKLY':
-      return 52
-    default:
-      return 12
-  }
-}
 
 function frequencyLabel(frequency) {
   return FREQUENCY_LABELS[frequency] || frequency || 'Monthly'
@@ -238,7 +218,7 @@ export default function BudgetPage() {
     runwayMonths > 0 ? `${runwayYears.toFixed(1)} yrs (${Math.round(runwayMonths)} mo)` : '—'
 
   const incomeAmountFor = income =>
-    formatINR((income.amountInr ?? 0) * annualIncomeMultiplier(income.frequency) * factor)
+    formatINR((income.amountInr ?? 0) * annualMultiplier(income.frequency) * factor)
 
   const allocation = useMemo(() => {
     const incomeAmount = incomePA * factor
@@ -247,6 +227,13 @@ export default function BudgetPage() {
       { key: 'want', label: 'Want', amount: (expenseByCategory.WANT ?? 0) * factor },
       { key: 'savings', label: 'Savings / SIP', amount: savingsCommitmentPA * factor },
     ]
+    if (totalMonthlyEmi > 0) {
+      entries.push({
+        key: 'emi',
+        label: 'Liability EMIs',
+        amount: totalMonthlyEmi * (period === 'mo' ? 1 : 12),
+      })
+    }
     const allocated = entries.reduce((total, entry) => total + entry.amount, 0)
     const unallocated = Math.max(0, incomeAmount - allocated)
     if (incomeAmount > 0) {
@@ -262,7 +249,7 @@ export default function BudgetPage() {
       overBy: incomeAmount > 0 ? Math.max(0, allocated - incomeAmount) : 0,
       overPercent: incomeAmount > 0 ? Math.max(0, (allocated / incomeAmount - 1) * 100) : 0,
     }
-  }, [expenseByCategory, factor, incomePA, savingsCommitmentPA])
+  }, [expenseByCategory, factor, incomePA, period, savingsCommitmentPA, totalMonthlyEmi])
 
   const openIncomeForm = item => {
     setFormError(null)
@@ -387,16 +374,16 @@ export default function BudgetPage() {
               {formatINR(savingsPA * factor)}
             </span>
           }
-          deltaText="Income minus NEED + WANT"
+          deltaText="Income minus NEED + WANT + EMIs"
           deltaTone={savingsTone(savingsRate)}
-          hint={`Gross income minus NEED and WANT expenses per ${periodWord}. Savings / SIP commitments are excluded.`}
+          hint={`Gross income minus NEED, WANT and loan EMIs per ${periodWord}. Savings / SIP commitments are excluded.`}
         />
         <MetricCard
           label="Savings rate"
           value={`${savingsRate.toFixed(1)}%`}
           deltaText={`${formatINR(savingsPA)} retained a year`}
           deltaTone={savingsTone(savingsRate)}
-          hint="Share of gross income kept after spending. Savings / SIP commitments do not count as spending."
+          hint="Share of gross income kept after NEED, WANT and loan EMIs. Savings / SIP commitments do not count as spending."
         />
         <MetricCard
           label="Gross income"
@@ -414,9 +401,9 @@ export default function BudgetPage() {
           label="Emergency runway"
           className="budget-runway-card"
           value={runwayText}
-          deltaText="Liquid assets ÷ monthly NEED spending"
+          deltaText="Liquid assets ÷ monthly NEED + EMI spending"
           deltaTone={runwayYears >= 3 ? 'positive' : runwayYears >= 1 ? 'neutral' : 'negative'}
-          hint="How long liquid assets would cover essential (NEED) monthly expenses."
+          hint="How long liquid assets would cover essential NEED expenses and loan EMIs."
         />
       </div>
 
@@ -425,7 +412,7 @@ export default function BudgetPage() {
           <h2 className="card-title" id="budget-allocation-title">
             Gross-income allocation
             <Tooltip
-              text="NEED, WANT and Savings / SIP amounts as a share of gross income. No target split is imposed."
+              text="NEED, WANT, Savings / SIP and loan EMI amounts as a share of gross income. No target split is imposed."
               label="About gross-income allocation"
             />
           </h2>
@@ -481,8 +468,8 @@ export default function BudgetPage() {
               </p>
             ) : null}
             <p className="budget-allocation__note">
-              Percentages are of gross income. Unallocated income is what remains after the three
-              expense categories.
+              Percentages are of gross income. Unallocated income is what remains after the listed
+              categories.
             </p>
           </>
         ) : (
@@ -562,7 +549,7 @@ export default function BudgetPage() {
             </div>
             <div className="budget-totals">
               <div>
-                <span>Total spending (excl. savings)</span>
+                <span>Total spending (excl. savings, incl. loan EMIs)</span>
                 <strong>{formatINR(spendingPA * factor)}</strong>
               </div>
               <div>
@@ -622,7 +609,7 @@ export default function BudgetPage() {
             </table>
             <div className="budget-totals">
               <div>
-                <span>Total spending (excl. savings)</span>
+                <span>Total spending (excl. savings, incl. loan EMIs)</span>
                 <strong>{formatINR(spendingPA * factor)}</strong>
               </div>
               <div>
