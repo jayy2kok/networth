@@ -180,23 +180,27 @@ export default function CasAutoSyncPanel({ active, isDemo, onClose }) {
           error={labelError}
           help="A name you will recognise later, for example Personal Gmail Auto-Sync."
         >
-          <input
-            id={labelId}
-            className="field__input"
-            value={newLabel}
-            maxLength={80}
-            placeholder="Personal Gmail Auto-Sync"
-            onChange={event => {
-              setNewLabel(event.target.value)
-              if (labelError) setLabelError(null)
-            }}
-            disabled={isDemo || creatingKey}
-            autoComplete="off"
-          />
+          <div className="cas-auto__create-row">
+            <input
+              id={labelId}
+              className="field__input"
+              value={newLabel}
+              maxLength={80}
+              placeholder="Personal Gmail Auto-Sync"
+              onChange={event => {
+                setNewLabel(event.target.value)
+                if (labelError) setLabelError(null)
+              }}
+              disabled={isDemo || creatingKey}
+              autoComplete="off"
+              aria-invalid={labelError ? 'true' : undefined}
+              aria-describedby={labelError ? `${labelId}-error` : `${labelId}-help`}
+            />
+            <Button type="submit" loading={creatingKey} disabled={isDemo || creatingKey}>
+              Create token
+            </Button>
+          </div>
         </Field>
-        <Button type="submit" loading={creatingKey} disabled={isDemo || creatingKey}>
-          Create token
-        </Button>
       </form>
 
       {createdToken ? (
