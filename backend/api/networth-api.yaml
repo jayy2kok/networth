@@ -1203,6 +1203,41 @@ components:
         pinned:
           type: boolean
 
+    ZerodhaCredentialStatus:
+      type: object
+      description: |
+        Whether the authenticated user has stored Zerodha Kite Connect credentials.
+        Never returns plaintext secrets — only a masked API key preview.
+      required: [configured]
+      properties:
+        configured:
+          type: boolean
+          description: True when the user has saved Zerodha API credentials.
+        apiKeyMasked:
+          type: string
+          nullable: true
+          description: Masked API key preview (e.g. `abcd••••wxyz`); null when unconfigured.
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the credentials were last saved; null when unconfigured.
+    UpsertZerodhaCredentialsRequest:
+      type: object
+      description: Zerodha Kite Connect API credentials for the authenticated user.
+      required: [apiKey, apiSecret]
+      properties:
+        apiKey:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Zerodha Kite Connect API key.
+        apiSecret:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Zerodha Kite Connect API secret (stored encrypted, never returned).
+
   # ──────────────────────────────────────────────────────────────────────────
   # Reusable Responses
   # ──────────────────────────────────────────────────────────────────────────
@@ -1444,6 +1479,72 @@ paths:
         '401': { description: Zerodha authentication failed }
         '502': { description: Zerodha request or response failed }
         '503': { description: Integration not configured }
+  /api/zerodha/credentials:
+    get:
+      tags: [Zerodha]
+      operationId: getZerodhaCredentials
+      summary: Get the current user's Zerodha credential status
+      description: |
+        Reports whether the authenticated user has saved Zerodha Kite Connect credentials.
+        The demo account always reports unconfigured.
+      responses:
+        '200':
+          description: Credential status (no secrets returned)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZerodhaCredentialStatus'
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [Zerodha]
+      operationId: saveZerodhaCredentials
+      summary: Save (or replace) the current user's Zerodha credentials
+      description: |
+        Stores the Zerodha Kite Connect API key and secret encrypted at rest (AES-256-GCM)
+        for the authenticated user, replacing any previously saved pair.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertZerodhaCredentialsRequest'
+      responses:
+        '200':
+          description: Credentials saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZerodhaCredentialStatus'
+        '400':
+          description: Blank, whitespace-containing, or malformed credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Zerodha]
+      operationId: deleteZerodhaCredentials
+      summary: Delete the current user's stored Zerodha credentials
+      responses:
+        '204':
+          description: Credentials deleted (or nothing stored)
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: Disabled in demo mode
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   # ── Health ────────────────────────────────────────────────────────────────
   /api/health:
     get:

@@ -49,6 +49,10 @@ app:
     allowed-emails: ${AUTH_ALLOWED_EMAILS:}
     migrate-dummy-user-email: ${MIGRATE_DUMMY_USER_EMAIL:}
     demo-enabled: ${DEMO_AUTH_ENABLED:true}
+  crypto:
+    # AES-256-GCM key material for at-rest credential encryption. Falls back to
+    # JWT_SECRET, then to a dev-only value; no new mandatory env var.
+    secret: ${APP_ENCRYPTION_KEY:${JWT_SECRET:dev-only-insecure-secret-change-me-at-least-32-bytes}}
 
 logging:
   level:
@@ -61,10 +65,6 @@ casparser:
 
 mfapi:
   base-url: ${MFAPI_BASE_URL:https://api.mfapi.in}
-
-kite:
-  api-key: ${KITE_API_KEY:}
-  api-secret: ${KITE_API_SECRET:}
 
 # NAV refresh scheduler (default: 10-min startup delay, 6-hour fixed delay)
 nav:

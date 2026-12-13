@@ -5,7 +5,7 @@
 entity migration.
 
 Collections: `users`, `financial_profiles`, `snapshots`, `mf_nav_cache`,
-`mutual_fund_transactions`, `mcp_api_keys`, `news_articles`.
+`mutual_fund_transactions`, `mcp_api_keys`, `news_articles`, `zerodha_credentials`.
 
 ## 1. Entity Relationship
 
@@ -116,6 +116,15 @@ erDiagram
         string caveats
         string errorMessage
     }
+    ZERODHA_CREDENTIALS {
+        ObjectId _id PK
+        string userId UK "FK -> users._id"
+        string encryptedApiKey "AES-256-GCM v1:<base64(iv||ciphertext)>"
+        string encryptedApiSecret "AES-256-GCM v1:<base64(iv||ciphertext)>"
+        string apiKeyMasked "display-only preview e.g. abcd••••wxyz"
+        datetime createdAt
+        datetime updatedAt
+    }
 
     USERS ||--|| USER_SETTINGS : "embeds settings"
     USERS ||--o{ FINANCIAL_PROFILES : "1 : 1 (userId unique)"
@@ -123,6 +132,7 @@ erDiagram
     USERS ||--o{ MUTUAL_FUND_TRANSACTIONS : "1 : N"
     USERS ||--o{ MCP_API_KEYS : "1 : N"
     USERS ||--o{ NEWS_ARTICLES : "1 : N"
+    USERS ||--|| ZERODHA_CREDENTIALS : "1 : 1 (userId unique)"
     FINANCIAL_PROFILES ||--o{ MUTUAL_FUND_TRANSACTIONS : "investmentId -> investments[].id"
     FINANCIAL_PROFILES ||--o{ MF_NAV_CACHE : "schemeCode (ref) — not enforced"
 ```
@@ -184,6 +194,12 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
   `NavRefreshScheduler`; overwritten in place (no TTL).
 - **mcp_api_keys**: the plaintext secret is never stored — only `secretHash` (SHA-256).
   `keyId` is the public prefix used by the MCP bearer credential (`keyId.secret`).
+- **zerodha_credentials**: one document per user (unique index on `userId`), 1:1 with
+  `users`. The Zerodha API key and secret are stored AES-256-GCM encrypted
+  (`v1:<base64(iv || ciphertext)>`, fresh 12-byte IV per value); the key is SHA-256 of
+  `"zerodha-credentials-v1:" + app.crypto.secret`. Only `apiKeyMasked` is kept in plaintext
+  for display. There is **no server-level fallback** — login-url and sync fail with HTTP 503
+  until the user saves credentials. Demo reset deletes the demo user's row.
 - **news_articles**: retention enforced by `expiresAt` (default 7 days) with a scheduled
   cleanup run in `NewsScheduler`.
 - **Currency**: monetary fields normally carry an INR equivalent (`*INR`). Where FX is
@@ -194,8 +210,8 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
   (`@JsonProperty`). `DemoDataSeeder` (startup `ApplicationRunner`, gated by
   `DEMO_AUTH_ENABLED`) resets every `demo-account`-scoped document — the user row (MongoDB id
   preserved), its `financial_profiles` profile, `snapshots`, `mutual_fund_transactions`,
-  `news_articles`, and `mcp_api_keys` — back to the canonical sample dataset on every
-  deployment, so anonymous visitors always start clean.
+  `news_articles`, `mcp_api_keys`, and `zerodha_credentials` — back to the canonical sample
+  dataset on every deployment, so anonymous visitors always start clean.
 
 ## 4. Indexes
 
@@ -210,5 +226,6 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 | `mutual_fund_transactions` | `(investmentId, date, amount, units, description)` compound `dedup_idx` | ✅ |
 | `mf_nav_cache` | `schemeCode` | ✅ |
 | `mcp_api_keys` | `keyId` | ✅ |
+| `zerodha_credentials` | `userId` | ✅ |
 | `news_articles` | `userId` | ❌ |
 | `news_articles` | `(userId, link)` compound `user_link_unique` | ✅ |

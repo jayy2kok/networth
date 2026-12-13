@@ -7,6 +7,7 @@ import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.repository.NewsArticleRepository;
 import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
+import com.networth.repository.ZerodhaCredentialRepository;
 import com.networth.security.AuthConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,7 @@ public class DemoDataSeeder implements ApplicationRunner {
   private final MutualFundTransactionRepository transactionRepository;
   private final NewsArticleRepository newsRepository;
   private final McpApiKeyRepository mcpApiKeyRepository;
+  private final ZerodhaCredentialRepository zerodhaCredentialRepository;
   private final boolean demoEnabled;
 
   /** Creates the seeder with its repositories and the demo-mode switch. */
@@ -42,6 +44,7 @@ public class DemoDataSeeder implements ApplicationRunner {
       MutualFundTransactionRepository transactionRepository,
       NewsArticleRepository newsRepository,
       McpApiKeyRepository mcpApiKeyRepository,
+      ZerodhaCredentialRepository zerodhaCredentialRepository,
       @Value("${app.auth.demo-enabled:true}") boolean demoEnabled) {
     this.userRepository = userRepository;
     this.profileRepository = profileRepository;
@@ -49,6 +52,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     this.transactionRepository = transactionRepository;
     this.newsRepository = newsRepository;
     this.mcpApiKeyRepository = mcpApiKeyRepository;
+    this.zerodhaCredentialRepository = zerodhaCredentialRepository;
     this.demoEnabled = demoEnabled;
   }
 
@@ -107,6 +111,7 @@ public class DemoDataSeeder implements ApplicationRunner {
     transactionRepository.deleteByUserId(userId);
     newsRepository.deleteByUserId(userId);
     mcpApiKeyRepository.deleteByUserId(userId);
+    zerodhaCredentialRepository.deleteByUserId(userId);
 
     profileRepository.save(SampleDatasetFactory.buildProfile(userId));
     snapshotRepository.saveAll(SampleDatasetFactory.buildSnapshots(userId));
