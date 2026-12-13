@@ -46,6 +46,8 @@ export default function ImportStrip({
   onSyncZerodha,
   onImportCas,
   onRetry,
+  onConfigureZerodha,
+  needsCredentials = false,
   showActions = true,
 }) {
   const fileRef = useRef(null)
@@ -119,7 +121,16 @@ export default function ImportStrip({
       >
         {busy ? <Spinner size="sm" label={BUSY_LABELS[state]} /> : null}
         <span>{statusText(state, message, summary)}</span>
-        {(state === 'error' || state === 'partial') && onRetry ? (
+        {needsCredentials && onConfigureZerodha ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="import-strip__retry"
+            onClick={onConfigureZerodha}
+          >
+            Update Zerodha keys
+          </Button>
+        ) : (state === 'error' || state === 'partial') && onRetry ? (
           <Button variant="ghost" size="sm" className="import-strip__retry" onClick={onRetry}>
             Retry
           </Button>
