@@ -1753,6 +1753,14 @@
     align-items: stretch;
   }
 
+  /* In a column the flex-basis from the row rule applies to height, stretching
+     the single-line input to 14rem tall; reset it so the input keeps its
+     normal 44px touch height. */
+  .cas-auto__create-row .field__input {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
   .cas-auto__create-row .btn {
     width: 100%;
   }
