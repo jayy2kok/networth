@@ -10,9 +10,12 @@
 const PDF_HEADER = '%PDF-'
 const ENCRYPT_MARKER = '/Encrypt'
 
-const HEAD_BYTES = 16 * 1024
-const TAIL_BYTES = 32 * 1024
-const FULL_SCAN_BYTES = 64 * 1024
+// Files up to 2 MB are scanned in full; larger files get generous head,
+// middle and tail windows (still ~1.25 MB of reads, well under the 2 MB cap).
+const FULL_SCAN_BYTES = 2 * 1024 * 1024
+const HEAD_BYTES = 512 * 1024
+const MIDDLE_BYTES = 256 * 1024
+const TAIL_BYTES = 512 * 1024
 
 export const INVALID_PDF_ERROR =
   'This file is not a valid PDF. Please upload the original CAS PDF downloaded from CAMS or KFintech.'
@@ -69,14 +72,22 @@ export async function inspectCasPdf(file) {
       return describe(containsBytes(bytes, ENCRYPT_MARKER_BYTES))
     }
 
+    // `/Encrypt` normally sits in the trailer near the end, but a linearised
+    // PDF can declare it up front — scan generous head, middle and tail
+    // windows so encrypted statements larger than the 2 MB full-scan limit
+    // are still recognised.
     const head = await readBytes(file, 0, HEAD_BYTES)
     if (!containsBytes(head, PDF_HEADER_BYTES)) return invalid
 
-    // `/Encrypt` normally sits in the trailer dictionary at the end, but a
-    // linearised PDF can declare it up front — scan both windows.
+    const middleStart = Math.floor((file.size - MIDDLE_BYTES) / 2)
+    const middle = await readBytes(file, middleStart, middleStart + MIDDLE_BYTES)
+
     const tail = await readBytes(file, file.size - TAIL_BYTES, file.size)
+
     const encrypted =
-      containsBytes(head, ENCRYPT_MARKER_BYTES) || containsBytes(tail, ENCRYPT_MARKER_BYTES)
+      containsBytes(head, ENCRYPT_MARKER_BYTES) ||
+      containsBytes(middle, ENCRYPT_MARKER_BYTES) ||
+      containsBytes(tail, ENCRYPT_MARKER_BYTES)
     return describe(encrypted)
   } catch {
     // Unreadable file (moved, permissions, or a non-Blob in tests).

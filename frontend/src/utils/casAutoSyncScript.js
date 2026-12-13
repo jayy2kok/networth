@@ -38,10 +38,25 @@ function importLatestCasPdf() {
 
   // At most one email per run keeps imports inside the 10-minute cooldown.
   const thread = threads[0]
-  const attachments = thread
-    .getMessages()
-    .reduce((all, message) => all.concat(message.getAttachments()), [])
-    .filter(attachment => attachment.getContentType() === 'application/pdf')
+
+  // Gmail returns messages oldest-first; when several statements share the
+  // 'Consolidated Account Statement' subject and group into one thread, walk
+  // newest-to-oldest so the LATEST statement wins. Match the PDF loosely by
+  // MIME type or filename, because Gmail may report application/octet-stream
+  // for attachments that are still CAS PDFs.
+  const attachments = []
+  const messages = thread.getMessages()
+  for (var m = messages.length - 1; m >= 0; m--) {
+    const messageAttachments = messages[m].getAttachments()
+    for (var a = 0; a < messageAttachments.length; a++) {
+      const attachment = messageAttachments[a]
+      const contentType = (attachment.getContentType() || '').toLowerCase()
+      const name = (attachment.getName() || '').toLowerCase()
+      if (contentType.indexOf('pdf') !== -1 || name.slice(-4) === '.pdf') {
+        attachments.push(attachment)
+      }
+    }
+  }
   if (attachments.length === 0) {
     Logger.log('The newest CAS email has no PDF attachment.')
     return
