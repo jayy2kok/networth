@@ -15,6 +15,7 @@ import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.security.AuthConstants;
 import com.networth.service.CasImportService;
+import com.networth.service.CasRateLimitService;
 import com.networth.service.NavRefreshScheduler;
 import java.util.List;
 import java.util.Optional;
@@ -34,12 +35,14 @@ class CasImportControllerOwnershipTest {
     transactionRepository = mock(MutualFundTransactionRepository.class);
     NavRefreshScheduler navRefreshScheduler = mock(NavRefreshScheduler.class);
     financialProfileRepository = mock(FinancialProfileRepository.class);
+    CasRateLimitService casRateLimitService = mock(CasRateLimitService.class);
     controller =
         new CasImportController(
             casImportService,
             transactionRepository,
             navRefreshScheduler,
-            financialProfileRepository);
+            financialProfileRepository,
+            casRateLimitService);
   }
 
   private static MockHttpServletRequest requestFor(String userId) {

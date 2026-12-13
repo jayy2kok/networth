@@ -114,6 +114,25 @@ complete.
 - [x] Deploy: `DEMO_AUTH_ENABLED` env wired in `deploy/coolify/docker-compose.yml` and `docker-compose.yml`
 - [x] E2E verification: verified `/login`, demo sign-in, interactive holding CRUD, news pinning, 403 guards, backend restart reset back to ₹1,48,60,000, and demo sign-out
 
+### 8. CAS import guide & free automation — 🚧 backend done, frontend pending
+
+Design in [`docs/plans/cas-import-guide-and-automation-plan.md`](plans/cas-import-guide-and-automation-plan.md).
+Backend (2026-12-13): 10-minute per-user CAS import cooldown shared by manual + automated
+imports; rolling failed-attempt lockout (429 + `Retry-After`); PAN-lowercase auto-retry and
+blank-password rejection; revocable `nwc_...` auto-import tokens (hashed at rest) via
+`/api/cas/auto-keys` with least-privilege `CasImportTokenFilter`; `POST /api/cas/import/auto`
+and `GET /api/cas/import/status`. Gate green: `mvn clean compile checkstyle:check test` →
+131 tests, 0 violations.
+
+- [x] `CasRateLimitService` + `cas_import_rate_limits` (success cooldown; failed-attempt window lockout; `retryAfterSeconds` ≥ 1; `nextAllowedAt`)
+- [x] `POST /api/cas/import` gated by the rate limiter; 429 body `{error, retryAfterSeconds, nextAllowedAt}` + `Retry-After` header; failure records attempts
+- [x] `CasImportService`: lowercase-PAN auto-retry (`abccd1234f` → uppercase), blank-password 400, sidecar `detail` error surfaced
+- [x] `CasAutoKeyService` + `cas_auto_keys`: create/list/revoke/garbage-collect; `nwc_<keyId>.<secret>`; SHA-256 secret hash only, constant-time verify, `lastUsedAt`
+- [x] `CasImportTokenFilter`: valid `nwc_` token → `ROLE_CAS_IMPORT` on `POST /api/cas/import/auto`; 403 on every other route (least privilege); invalid/revoked → 401 (even in dev)
+- [x] Demo-account 403 guards for import + auto-key management
+- [x] Tests: `CasImportServiceTest`, `CasRateLimitServiceTest`, `CasAutoKeyServiceTest`, `CasImportControllerTest`, `CasImportControllerOwnershipTest`, `SecurityIntegrationTest` (429/Retry-After, token auth/403/401, demo guards)
+- [ ] Frontend guide & UX: `CasDropZone` + `ImportStrip` (CAMS/KFintech instructions, lowercase-PAN hint, PDF pre-flight checks) and Gmail Apps Script automation guide — **pending**
+
 ## Cross-cutting / quality debt
 
 - [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
