@@ -16,9 +16,11 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -58,11 +60,47 @@ public class ZerodhaController {
   /** Request body carrying a Zerodha request token. */
   public record SyncRequest(@NotBlank(message = "requestToken is required") String requestToken) {}
 
-  /** Returns the Zerodha login URL for the configured API key. */
+  /** Request body carrying the user's Zerodha Kite Connect credentials. */
+  public record UpsertCredentialsRequest(
+      @NotBlank(message = "apiKey is required") String apiKey,
+      @NotBlank(message = "apiSecret is required") String apiSecret) {}
+
+  /** Returns the Zerodha login URL for the user's stored API key. */
   @GetMapping("/login-url")
   public Map<String, Object> loginUrl(HttpServletRequest request) {
     DemoActionGuard.rejectIfDemo(request, "Zerodha sync is disabled in demo mode");
-    return Map.of("configured", true, "loginUrl", service.getLoginUrl());
+    return Map.of("configured", true, "loginUrl", service.getLoginUrl(userId(request)));
+  }
+
+  /** Returns whether the current user has stored Zerodha credentials (demo: unconfigured). */
+  @GetMapping("/credentials")
+  public ZerodhaService.CredentialStatus getCredentials(HttpServletRequest request) {
+    if (Boolean.TRUE.equals(request.getAttribute(AuthConstants.IS_DEMO_USER_ATTR))) {
+      return new ZerodhaService.CredentialStatus(false, null, null);
+    }
+    return service.getCredentialStatus(userId(request));
+  }
+
+  /** Saves (or replaces) the current user's encrypted Zerodha credentials. */
+  @PutMapping("/credentials")
+  public ZerodhaService.CredentialStatus saveCredentials(
+      HttpServletRequest request, @Valid @RequestBody UpsertCredentialsRequest body) {
+    DemoActionGuard.rejectIfDemo(
+        request, "Zerodha credential management is disabled in demo mode");
+    return service.saveCredentials(userId(request), body.apiKey(), body.apiSecret());
+  }
+
+  /** Deletes the current user's stored Zerodha credentials. */
+  @DeleteMapping("/credentials")
+  public ResponseEntity<Void> deleteCredentials(HttpServletRequest request) {
+    DemoActionGuard.rejectIfDemo(
+        request, "Zerodha credential management is disabled in demo mode");
+    service.deleteCredentials(userId(request));
+    return ResponseEntity.noContent().build();
+  }
+
+  private static String userId(HttpServletRequest request) {
+    return (String) request.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
   }
 
   /** Relays the Kite Connect redirect to an allowlisted frontend /investments route. */

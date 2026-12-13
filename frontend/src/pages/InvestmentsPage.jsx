@@ -15,6 +15,7 @@ import {
   SegmentedControl,
   Skeleton,
   useToast,
+  ZerodhaCredentialsModal,
 } from '../components'
 import CasDropZone from '../components/common/CasDropZone'
 import TransactionHistoryModal from '../components/common/TransactionHistoryModal'
@@ -163,6 +164,11 @@ export default function InvestmentsPage() {
   const [openTray, setOpenTray] = useState(null)
 
   const [importState, setImportState] = useState(IDLE_IMPORT)
+  const [zerodhaCreds, setZerodhaCreds] = useState({
+    status: null,
+    modalOpen: false,
+    pendingSyncAfterSave: false,
+  })
   const [casOpen, setCasOpen] = useState(false)
   const [casFile, setCasFile] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -247,14 +253,34 @@ export default function InvestmentsPage() {
         toast(`Zerodha synced: ${summary}`, 'success')
       })
       .catch(syncError => {
+        const httpStatus = syncError.response?.status
         setImportState({
           state: 'error',
           action: 'zerodha',
           message: syncError.response?.data?.error || 'Zerodha sync failed. Please connect again.',
           summary: null,
+          needsCredentials: httpStatus === 401 || httpStatus === 422 || httpStatus === 503,
         })
       })
   }, [refreshData, toast])
+
+  // Credential status decides whether Sync Zerodha opens the OAuth flow or the
+  // guided credentials setup (GET /zerodha/credentials, design.md §11.4).
+  useEffect(() => {
+    if (isDemo) return undefined
+    let active = true
+    zerodhaApi
+      .getZerodhaCredentials()
+      .then(status => {
+        if (active) setZerodhaCreds(current => ({ ...current, status }))
+      })
+      .catch(() => {
+        // Unknown status: Sync opens the setup guide rather than failing with 503.
+      })
+    return () => {
+      active = false
+    }
+  }, [isDemo])
 
   const list = profile?.investments || []
   const totals = groupTotals(list)
@@ -374,6 +400,7 @@ export default function InvestmentsPage() {
       window.location.assign(url.toString())
     } catch (connectError) {
       sessionStorage.removeItem('zerodha-correlation')
+      const status = connectError.response?.status
       setImportState({
         state: 'error',
         action: 'zerodha',
@@ -382,8 +409,51 @@ export default function InvestmentsPage() {
           connectError.message ||
           'Could not connect to Zerodha.',
         summary: null,
+        needsCredentials: status === 401 || status === 422 || status === 503,
       })
     }
+  }
+
+  /**
+   * Without per-user credentials the login-url endpoint answers 503, so open
+   * the guided setup first and sync as soon as the keys are saved.
+   */
+  const handleSyncZerodha = () => {
+    if (!zerodhaCreds.status?.configured) {
+      setZerodhaCreds(current => ({
+        ...current,
+        modalOpen: true,
+        pendingSyncAfterSave: true,
+      }))
+      return
+    }
+    connectZerodha()
+  }
+
+  const closeZerodhaModal = () =>
+    setZerodhaCreds(current => ({
+      ...current,
+      modalOpen: false,
+      pendingSyncAfterSave: false,
+    }))
+
+  const configureZerodhaAfterError = () =>
+    setZerodhaCreds(current => ({
+      ...current,
+      modalOpen: true,
+      pendingSyncAfterSave: true,
+    }))
+
+  const handleZerodhaSaved = nextStatus => {
+    const { pendingSyncAfterSave } = zerodhaCreds
+    setZerodhaCreds(current => ({
+      ...current,
+      status: nextStatus,
+      modalOpen: false,
+      pendingSyncAfterSave: false,
+    }))
+    toast('Zerodha credentials saved', 'success')
+    if (pendingSyncAfterSave) connectZerodha()
   }
 
   const openCasImport = file => {
@@ -407,7 +477,7 @@ export default function InvestmentsPage() {
 
   const retryImport = () => {
     if (importState.action === 'zerodha') {
-      connectZerodha()
+      handleSyncZerodha()
       return
     }
     if (importState.action === 'cas') {
@@ -669,7 +739,7 @@ export default function InvestmentsPage() {
           <Button onClick={openAdd}>Add holding</Button>
           <Button
             variant="secondary"
-            onClick={connectZerodha}
+            onClick={handleSyncZerodha}
             loading={zerodhaBusy}
             disabled={zerodhaBusy || isDemo}
             title={isDemo ? 'Disabled in demo mode' : undefined}
@@ -774,6 +844,8 @@ export default function InvestmentsPage() {
             action={importState.action}
             message={importState.message}
             summary={importState.summary}
+            needsCredentials={Boolean(importState.needsCredentials)}
+            onConfigureZerodha={configureZerodhaAfterError}
             showActions={false}
             onRetry={retryImport}
           />
@@ -942,7 +1014,7 @@ export default function InvestmentsPage() {
                 <Button onClick={openAdd}>Add holding</Button>
                 <Button
                   variant="secondary"
-                  onClick={connectZerodha}
+                  onClick={handleSyncZerodha}
                   loading={zerodhaBusy}
                   disabled={zerodhaBusy || isDemo}
                   title={isDemo ? 'Disabled in demo mode' : undefined}
@@ -1012,6 +1084,20 @@ export default function InvestmentsPage() {
         open={history.open}
         investment={history.holding}
         onClose={closeHistory}
+      />
+
+      <ZerodhaCredentialsModal
+        open={zerodhaCreds.modalOpen}
+        onClose={closeZerodhaModal}
+        onSaved={handleZerodhaSaved}
+        initialConfigured={Boolean(zerodhaCreds.status?.configured)}
+        showGuideByDefault={!zerodhaCreds.status?.configured}
+        submitLabel={zerodhaCreds.pendingSyncAfterSave ? 'Save & Sync Zerodha' : undefined}
+        introMessage={
+          zerodhaCreds.pendingSyncAfterSave
+            ? 'Set up your free Kite Personal API Key & Secret once to enable Zerodha portfolio sync.'
+            : undefined
+        }
       />
 
       <CasDropZone

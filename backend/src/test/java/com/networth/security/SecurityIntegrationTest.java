@@ -2,9 +2,11 @@ package com.networth.security;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -18,11 +20,13 @@ import com.networth.model.document.NewsArticleDocument;
 import com.networth.model.document.SnapshotDocument;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
+import com.networth.model.document.ZerodhaCredentialDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.McpApiKeyRepository;
 import com.networth.repository.NewsArticleRepository;
 import com.networth.repository.SnapshotRepository;
 import com.networth.repository.UserRepository;
+import com.networth.repository.ZerodhaCredentialRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -64,6 +68,8 @@ class SecurityIntegrationTest {
 
   @Autowired private McpApiKeyRepository mcpApiKeyRepository;
 
+  @Autowired private ZerodhaCredentialRepository zerodhaCredentialRepository;
+
   @BeforeEach
   void clearUsers() {
     userRepository.deleteAll();
@@ -94,6 +100,51 @@ class SecurityIntegrationTest {
                     "Location",
                     "http://localhost:5050/investments"
                         + "?request_token=tok-1&zerodha_state=st-1&status=success&action=login"));
+  }
+
+  @Test
+  void zerodhaCredentialsRequireJwtOutsideDev() throws Exception {
+    mockMvc
+        .perform(get("/api/zerodha/credentials"))
+        .andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(
+            put("/api/zerodha/credentials")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"apiKey\":\"key\",\"apiSecret\":\"secret\"}"))
+        .andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(delete("/api/zerodha/credentials"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void demoCanReadUnconfiguredZerodhaStatusButCannotModifyCredentials() throws Exception {
+    String authorization = "Bearer " + loginDemoToken();
+
+    mockMvc
+        .perform(get("/api/zerodha/credentials").header("Authorization", authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.configured").value(false))
+        .andExpect(jsonPath("$.apiKeyMasked").doesNotExist());
+
+    mockMvc
+        .perform(
+            put("/api/zerodha/credentials")
+                .header("Authorization", authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"apiKey\":\"key\",\"apiSecret\":\"secret\"}"))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.error")
+                .value("Zerodha credential management is disabled in demo mode"));
+
+    mockMvc
+        .perform(delete("/api/zerodha/credentials").header("Authorization", authorization))
+        .andExpect(status().isForbidden())
+        .andExpect(
+            jsonPath("$.error")
+                .value("Zerodha credential management is disabled in demo mode"));
   }
 
   @Test
@@ -277,6 +328,13 @@ class SecurityIntegrationTest {
             .scopes(List.of("financial:summary"))
             .expiresAt(Instant.now().plusSeconds(3600))
             .build());
+    zerodhaCredentialRepository.save(
+        ZerodhaCredentialDocument.builder()
+            .userId(demoUserId)
+            .encryptedApiKey("v1:demo")
+            .encryptedApiSecret("v1:demo")
+            .apiKeyMasked("••••")
+            .build());
 
     // A separate Google user must survive the demo reset untouched.
     UserDocument otherUser =
@@ -318,6 +376,7 @@ class SecurityIntegrationTest {
     assertEquals(36, snapshotRepository.findByUserIdOrderBySnapshotDateAsc(demoUserId).size());
     assertEquals(4, newsArticleRepository.findByUserId(demoUserId).size());
     assertTrue(mcpApiKeyRepository.findByUserIdOrderByCreatedAtDesc(demoUserId).isEmpty());
+    assertTrue(zerodhaCredentialRepository.findByUserId(demoUserId).isEmpty());
 
     FinancialProfileDocument otherProfile =
         profileRepository.findByUserId(otherUser.getId()).orElseThrow();

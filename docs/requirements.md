@@ -24,7 +24,7 @@ and automated portfolio-news monitoring.
 | AUTH-4 | One-time migration of the seeded `dummy-local-dev` user to the real Google identity (`MIGRATE_DUMMY_USER_EMAIL`) preserving all linked records. | ✅ |
 | AUTH-5 | Dev profile bypass: `dev` Spring profile permits all requests and seeds a dummy user; production (`prod`) never runs it. | ✅ |
 | AUTH-6 | Logout endpoint clearing client token. | ✅ |
-| AUTH-7 | Public Demo Account: `POST /api/auth/demo` (no auth) returns a demo-scoped JWT for the canonical sample persona; `GET /api/auth/config` (no auth) exposes the `demoEnabled` toggle (`DEMO_AUTH_ENABLED`, default true); demo user data is reset to the canonical sample dataset on every backend startup; demo mode blocks external/costly/credential actions — news refresh, MCP API key create/revoke, Zerodha login/sync, and CAS import/NAV refresh — with HTTP 403 while standard CRUD and read endpoints stay enabled. | ✅ |
+| AUTH-7 | Public Demo Account: `POST /api/auth/demo` (no auth) returns a demo-scoped JWT for the canonical sample persona; `GET /api/auth/config` (no auth) exposes the `demoEnabled` toggle (`DEMO_AUTH_ENABLED`, default true); demo user data is reset to the canonical sample dataset on every backend startup; demo mode blocks external/costly/credential actions — news refresh, MCP API key create/revoke, Zerodha login/sync/credential save/delete, and CAS import/NAV refresh — with HTTP 403 while standard CRUD and read endpoints stay enabled (demo `GET /api/zerodha/credentials` returns `{configured:false}`). | ✅ |
 
 ### 2.2 Financial Data Management (CRUD)
 
@@ -43,7 +43,7 @@ and automated portfolio-news monitoring.
 | ID | Requirement | Status |
 |---|---|---|
 | IMP-1 | CAS PDF import: upload consolidated account statement to a FastAPI sidecar (`casparser`), parse MF holdings and transactions, deduplicate on re-import, and link transactions to investments. | ✅ |
-| IMP-2 | Zerodha Kite Connect sync: import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. E2E verified against a real Kite login. | ✅ |
+| IMP-2 | Zerodha Kite Connect sync with **per-user credentials**: each user saves their own API Key/Secret in Settings (`GET/PUT/DELETE /api/zerodha/credentials`), stored AES-256-GCM encrypted in `zerodha_credentials` with only a masked key preview returned. No server-level `KITE_API_KEY`/`KITE_API_SECRET` fallback — login-url and sync fail with HTTP 503 until the user configures credentials. Import equities, ETFs, SGBs, Coin MF holdings, and trading cash balance; clean-replace previous `source=ZERODHA` entries only. E2E verified against a real Kite login. | ✅ |
 | IMP-3 | Live MF NAV pricing from mfapi.in, cached in `mf_nav_cache`; scheduled refresh every 6 h plus on-demand refresh endpoint. | ✅ |
 | IMP-4 | FX rates for INR conversion from open.er-api.com with 1 h cache; fallback to stored value on failure. | ✅ |
 

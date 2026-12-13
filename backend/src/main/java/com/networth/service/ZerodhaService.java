@@ -2,7 +2,9 @@ package com.networth.service;
 
 import com.networth.model.document.FinancialProfileDocument;
 import com.networth.model.document.InvestmentEntry;
+import com.networth.model.document.ZerodhaCredentialDocument;
 import com.networth.repository.FinancialProfileRepository;
+import com.networth.repository.ZerodhaCredentialRepository;
 import com.zerodhatech.kiteconnect.KiteConnect;
 import com.zerodhatech.kiteconnect.kitehttp.exceptions.KiteException;
 import com.zerodhatech.models.Holding;
@@ -15,30 +17,63 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
-/** Integrates with Zerodha Kite Connect for login and portfolio sync. */
+/** Integrates with Zerodha Kite Connect using per-user credentials stored in MongoDB. */
 @Service
 @RequiredArgsConstructor
 public class ZerodhaService {
   private final FinancialProfileRepository repository;
   private final MongoTemplate mongoTemplate;
+  private final ZerodhaCredentialRepository credentialRepository;
+  private final CredentialCryptoService credentialCryptoService;
 
-  @Value("${kite.api-key:}")
-  private String apiKey;
+  /** Masked-credential summary exposed by the credentials endpoints. */
+  public record CredentialStatus(boolean configured, String apiKeyMasked, Instant updatedAt) {}
 
-  @Value("${kite.api-secret:}")
-  private String apiSecret;
+  /** Returns whether the user has stored Zerodha credentials, without exposing secrets. */
+  public CredentialStatus getCredentialStatus(String userId) {
+    return credentialRepository
+        .findByUserId(userId)
+        .map(doc -> new CredentialStatus(true, doc.getApiKeyMasked(), doc.getUpdatedAt()))
+        .orElseGet(() -> new CredentialStatus(false, null, null));
+  }
 
-  /** Returns the Zerodha login URL for the configured API key. */
-  public String getLoginUrl() {
-    requireConfiguration();
-    try (KiteConnect kite = createClient(apiKey)) {
+  /** Validates, encrypts, and upserts the user's Zerodha credentials. */
+  public CredentialStatus saveCredentials(String userId, String apiKey, String apiSecret) {
+    String trimmedKey = apiKey == null ? null : apiKey.trim();
+    String trimmedSecret = apiSecret == null ? null : apiSecret.trim();
+    if (trimmedKey == null
+        || trimmedKey.isEmpty()
+        || trimmedSecret == null
+        || trimmedSecret.isEmpty()
+        || containsWhitespace(trimmedKey)
+        || containsWhitespace(trimmedSecret)) {
+      throw new ZerodhaException("API Key and API Secret cannot be blank or contain spaces", 400);
+    }
+    ZerodhaCredentialDocument doc =
+        credentialRepository.findByUserId(userId).orElseGet(ZerodhaCredentialDocument::new);
+    doc.setUserId(userId);
+    doc.setEncryptedApiKey(credentialCryptoService.encrypt(trimmedKey));
+    doc.setEncryptedApiSecret(credentialCryptoService.encrypt(trimmedSecret));
+    doc.setApiKeyMasked(maskApiKey(trimmedKey));
+    ZerodhaCredentialDocument saved = credentialRepository.save(doc);
+    return new CredentialStatus(true, saved.getApiKeyMasked(), saved.getUpdatedAt());
+  }
+
+  /** Deletes the user's stored Zerodha credentials. */
+  public void deleteCredentials(String userId) {
+    credentialRepository.deleteByUserId(userId);
+  }
+
+  /** Returns the Zerodha login URL for the user's stored API key. */
+  public String getLoginUrl(String userId) {
+    ZerodhaCredentials credentials = requireCredentials(userId);
+    try (KiteConnect kite = createClient(credentials.apiKey())) {
       return kite.getLoginURL();
     }
   }
@@ -58,11 +93,11 @@ public class ZerodhaService {
 
   /** Synchronizes equities, mutual funds, and cash from Zerodha. */
   public SyncResult syncPortfolio(String userId, String requestToken) {
-    requireConfiguration();
+    ZerodhaCredentials credentials = requireCredentials(userId);
     List<InvestmentEntry> imported = new ArrayList<>();
     Instant now = Instant.now();
-    try (KiteConnect kite = createClient(apiKey)) {
-      User session = kite.generateSession(requestToken, apiSecret);
+    try (KiteConnect kite = createClient(credentials.apiKey())) {
+      User session = kite.generateSession(requestToken, credentials.apiSecret());
       if (session == null || session.accessToken == null || session.accessToken.isBlank()) {
         throw new ZerodhaException("Zerodha authentication failed", 502);
       }
@@ -132,7 +167,8 @@ public class ZerodhaService {
     } catch (KiteException e) {
       throw new ZerodhaException(
           e.code == 403 || e.code == 401
-              ? "Zerodha authentication failed"
+              ? "Zerodha authentication failed. Check your API Key and API Secret in Settings, "
+                  + "then try again."
               : "Zerodha service request failed",
           e.code == 403 || e.code == 401 ? 401 : 502);
     } catch (java.io.IOException | org.json.JSONException e) {
@@ -163,11 +199,43 @@ public class ZerodhaService {
         .build();
   }
 
-  private void requireConfiguration() {
-    if (apiKey == null || apiKey.isBlank() || apiSecret == null || apiSecret.isBlank()) {
-      throw new ZerodhaException("Zerodha integration is not configured", 503);
+  private ZerodhaCredentials requireCredentials(String userId) {
+    ZerodhaCredentialDocument doc = credentialRepository.findByUserId(userId).orElse(null);
+    if (doc == null) {
+      throw new ZerodhaException(
+          "Zerodha API Key and Secret are not configured. Please add them in Settings first.",
+          503);
     }
+    String apiKey;
+    String apiSecret;
+    try {
+      apiKey = credentialCryptoService.decrypt(doc.getEncryptedApiKey());
+      apiSecret = credentialCryptoService.decrypt(doc.getEncryptedApiSecret());
+    } catch (CredentialCryptoService.CredentialCryptoException e) {
+      throw new ZerodhaException(
+          "Stored Zerodha credentials could not be decrypted. Please re-save them in Settings.",
+          422);
+    }
+    return new ZerodhaCredentials(apiKey, apiSecret);
   }
+
+  private static boolean containsWhitespace(String value) {
+    return value.chars().anyMatch(Character::isWhitespace);
+  }
+
+  private static String maskApiKey(String apiKey) {
+    int length = apiKey.length();
+    if (length >= 8) {
+      return apiKey.substring(0, 4) + "••••" + apiKey.substring(length - 4);
+    }
+    if (length >= 4) {
+      return "••••" + apiKey.substring(length - 2);
+    }
+    return "••••";
+  }
+
+  /** Decrypted credential pair resolved for a single user. */
+  private record ZerodhaCredentials(String apiKey, String apiSecret) {}
 
   /** Signals a Zerodha integration failure with an HTTP status code. */
   public static class ZerodhaException extends RuntimeException {

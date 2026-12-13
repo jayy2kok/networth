@@ -204,7 +204,7 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Dashboard | `GET /api/dashboard/summary` |
 | Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
 | CAS import | `POST /api/cas/import` (multipart PDF + password), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
-| Zerodha | `GET /api/zerodha/login-url`, `GET /api/zerodha/callback`, `POST /api/zerodha/sync` |
+| Zerodha | `GET/PUT/DELETE /api/zerodha/credentials` (per-user encrypted API key/secret), `GET /api/zerodha/login-url`, `GET /api/zerodha/callback`, `POST /api/zerodha/sync` |
 | MCP keys | `POST/GET /api/mcp-keys`, `DELETE /api/mcp-keys/{id}` (revoke) |
 | News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
 | Swagger | `/swagger-ui.html`, `/v3/api-docs` (gated by `SWAGGER_ENABLED`) |
@@ -215,9 +215,11 @@ Swagger (dev), `/error`.
 
 Demo-mode guards (HTTP 403, `{"error": "<message>"}` via `DemoModeException`): when the
 authenticated principal carries the `demo` JWT claim, `NewsController.refresh`,
-`McpApiKeyController.create`/`revoke`, `ZerodhaController.loginUrl`/`sync`, and
-`CasImportController.importCas`/`refreshNav` are rejected. All other CRUD and read endpoints
-remain enabled for the demo user.
+`McpApiKeyController.create`/`revoke`, `ZerodhaController.loginUrl`/`sync`/
+`saveCredentials`/`deleteCredentials`, and `CasImportController.importCas`/`refreshNav` are
+rejected. The demo user's `GET /api/zerodha/credentials` returns the fixed unconfigured
+status (`{configured:false}`) rather than touching storage. All other CRUD and read
+endpoints remain enabled for the demo user.
 
 ### 4.4 Financial Calculations (`CalculationService`)
 
@@ -315,18 +317,33 @@ create/update `InvestmentEntry`s (`source=CAS_IMPORT`) + `MutualFundTransactionD
 separate collection (dedup on `investmentId + date + amount + units + description`) → live NAVs
 from mfapi.in. Transactions endpoint is ownership-checked.
 
-### 7.2 Zerodha Kite sync
+### 7.2 Zerodha Kite sync (per-user credentials)
 
-`GET /api/zerodha/login-url` → Kite login (passing `zerodha_state` and `zerodha_origin` in
-`redirect_params`) → Kite redirects to public `GET /api/zerodha/callback` → backend validates
-`zerodha_origin` against `FRONTEND_URL` + `CORS_ALLOWED_ORIGINS` (falling back to `FRONTEND_URL`)
-and 302-redirects to `{origin}/investments` with `request_token` and `zerodha_state` →
-`POST /api/zerodha/sync` → `KiteConnect.generateSession` → holdings, MF holdings, margins →
-clean-replace `source=ZERODHA` investments (manual & CAS entries untouched) → ephemeral access
-token discarded. Categorization: every Zerodha entry starts with `["LIQUID","DOMESTIC"]`; gold
+Every user stores their own Kite Connect API key and secret via
+`PUT /api/zerodha/credentials` (`{apiKey, apiSecret}`). The pair is validated (non-blank, no
+whitespace), encrypted with AES-256-GCM, and upserted into `zerodha_credentials` (one document
+per user, unique `userId`), storing only a masked key preview. `GET` reports
+`{configured, apiKeyMasked, updatedAt}` (no secrets); `DELETE` removes the pair. The key is
+SHA-256 of `"zerodha-credentials-v1:" + app.crypto.secret`, where `app.crypto.secret` resolves
+`${APP_ENCRYPTION_KEY:${JWT_SECRET:<dev default>}}`; ciphertext carries a `v1:` prefix.
+There is **no server-level fallback** — `.env` `KITE_API_KEY`/`KITE_API_SECRET` were removed.
+
+Flow: `GET /api/zerodha/login-url` (decrypts the caller's stored credentials; 503 when
+unconfigured, 422 when stored ciphertext cannot be decrypted) → Kite login (passing
+`zerodha_state` and `zerodha_origin` in `redirect_params`) → Kite redirects to the stateless,
+shared public `GET /api/zerodha/callback` → backend validates `zerodha_origin` against
+`FRONTEND_URL` + `CORS_ALLOWED_ORIGINS` (falling back to `FRONTEND_URL`) and 302-redirects to
+`{origin}/investments` with `request_token` and `zerodha_state` → `POST /api/zerodha/sync`
+(decrypts the same user's credentials, 503/422 as above; Kite 401/403 maps to a 401 pointing
+at Settings) → `KiteConnect.generateSession` → holdings, MF holdings, margins → clean-replace
+`source=ZERODHA` investments (manual & CAS entries untouched) → ephemeral access token
+discarded. Categorization: every Zerodha entry starts with `["LIQUID","DOMESTIC"]`; gold
 securities (SGB*, *GOLD*, *SILVER*) additionally get `METALS`; `MON100`/`NASDAQ`/`S&P500`
 symbols set `investmentType = ETF` but currently stay `["LIQUID","DOMESTIC"]` (no
 `INTERNATIONAL` tag — see [TODO.md](TODO.md) quality debt).
+
+The callback remains stateless and shared across all users; the user identity is proven only
+by the JWT on `sync` (the callback merely relays the one-time `request_token` to the frontend).
 
 ### 7.3 News analyzer
 
@@ -364,7 +381,8 @@ Two topologies:
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
 transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via
-environment.
+environment, and per-user Zerodha credentials encrypted at rest with AES-256-GCM
+(`zerodha_credentials`, key derived from `APP_ENCRYPTION_KEY`/`JWT_SECRET`).
 
 ---
 

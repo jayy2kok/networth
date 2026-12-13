@@ -42,12 +42,19 @@ hashed API keys with expiry/revocation (`/api/mcp-keys`), Settings UI. See
 
 ### 3. Zerodha sync — ✅ implemented & E2E verified
 
-Design in [`docs/plans/zerodha-import-plan.md`](plans/zerodha-import-plan.md).
+Design in [`docs/plans/zerodha-import-plan.md`](plans/zerodha-import-plan.md); per-user
+credentials in [`docs/plans/zerodha-per-user-credentials-plan.md`](plans/zerodha-per-user-credentials-plan.md).
 
 - [x] Login URL + sync endpoints; Kite Connect session; holdings/MF/cash mapping with symbol-based categorization
 - [x] Clean-replace `source=ZERODHA` entries (manual + CAS untouched)
 - [x] OpenAPI contract, frontend integration on Investments page, unit tests
 - [x] E2E verification against a real Kite login (sync completes and imported entries appear on the Investments page)
+- [x] Per-user credentials: `GET/PUT/DELETE /api/zerodha/credentials`, AES-256-GCM at rest in `zerodha_credentials` (masked key only returned), OpenAPI schemas/endpoints
+- [x] Removed server-level `KITE_API_KEY`/`KITE_API_SECRET` env fallback; login-url/sync return 503 until the user saves credentials; decryption failures return 422; Kite 401/403 return 401 with a Settings hint
+- [x] Demo guards: credential save/delete 403; demo credentials status fixed to `{configured:false}`; demo reset wipes stored credentials
+- [x] Backend tests: `CredentialCryptoServiceTest`, per-user `ZerodhaServiceTest`, controller + security integration coverage (`mvn clean compile checkstyle:check test` green)
+- [x] Frontend UI & setup guide: `ZerodhaCredentialsModal` (free Personal tier guide, copyable `/api/zerodha/callback`, show/hide secret), `ZerodhaIntegrationSection` in Settings, guided sync/recovery on Investments (`npm run lint && npx prettier --check . && npm run build` green)
+- [x] Docker + browser E2E & visual verification (light/dark, 1440px & 390px mobile, MongoDB encrypted `v1:` ciphertext verified, demo guards verified)
 
 ### 4. TailAdmin theme — ✅ implemented
 
@@ -123,6 +130,7 @@ complete.
 
 ## Recently completed (for history)
 
+- ✅ Per-user Zerodha Kite Connect credentials: encrypted-at-rest `zerodha_credentials`, `GET/PUT/DELETE /api/zerodha/credentials`, server-level env fallback removed (503 until configured), demo guards + reset (2026-12)
 - ✅ Public Demo Account: `/api/auth/config`, `/api/auth/demo`, startup dataset reset, demo-mode 403 guards, `/login` demo button + `.demo-banner`, and E2E verification (2026-12)
 - ✅ Production deployment live & E2E verified: Vercel UI + Coolify (Oracle ARM64) backend/sidecar/mcp-server + Atlas; OAuth sign-in, CORS, CAS upload confirmed (2026-12)
 - ✅ Zerodha sync E2E verified against a real Kite login

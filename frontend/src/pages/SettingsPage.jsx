@@ -5,8 +5,10 @@ import { useTheme } from '../hooks/useTheme'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../components/ui/Toast'
 import * as userApi from '../services/user'
+import * as zerodhaApi from '../services/zerodha'
 import { invalidateFinancialData } from '../hooks/useSharedFinancialData'
 import {
+  Badge,
   Button,
   ConfirmDialog,
   CreateMcpKeyModal,
@@ -19,7 +21,9 @@ import {
   SegmentedControl,
   Skeleton,
   Switch,
+  ZerodhaCredentialsModal,
 } from '../components'
+import { formatDay } from '../components/domain/formatDates'
 import './SettingsPage.css'
 
 const REDUCED_MOTION_KEY = 'nw-reduced-motion'
@@ -183,6 +187,8 @@ export default function SettingsPage() {
       <AppearanceSection reducedMotion={reducedMotion} onReducedMotionChange={setReducedMotion} />
 
       <McpKeysSection />
+
+      <ZerodhaIntegrationSection />
 
       <DataImportsSection />
 
@@ -510,6 +516,177 @@ function McpKeysSection() {
   )
 }
 
+function ZerodhaIntegrationSection() {
+  const { isDemo } = useAuth()
+  const { toast } = useToast()
+  const [status, setStatus] = useState(null)
+  const [statusState, setStatusState] = useState('loading') // loading | ready | error
+  const [modalOpen, setModalOpen] = useState(false)
+  const [guideOnly, setGuideOnly] = useState(false)
+  const [removeOpen, setRemoveOpen] = useState(false)
+  const [removing, setRemoving] = useState(false)
+
+  const loadStatus = useCallback(async () => {
+    setStatusState('loading')
+    try {
+      setStatus(await zerodhaApi.getZerodhaCredentials())
+      setStatusState('ready')
+    } catch {
+      setStatusState('error')
+    }
+  }, [])
+
+  useEffect(() => {
+    loadStatus()
+  }, [loadStatus])
+
+  const openCredentials = () => {
+    setGuideOnly(false)
+    setModalOpen(true)
+  }
+
+  const openGuide = () => {
+    setGuideOnly(true)
+    setModalOpen(true)
+  }
+
+  const closeModal = () => {
+    setModalOpen(false)
+    setGuideOnly(false)
+  }
+
+  const handleSaved = nextStatus => {
+    setStatus(nextStatus)
+    setStatusState('ready')
+    closeModal()
+    toast('Zerodha credentials saved', 'success')
+  }
+
+  const removeCredentials = async () => {
+    setRemoving(true)
+    try {
+      await zerodhaApi.deleteZerodhaCredentials()
+      setRemoveOpen(false)
+      await loadStatus()
+      toast('Zerodha credentials removed', 'success')
+    } catch (e) {
+      toast(e.response?.data?.error || 'Could not remove Zerodha credentials', 'error')
+    } finally {
+      setRemoving(false)
+    }
+  }
+
+  const demoTitle = isDemo ? 'Disabled in demo mode' : undefined
+  const configured = Boolean(status?.configured)
+
+  return (
+    <section className="card" aria-labelledby="zerodha-credentials-title">
+      <div className="settings-section-header">
+        <div>
+          <div className="card-title" id="zerodha-credentials-title">
+            Zerodha connection
+          </div>
+          <div className="card-sub">Sync holdings with your own free Kite Connect app.</div>
+        </div>
+        <Button
+          onClick={openCredentials}
+          disabled={statusState !== 'ready' || isDemo}
+          title={demoTitle}
+        >
+          {configured ? 'Update keys' : 'Configure Zerodha'}
+        </Button>
+      </div>
+
+      {isDemo ? (
+        <div className="demo-notice" role="note">
+          Zerodha credentials are disabled in the demo account. Sign in with Google to connect your
+          own Kite app.
+        </div>
+      ) : null}
+
+      {statusState === 'loading' && (
+        <div className="settings-loading-stack" aria-hidden="true">
+          <Skeleton />
+          <Skeleton />
+        </div>
+      )}
+
+      {statusState === 'error' && (
+        <ErrorState
+          title="Could not load Zerodha settings"
+          message="Your Zerodha credential status is unavailable right now."
+          onRetry={loadStatus}
+        />
+      )}
+
+      {statusState === 'ready' ? (
+        <>
+          <div className="settings-zerodha__status">
+            {configured ? (
+              <>
+                <Badge variant="positive">Configured</Badge>
+                <span className="settings-zerodha__masked">
+                  {status?.apiKeyMasked || 'API key saved'}
+                </span>
+                {status?.updatedAt ? (
+                  <span className="settings-zerodha__meta">
+                    Updated {formatDay(status.updatedAt)}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <Badge variant="warning">Not configured</Badge>
+            )}
+          </div>
+
+          {configured ? null : (
+            <p className="settings-zerodha__note">
+              Zerodha sync needs your own free Kite Personal API Key and Secret — the shared
+              app-wide keys are no longer used. <strong>Setup takes about two minutes</strong>, and
+              the guide walks you through every step.
+            </p>
+          )}
+
+          <div className="settings-zerodha__actions">
+            <Button variant="secondary" onClick={openGuide} disabled={isDemo} title={demoTitle}>
+              Setup guide
+            </Button>
+            {configured ? (
+              <Button
+                variant="danger"
+                onClick={() => setRemoveOpen(true)}
+                disabled={isDemo}
+                title={demoTitle}
+              >
+                Remove keys
+              </Button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
+
+      <ZerodhaCredentialsModal
+        open={modalOpen}
+        onClose={closeModal}
+        onSaved={handleSaved}
+        initialConfigured={configured}
+        showGuideByDefault={guideOnly || !configured}
+      />
+
+      <ConfirmDialog
+        open={removeOpen}
+        title="Remove Zerodha credentials?"
+        message="Zerodha sync will stop working until you add your Kite API Key and Secret again."
+        confirmLabel="Remove keys"
+        destructive
+        busy={removing}
+        onConfirm={removeCredentials}
+        onCancel={() => setRemoveOpen(false)}
+      />
+    </section>
+  )
+}
+
 function DataImportsSection() {
   return (
     <section className="card" aria-labelledby="data-imports-title">
@@ -517,7 +694,8 @@ function DataImportsSection() {
         Data &amp; imports
       </div>
       <div className="card-sub">
-        Sync your Zerodha portfolio or import a CAS statement from the Investments page.
+        Import a CAS statement from the Investments page. Zerodha sync uses the API keys you set
+        above.
       </div>
       <Link to="/investments" className="settings-link">
         Open Investments imports
