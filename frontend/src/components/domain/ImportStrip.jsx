@@ -45,6 +45,7 @@ export default function ImportStrip({
   summary,
   onSyncZerodha,
   onImportCas,
+  onOpenCasModal,
   onRetry,
   onConfigureZerodha,
   needsCredentials = false,
@@ -95,13 +96,15 @@ export default function ImportStrip({
             <span className="import-strip__label">CAS statement</span>
             <Button
               variant="secondary"
-              onClick={() => fileRef.current?.click()}
-              disabled={busy || !onImportCas}
+              onClick={() => (onOpenCasModal ? onOpenCasModal() : fileRef.current?.click())}
+              disabled={busy || (!onImportCas && !onOpenCasModal)}
               loading={busy && action === 'cas'}
             >
               Import CAS PDF
             </Button>
-            <span className="import-strip__help">Drop a CAS PDF here or choose a file.</span>
+            <span className="import-strip__help">
+              Drop a CAS PDF here or open the guided import.
+            </span>
             <input
               ref={fileRef}
               type="file"
