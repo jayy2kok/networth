@@ -4,6 +4,7 @@
 export { default as MetricCard } from './MetricCard'
 export { default as HeroNetWorth } from './HeroNetWorth'
 export { default as FireGauge } from './FireGauge'
+export { default as FireSavingsPaceCard } from './FireSavingsPaceCard'
 export { default as HoldingGroup } from './HoldingGroup'
 export { default as HoldingRow } from './HoldingRow'
 export { default as InvestmentFormModal } from './InvestmentFormModal'
