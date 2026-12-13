@@ -1,23 +1,12 @@
 # CAS Import Guide, Free Automation & Rate Limiting — Design & Implementation Plan
 
-> **Status:** 🚧 **In Progress** (2026-12-13): Contract-first OpenAPI spec, 10-minute per-user CAS
-> import rate limiting, PAN uppercase auto-retry, optional scoped `cas_auto_keys` + Gmail
-> Apps Script automation, guided `CasDropZone` + `ImportStrip` UX with client-side PDF
-> pre-flight checks, and living documentation updates.
->
-> **Backend phase complete** ✅ (2026-12-13): rate limiting (`CasRateLimitService` +
-> `cas_import_rate_limits`, 429/`Retry-After`), PAN-lowercase auto-retry + blank-password
-> rejection in `CasImportService`, sidecar outage (5xx/connectivity) → 503 without burning the
-> failure budget, `CasAutoKeyService` + `/api/cas/auto-keys`, `CasImportTokenFilter`
-> least-privilege `nwc_` validation, `POST /api/cas/import/auto`, `GET /api/cas/import/status`.
-> Gate green: `mvn clean compile checkstyle:check test` → 0 violations.
->
-> **Frontend phase complete** ✅ (2026-12-13): guided `CasDropZone` modal — two-tab
-> `SegmentedControl` (Upload PDF / Auto-Sync via Gmail), collapsible free CAMS & KFintech guide,
-> client-side PDF pre-flight (`casPdfPreflight.js`), show/hide PAN password, live 10-minute
-> cooldown countdown, and optional revocable `nwc_` token + copyable Google Apps Script.
-> Gates green: ESLint + Prettier + Vite build. **Full-stack live E2E is the remaining
-> milestone; review follow-ups on the frontend worker branch are in progress.**
+> **Status:** ✅ **Implemented & E2E verified** (2026-12-13): Contract-first OpenAPI spec,
+> 10-minute per-user CAS import rate limiting (`CasRateLimitService` + `cas_import_rate_limits`,
+> 429/`Retry-After`, 3-failure burst guard), PAN uppercase auto-retry + sidecar 503 separation,
+> optional scoped `cas_auto_keys` + Gmail Apps Script automation (`CasImportTokenFilter`
+> least-privilege `nwc_` tokens), guided `CasDropZone` + `ImportStrip` UX with client-side PDF
+> pre-flight checks, living documentation sync, Antigravity code review, all Maven/Vite gates,
+> and live Docker + browser visual/E2E verification (light/dark, 1440px/390px) complete.
 
 ## 1. Problem & Goals
 
