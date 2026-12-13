@@ -34,4 +34,5 @@ Each file carries a status header. Reference before starting related work, then 
 | [`ui-review-w3-visual-a.md`](plans/ui-review-w3-visual-a.md) | 🔎 Review findings — dashboard, investments (11 defects) |
 | [`ui-review-w3-visual-b.md`](plans/ui-review-w3-visual-b.md) | 🔎 Review findings — assets, liabilities, budget, news (12 defects) |
 | [`user-test-ut-pass-1.md`](plans/user-test-ut-pass-1.md) | ✅ New-user usability pass — F1–F12 fixed & re-verified (2026-12-07) |
+| [`fire-savings-pace-plan.md`](plans/fire-savings-pace-plan.md) | ⬜ Planned — Dashboard FIRE savings pace + Coast-aware TVM, EMI & runway formula alignment (2026-12-13) |
 | [`architecture-v1-phased-plan.md`](plans/architecture-v1-phased-plan.md) | 🗄️ Historical — original Phase 1–5 build plan, superseded by [`architecture.md`](architecture.md) |

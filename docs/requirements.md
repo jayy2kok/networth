@@ -57,6 +57,8 @@ and automated portfolio-news monitoring.
 | CALC-4 | Investment category breakdown with per-category share of total (filter-independent denominator). | ✅ |
 | CALC-5 | Retirement countdown from configurable retirement age and DOB. | ✅ |
 | CALC-6 | Dashboard charts: net-worth-over-time line, category pie, expense breakdown, FIRE gauge. | ✅ |
+| CALC-7 | Prominent Dashboard FIRE savings pace: Coast-aware required monthly net savings vs. current monthly net savings (`savingsPA / 12`) and Coast-aware `yearsToFire` symmetry. | ⬜ |
+| CALC-8 | Cash-flow & runway EMI alignment: include `totalMonthlyEmi` in `savingsPA`/`savingsRate` and `monthlyExpenses` (`NEED` with `includeInRunway` + EMIs) while excluding finite EMIs from perpetual `25×` `fireAmount`. | ⬜ |
 
 ### 2.5 Historical Tracking
 
