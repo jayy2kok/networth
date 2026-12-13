@@ -114,35 +114,40 @@ complete.
 - [x] Deploy: `DEMO_AUTH_ENABLED` env wired in `deploy/coolify/docker-compose.yml` and `docker-compose.yml`
 - [x] E2E verification: verified `/login`, demo sign-in, interactive holding CRUD, news pinning, 403 guards, backend restart reset back to ₹1,48,60,000, and demo sign-out
 
-### 8. FIRE savings pace & formula alignment — ⬜ planned
+### 8. FIRE savings pace & formula alignment — 🚧 in progress
 
 Prominent Dashboard comparison of Current vs. Required Monthly Net Savings for FIRE,
 plus Indian-context formula audit fixes. Design in
 [`docs/plans/fire-savings-pace-plan.md`](plans/fire-savings-pace-plan.md).
+Backend, frontend utility/UI, and living docs are merged on `feature/fire-savings-pace`;
+**the final Docker + browser E2E verification is still pending** before this can be marked done.
 
-- [ ] OpenAPI (`backend/api/networth-api.yaml`) & `DashboardSummary`: add `fireRequiredMonthlySavings` and `fireMonthlySavingsSurplus`; align `runwayMonths` type (`double`) and `expensePA`/`savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`yearsToFire` descriptions
-- [ ] `CalculationService`: add Coast-aware TVM `computeRequiredMonthlySavingsForFire` and align `computeYearsToFire` (compound existing `netWorth` at `realMonthly` using `currentMonthlyNetSavings = savingsPA / 12`)
-- [ ] `CalculationService`: include `totalMonthlyEmi` in `expensePA` (`savingsPA`/`savingsRate`) and `monthlyExpenses` (`emergencyFundTarget`/`runwayMonths`), while keeping finite EMIs out of perpetual `25×` `fireAmount`
-- [ ] `CalculationService`: unify `emergencyFundTarget` and `runwayMonths` to filter `"NEED".equals(category) && (includeInRunway == null || includeInRunway)` + `totalMonthlyEmi`
-- [ ] `SampleDatasetFactory`: keep latest canonical snapshot `savingsRate` and `runwayMonths` in sync with `CalculationService`
-- [ ] Backend unit tests: `CalculationServiceTest` covering Coast FIRE, shortfall/surplus, `yearsToFire` symmetry, zero/negative real return, EMI exclusion from `25×` FIRE, and `NEED` + `includeInRunway` filtering (`mvn clean compile checkstyle:check test`)
-- [ ] Frontend: fix `annualMultiplier` in `frontend/src/utils/formatCurrency.js` and reuse in `BudgetPage.jsx` (incl. `Liability EMIs` segment in `Gross-income allocation`)
-- [ ] Frontend UI: add `FireSavingsPaceCard` below `.dashboard-top` and FIRE pace delta badge on `Monthly net savings` KPI card in `DashboardPage.jsx` (dark/light parity, responsive 375/768/1440px, `npm run lint && npx prettier --check . && npm run build`)
-- [ ] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16, `TODO.md`, `README.md`) and verify E2E in Docker + browser
+- [x] OpenAPI (`backend/api/networth-api.yaml`) & `DashboardSummary`: add `fireRequiredMonthlySavings` and `fireMonthlySavingsSurplus`; align `runwayMonths` type (`double`) and `expensePA`/`savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`yearsToFire` descriptions
+- [x] `CalculationService`: add Coast-aware TVM `computeRequiredMonthlySavingsForFire` and align `computeYearsToFire` (compound existing `netWorth` at `realMonthly` using `currentMonthlyNetSavings = savingsPA / 12`)
+- [x] `CalculationService`: include `totalMonthlyEmi` in `expensePA` (`savingsPA`/`savingsRate`) and `monthlyExpenses` (`emergencyFundTarget`/`runwayMonths`), while keeping finite EMIs out of perpetual `25×` `fireAmount`
+- [x] `CalculationService`: unify `emergencyFundTarget` and `runwayMonths` to filter `"NEED".equals(category) && (includeInRunway == null || includeInRunway)` + `totalMonthlyEmi`
+- [x] `SampleDatasetFactory`: keep latest canonical snapshot `savingsRate` (35.6) and `runwayMonths` (`liquid / 149800`) in sync with `CalculationService`
+- [x] Backend unit tests: `CalculationServiceTest` covering Coast FIRE, shortfall/surplus, `yearsToFire` symmetry, zero/negative real return, EMI exclusion from `25×` FIRE, and `NEED` + `includeInRunway` filtering (`mvn clean compile checkstyle:check test`)
+- [x] Frontend: fix `annualMultiplier` in `frontend/src/utils/formatCurrency.js` and reuse in `BudgetPage.jsx` (incl. `Liability EMIs` segment in `Gross-income allocation`)
+- [x] Frontend UI: add `FireSavingsPaceCard` below `.dashboard-top` and FIRE pace delta badge on `Monthly net savings` KPI card in `DashboardPage.jsx` (dark/light parity, responsive 375/768/1440px, `npm run lint && npx prettier --check . && npm run build`)
+- [x] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16, `TODO.md`, `README.md`)
+- [ ] **E2E verification in Docker + browser**: API contract check on `GET /api/dashboard/summary` (Coast FIRE ₹0 required, EMI-inclusive `savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`runwayMonths`, `25×` `fireAmount`), FIRE savings pace card + KPI badge at 375/768/1440 px in dark/light, ahead/shortfall & missing-input states, and Budget `Gross-income allocation` reconciliation
 
 ## Cross-cutting / quality debt
 
-- [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
-  `backend/api/networth-api.yaml` stay aligned (OpenAPI models regenerate at build time but
-  are not type-wired into the hand-written document classes today; align `runwayMonths` type and
-  field descriptions in the FIRE savings pace milestone).
+- [x] **Contract-drift check**: `runwayMonths` type (`double`/`number`) and the
+  `expensePA`/`savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`yearsToFire` field
+  descriptions aligned in `DashboardSummary` + `networth-api.yaml` during the FIRE savings pace
+  milestone. Broader wiring of the build-time generated POJOs into the hand-written
+  `model/document` classes remains open (see [architecture.md](architecture.md) §3).
 - [ ] **Indian FIRE multiplier (`25×` vs `30×`/`33×`)**: evaluate making the FIRE corpus
   multiplier configurable in User Settings (default `25×`, optional `30×`/`33×` for Indian early
   retirement horizons) and clarifying `Sidebar.jsx` `"Coast"` tier wording (`75%–99%`) vs. true
   TVM Coast FIRE.
-- [ ] **`design.md` §16 canonical dataset drift**: reconcile §16 table (`₹1,12,45,000` vs
-  `₹1,12,00,000` investments, `46.2%` vs `46.0%` savings rate, `8.4` vs `7.2` years to FIRE)
-  alongside the EMI/Coast-aware formula update.
+- [x] **`design.md` §16 canonical dataset drift**: reconciled against the aligned
+  `CalculationService` + `SampleDatasetFactory` (investments `₹1,12,00,000`, savings rate
+  `35.6%`, monthly net savings `₹1,10,500`, runway `57.0 mo`, emergency target `₹8,98,800`,
+  Coast FIRE `₹0/mo` required, `yearsToFire ≈ 6.0`) — see §16.
 - [ ] Confirm intended behavior: Zerodha `MON100`/`NASDAQ`/`S&P500` holdings set
   `investmentType = ETF` but never get the `INTERNATIONAL` category tag (see
   `ZerodhaService`); decide whether to add the tag.

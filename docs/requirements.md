@@ -52,13 +52,13 @@ and automated portfolio-news monitoring.
 | ID | Requirement | Status |
 |---|---|---|
 | CALC-1 | Net worth = assets + investments − liabilities (INR-normalized where possible). | ✅ |
-| CALC-2 | KPIs: total assets, total liabilities, income PA, savings PA, emergency fund (6-months target vs liquid assets), runway (liquid assets ÷ monthly NEED expenses, months/years), liquid assets. | ✅ |
-| CALC-3 | F.I.R.E. amount (25× annual non-SAVINGS expenses flagged `includeInFIRE`), FIRE gap, years-to-FIRE from real rate of return and monthly SAVINGS-category expenses. | ✅ |
+| CALC-2 | KPIs: total assets, total liabilities, income PA, savings PA (income minus NEED, WANT and loan EMIs), emergency fund (6 × `monthlyExpenses` vs liquid assets), runway (`liquidAssets ÷ monthlyExpenses`, months/years), liquid assets — where `monthlyExpenses = NEED(includeInRunway) + totalMonthlyEmi`. | ✅ |
+| CALC-3 | F.I.R.E. amount (25× annual non-SAVINGS expenses flagged `includeInFIRE`; **finite loan EMIs excluded**), FIRE gap, Coast-aware `yearsToFire` plus `fireRequiredMonthlySavings` / `fireMonthlySavingsSurplus` from Coast-aware TVM (net worth compounded at the real monthly rate with monthly net savings `savingsPA / 12`). | ✅ |
 | CALC-4 | Investment category breakdown with per-category share of total (filter-independent denominator). | ✅ |
 | CALC-5 | Retirement countdown from configurable retirement age and DOB. | ✅ |
 | CALC-6 | Dashboard charts: net-worth-over-time line, category pie, expense breakdown, FIRE gauge. | ✅ |
-| CALC-7 | Prominent Dashboard FIRE savings pace: Coast-aware required monthly net savings vs. current monthly net savings (`savingsPA / 12`) and Coast-aware `yearsToFire` symmetry. | ⬜ |
-| CALC-8 | Cash-flow & runway EMI alignment: include `totalMonthlyEmi` in `savingsPA`/`savingsRate` and `monthlyExpenses` (`NEED` with `includeInRunway` + EMIs) while excluding finite EMIs from perpetual `25×` `fireAmount`. | ⬜ |
+| CALC-7 | Prominent Dashboard FIRE savings pace (`FireSavingsPaceCard`): Coast-aware required monthly net savings (`fireRequiredMonthlySavings`) vs. current (`savingsPA / 12`) with a `fireMonthlySavingsSurplus` pace badge on the `Monthly net savings` KPI, and Coast-aware `yearsToFire` symmetry (`current == required ⇔ yearsToFire == yearsToRetirement`). | ✅ |
+| CALC-8 | Cash-flow & runway EMI alignment: include `totalMonthlyEmi` in `savingsPA`/`savingsRate` and `monthlyExpenses` (`NEED` with `includeInRunway` + EMIs, raising `emergencyFundTarget` and tightening `runwayMonths`) while excluding finite EMIs from perpetual `25×` `fireAmount`. | ✅ |
 
 ### 2.5 Historical Tracking
 

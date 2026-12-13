@@ -226,12 +226,35 @@ endpoints remain enabled for the demo user.
 - **Totals**: investments + assets (INR-normalized via `ExchangeRateService`, which falls back
   to the stored value when FX is unavailable) − liabilities (outstanding amounts).
 - **Liquid assets** = investments tagged LIQUID.
-- **Emergency fund** = 6 × monthly expenses (expenses with `includeInRunway`, default true) vs
-  liquid assets → surplus/deficit.
-- **Runway** = liquid assets ÷ monthly **NEED**-category expenses.
-- **FIRE**: annual non-SAVINGS expenses **with `includeInFIRE` true** × 25; gap vs net worth;
-  years-to-FIRE solved from the monthly **SAVINGS**-category expenses at the real rate of
-  return `(1+expectedReturn)/(1+inflation) − 1`.
+- **Cash flow (EMI-aligned)**: `expensePA = annual non-SAVINGS expenses (NEED + WANT) +
+  totalMonthlyEmi × 12`; `savingsPA = incomePA − expensePA`; `savingsRate = savingsPA / incomePA`.
+  Liabilities are the sole source of truth for loan EMIs (never duplicated as Expense rows).
+- **Essential runway**: `monthlyExpenses = NEED expenses with includeInRunway != false +
+  totalMonthlyEmi`; `emergencyFundTarget = monthlyExpenses × 6`; `runwayMonths = liquidAssets ÷
+  monthlyExpenses` (may be fractional). WANT/SAVINGS rows and NEED rows with
+  `includeInRunway = false` are excluded from both.
+- **FIRE (Coast-aware TVM)**: `fireAmount = 25 × annual non-SAVINGS expenses flagged
+  `includeInFIRE` (**finite loan EMIs stay out** — loan principal is already deducted from
+  netWorth); `fireDiff = max(0, fireAmount − netWorth)`;
+  `yearsToFire`, `fireRequiredMonthlySavings`, and `fireMonthlySavingsSurplus` are solved from
+  the Coast-aware TVM equation `W₀(1+r)ⁿ + PMT·((1+r)ⁿ−1)/r = F` with `PMT = savingsPA / 12`
+  and real monthly rate `((1+expectedReturn)/(1+inflation))^(1/12) − 1`. `fireRequiredMonthlySavings`
+  is `0.0` when FIRE or Coast FIRE is already achieved and `null` when uncomputable (no DOB,
+  `fireAmount ≤ 0`, or retirement age passed); `fireMonthlySavingsSurplus = savingsPA/12 −
+  fireRequiredMonthlySavings`.
+
+```mermaid
+flowchart LR
+    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities)"] --> Calc["CalculationService.calculate()"]
+    Settings["UserSettingsDocument<br/>(DOB, retirementAge, expectedReturnRate, inflationRate)"] --> Calc
+    Calc -->|"Cash flow: expensePA = non-SAVINGS + 12×EMI<br/>savingsPA = incomePA − expensePA"| Cash["savingsRate = savingsPA/incomePA<br/>monthly net savings = savingsPA/12"]
+    Calc -->|"Runway: monthlyExpenses = NEED(includeInRunway) + totalMonthlyEmi<br/>emergencyTarget = 6 × monthlyExpenses<br/>runwayMonths = liquidAssets ÷ monthlyExpenses"| Run["Emergency fund & runway"]
+    Calc -->|"FIRE: fireAmount = 25 × non-SAVINGS(includeInFIRE)<br/>Coast-aware TVM → yearsToFire, fireRequiredMonthlySavings,<br/>fireMonthlySavingsSurplus"| Fire["FIRE pace"]
+    Cash --> Summary["DashboardSummary"]
+    Run --> Summary
+    Fire --> Summary
+```
+
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
   percentages use the full investment total as denominator regardless of filters).
 - Known limitation: liabilities and FX-fallback totals may mix currencies; see
