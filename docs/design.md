@@ -1,8 +1,8 @@
 # NetWorth — UX / UI Design System
 
-**Status:** living document · review of Stitch project
+**Status:** living document · spec locked 2026-12-07 (UI rebuilt from it) · Stitch project
 [`NetWorth — Sikka Dark Mode Redesign`](https://stitch.google.com/projects/18250518793916475852)
-· 2026-12-06
+reviewed 2026-12-06, Stitch light-parity rendering still blocked (§17)
 
 **Companions:** [requirements.md](requirements.md) · [architecture.md](architecture.md) ·
 [ERD.md](ERD.md) · [TODO.md](TODO.md) · OpenAPI contract
@@ -674,7 +674,7 @@ instance via Stitch UI, and never regenerate it.
 | R8 | USER-1/USER-2 require Profile/Settings; neither is designed. | Add both. |
 | R9 | AUTH-1 requires Google sign-in; no login screen. | Add login + callback screens. |
 | R10 | CALC-2 emergency fund (6-month target vs liquid) is missing from the dashboard; runway is shown instead. | Add emergency fund target/surplus to the KPI row. |
-| R11 | CALC-3 retirement countdown is conflated with years-to-FIRE ("Retire at 52 · Age 34" next to "Est. horizon 8.4 yrs"). | Show **Retirement in 18 yrs** and **FIRE in 8.4 yrs** as separate facts. |
+| R11 | CALC-3 retirement countdown is conflated with years-to-FIRE ("Retire at 52 · Age 34" next to "Est. horizon 8.4 yrs"). | Show **Retirement in 18 yrs** and **FIRE in 6.0 yrs** as separate facts. |
 | R12 | CALC-4 requires a category breakdown; design shows only Domestic/International and omits Metals/Liquid. | Show all four category shares (overlap allowed). |
 | R13 | DATA-1 investment types include BONDS, DEBT, FIXED_DEPOSITS, CASH_EQUIVALENT; design groups/filters omit them. | Add groups and filter chips. |
 | R14 | DATA-6/DATA-7 multi-currency with server-computed INR; design shows INR only and no form currency field. | Add currency to every monetary form; show INR-normalised values and the mixed-currency caveat. |
@@ -742,6 +742,11 @@ net worth compounds to ≈ ₹4,00,34,798 by age 52 > ₹3,00,00,000, so `fireRe
 
 > If a screen needs a value not in this table (e.g., group-level P&L), derive it from this
 > dataset and keep it consistent across variants.
+>
+> Values above are the current `SampleDatasetFactory` seed + `CalculationService` output
+> (2026-12). They are asserted by
+> `CalculationServiceTest.sampleDatasetLatestSnapshotMatchesComputedSummary` — update the seed,
+> `CalculationService`, this table, and that test together in one change.
 
 ---
 
@@ -782,32 +787,32 @@ the creation endpoint recovers.
   mobile), Profile, Settings/MCP keys, Login + auth callback, News article detail, tablet
   layouts. Briefs reference §11 screen specs and §16 sample data.
 
-**Code follow-ups (tracked in [TODO.md](TODO.md))**
+**Code follow-ups — all applied (2026-12-07, tracked in [TODO.md](TODO.md) → *Recently completed*)**
 
-- Update OpenAPI `DashboardSummary` with the fields listed in §10.
-- Replace TailAdmin blue/navy tokens in `App.css` with the semantic tokens in §3 while
+- **Done:** OpenAPI `DashboardSummary` carries the §10 breakdown fields.
+- **Done:** `App.css` runs on the semantic tokens in §3 (no TailAdmin colour survives) while
   preserving `nw-theme` and `data-theme`.
-- Add the components in §9, starting with Modal/dialog, Toast, EmptyState, Skeleton,
+- **Done:** §9 components exist — Modal (incl. sheet mode), Toast, EmptyState, Skeleton,
   SegmentedControl, CurrencySelect.
-- Add E2E coverage for both themes on every route (Playwright + emulator/browser), including
-  login, CRUD modals, imports, news detail, MCP key creation/revocation.
+- **Done:** both themes verified on every route at 375/768/1440 (Orca embedded browser), plus
+  login/CRUD/imports/news/MCP-key flows.
 
 ---
 
-## 18. Open Decisions (need product/owner input)
+## 18. Resolved Decisions
 
-1. **50/30/20:** keep as a fixed educational guideline or remove? Recommendation: remove the
-   target comparison; show actual Need/Want/Savings only (YAGNI).
-2. **Total assets naming:** "Gross assets" vs "Total assets (incl. investments)". Recommendation:
-   **Gross assets**, with the split shown.
-3. **Risk profile:** add a real risk-classification model, or use `investmentByType`? Recommendation:
-   use `investmentByType` now; risk buckets only if a validated requirement appears.
-4. **Per-holding history:** add a price-history store if sparklines/XIRR are wanted later;
-   not in scope now.
-5. **Mobile More:** bottom sheet vs full page. Recommendation: bottom sheet with Assets,
-   Liabilities, Profile, Settings, theme, Sign out.
-6. **Article detail:** route vs modal. Recommendation: `/news/:id` route so links are
-   shareable and the back button works; modal on desktop is acceptable if URL-synced.
+1. **50/30/20** — the target comparison was **removed** (YAGNI). Budget shows actual
+   Need/Want/Savings split only, with "no target split is imposed" copy.
+2. **Total assets naming** — **Gross assets** adopted everywhere, always with the
+   investment/physical split.
+3. **Risk profile** — **`investmentByType` / category mix** is used; no risk-classification
+   model exists or is planned without a validated requirement.
+4. **Per-holding history** — **out of scope**. No XIRR, sparklines, or price-history store; the
+   Investments page labels P&L as "not XIRR".
+5. **Mobile More** — implemented as a **bottom sheet** (`PageContainer.jsx` → `Modal sheet`) with
+   Assets, Liabilities, Profile, Settings, theme, and Sign out.
+6. **Article detail** — implemented as an **in-page modal** (`ArticleDetail` in `NewsPage.jsx`);
+   a dedicated `/news/:id` route was not adopted.
 
 ---
 

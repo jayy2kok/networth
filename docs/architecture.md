@@ -1,8 +1,9 @@
 # Personal Net Worth Calculator — Architecture
 
 **Status:** living document, reflects the implemented system (2026-12; production deployed
-and E2E verified). The original phased build plan and historical design notes are archived
-under [`docs/plans/`](plans/). Detailed plans for in-flight work live in `docs/plans/`.
+and E2E verified). Only in-flight plans live under [`docs/plans/`](plans/); completed plans are
+removed once their outcome is folded into this document and
+[`TODO.md`](TODO.md) → *Recently completed*.
 
 Companion living documents: [`requirements.md`](requirements.md) (functional scope & status),
 [`ERD.md`](ERD.md) (data model), [`TODO.md`](TODO.md) (open work).
@@ -60,9 +61,8 @@ is external (`.env` → `MONGO_URI`); the local Mongo service is commented out b
 the compose file for reference.
 
 **Mermaid diagrams for the subsystems** live in this document: authentication (§4.2),
-the data model ([ERD.md](ERD.md)), and the topology diagram above. Operational guides and
-plan-specific detail live under [`docs/`](README.md)
-(`docs/mcp-client-setup.md`, `docs/plans/*`).
+the data model ([ERD.md](ERD.md)), and the topology diagram above. Operational guides live
+under [`docs/`](README.md) (`docs/mcp-client-setup.md`; open plans in `docs/plans/`).
 
 ---
 
@@ -72,7 +72,7 @@ plan-specific detail live under [`docs/`](README.md)
 |---|---|---|
 | Frontend | React + Vite | React 19, Vite 6, react-router-dom 7 |
 | Charts | Recharts | 3.8.x |
-| Styling | Tailwind CSS v4 (`@theme`), TailAdmin React theme tokens | v4 |
+| Styling | Tailwind CSS v4 (`@theme`), semantic design tokens per [`design.md`](design.md) | v4 |
 | Backend | Spring Boot | 4.1.2 (Java 25) |
 | Auth | Spring Security OAuth2 client + JWT (jjwt 0.12.6) | — |
 | API contract | OpenAPI 3.0 + springdoc + openapi-generator-maven-plugin 7.26.0 | — |
@@ -258,8 +258,9 @@ flowchart LR
 
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
   percentages use the full investment total as denominator regardless of filters).
-- Known limitation: liabilities and FX-fallback totals may mix currencies; see
-  [requirements.md](requirements.md) DATA-7.
+- Known limitations: `yearsToFire` returns `null` when the real rate is ≤ 0 and savings can't
+  close the gap, and `fireRequiredMonthlySavings` is `null` without a DOB or after retirement age;
+  liabilities and FX-fallback totals may mix currencies, see [requirements.md](requirements.md) DATA-7.
 
 ### 4.5 Scheduled Jobs
 
@@ -273,9 +274,9 @@ flowchart LR
 
 ## 5. Frontend Architecture
 
-React 19 SPA, Tailwind v4 with TailAdmin theme tokens, React Router 7, Recharts 3,
-Axios. `App.css` holds `@theme` tokens and component styles; dark mode via `data-theme`
-(`nw-theme` localStorage key).
+React 19 SPA, Tailwind v4 with the semantic design tokens from
+[`design.md`](design.md) §3, React Router 7, Recharts 3, Axios. `App.css` holds `@theme`
+tokens and component styles; dark mode via `data-theme` (`nw-theme` localStorage key).
 
 ```
 frontend/src/
@@ -418,7 +419,15 @@ Two topologies:
   [`.github/workflows/deploy-coolify.yml`](../.github/workflows/deploy-coolify.yml) over
   Tailscale (`tailscale/github-action`) once the `Tests` workflow succeeds. Verified end-to-end (2026-12): Google
   sign-in with the allowlisted account, zero CORS errors, and CAS PDF uploads through Coolify
-  to Atlas. Reference: [docs/plans/production-deployment-plan.md](plans/production-deployment-plan.md).
+  to Atlas.
+
+Production artefacts and exposure: `deploy/coolify/docker-compose.yml` +
+`deploy/coolify/.env.example` hold the stack and env matrix (`SPRING_PROFILES_ACTIVE`,
+`MONGO_URI`, `MCP_MONGO_URI`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `APP_ENCRYPTION_KEY`,
+`DEMO_AUTH_ENABLED`, `NEWS_AI_*`, `CAS_IMPORT_*`); `deploy/oracle/` holds sanitized Nginx/Docker
+templates; `frontend/vercel.json` provides the SPA rewrite. Publicly reachable: the API and MCP
+hosts only. `casparser-sidecar` stays internal, `SWAGGER_ENABLED=false` makes `/swagger-ui.html`
+404, and unauthenticated `/api/**` returns a JSON 401.
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
 transactions and per-owner queries everywhere, mcp-server hardened container, secrets only via
@@ -435,7 +444,12 @@ environment, and per-user Zerodha credentials encrypted at rest with AES-256-GCM
   Checkstyle per GitHub Actions workflow).
 - MCP server: `mcp-server/src/test` protocol/tool tests.
 - Frontend: `npm run lint && npx prettier --check .`, `npm run build`.
-- E2E: `docker compose up -d` local flows (login, CRUD, imports, news, MCP handshake);
-  production verification checklist:
-  [docs/plans/production-deployment-plan.md](plans/production-deployment-plan.md) §5 and
-  [TODO.md](TODO.md) milestone 1.
+- E2E: `docker compose up -d` local flows (login, CRUD, imports, news, MCP handshake).
+- Production verification checklist (repeat after deployment or a security/env change):
+  1. **Security gate** — `GET /api/profile` without a token → JSON `401`;
+     `/swagger-ui.html` → `404`; the sidecar port is unreachable from the internet.
+  2. **Google OAuth + allowlist** — a non-allowlisted account is rejected; an allowlisted
+     account signs in, sees existing portfolio data, and logs zero CORS errors.
+  3. **Core flows** — CAS PDF upload (up to 20 MB) reaches Atlas through Coolify; Zerodha sync
+     returns to `/investments` and completes; an MCP key from **Settings → MCP access** is
+     accepted by `POST /mcp` with a valid Bearer header and rejected without one.
