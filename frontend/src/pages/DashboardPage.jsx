@@ -17,6 +17,7 @@ import {
   EmptyState,
   ErrorState,
   FireGauge,
+  FireSavingsPaceCard,
   HeroNetWorth,
   MetricCard,
   SegmentedControl,
@@ -211,10 +212,6 @@ function DashboardSkeleton() {
           <Skeleton key={name} variant="card" />
         ))}
       </div>
-      <div className="dashboard-panel dashboard-skeleton">
-        <Skeleton variant="title" />
-        <Skeleton variant="chart" />
-      </div>
       <div className="dashboard-analytics">
         {['category', 'asset-class', 'expense'].map(name => (
           <div className="dashboard-panel dashboard-skeleton" key={name}>
@@ -319,6 +316,7 @@ export default function DashboardPage() {
   const emergencyCoverage =
     emergencyTarget > 0 ? (Number(s.liquidAssets) / emergencyTarget) * 100 : null
   const emergencyCoverageBar = emergencyCoverage == null ? 0 : Math.min(100, emergencyCoverage)
+
   const expenseAriaLabel = expenseRows
     .filter(item => item.value > 0)
     .map(item => `${item.label} ${formatINR(item.value)}`)
@@ -476,24 +474,14 @@ export default function DashboardPage() {
           {s.runwayMonths != null ? (
             <p className="dashboard-panel__note">
               Liquid assets cover {Number(s.runwayMonths).toFixed(0)} months of essential NEED
-              expenses.
+              expenses and loan EMIs.
             </p>
           ) : null}
         </DashboardPanel>
       </div>
 
       <div className="dashboard-kpis">
-        <MetricCard
-          label="Monthly net savings"
-          value={
-            <span className={s.savingsPA < 0 ? 'dashboard-tone-negative' : undefined}>
-              {formatINR(s.savingsPA / 12)}
-            </span>
-          }
-          hint="Income minus spending counted toward expenses, divided across twelve months."
-        >
-          Savings rate {Number(s.savingsRate || 0).toFixed(1)}%
-        </MetricCard>
+        <FireSavingsPaceCard />
         <MetricCard
           label={metricLabel('liquidAssets')}
           value={formatINR(s.liquidAssets)}
@@ -689,8 +677,8 @@ export default function DashboardPage() {
               />
             </div>
             <p className="dashboard-panel__note">
-              Target is six months of essential NEED expenses. Coverage compares liquid assets
-              against that target.
+              Target is six months of essential NEED expenses and loan EMIs. Coverage compares
+              liquid assets against that target.
             </p>
           </div>
         </div>

@@ -26,4 +26,4 @@ status header. Reference it before starting related work, then tick items in [`T
 | Plan | Status |
 |---|---|
 | [`ai-portfolio-mcp-plan.md`](plans/ai-portfolio-mcp-plan.md) | 🚧 Partially implemented (MCP server + keys live; client proof & monitoring pending) |
-| [`fire-savings-pace-plan.md`](plans/fire-savings-pace-plan.md) | ⬜ Planned — Dashboard FIRE savings pace + Coast-aware TVM, EMI & runway formula alignment (2026-12-13) |
+

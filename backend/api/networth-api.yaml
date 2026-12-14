@@ -680,7 +680,7 @@ components:
         expensePA:
           type: number
           format: double
-          description: Total annual expenses
+          description: Annual non-savings expenses (NEED + WANT) plus annual liability EMIs (totalMonthlyEmi × 12)
           example: 5474994
         basicExpensePA:
           type: number
@@ -690,7 +690,7 @@ components:
         savingsPA:
           type: number
           format: double
-          description: Annual income minus annual expenses
+          description: Annual income minus expensePA (i.e., after NEED, WANT, and loan EMIs)
           example: 1996572
         savingsRate:
           type: number
@@ -700,7 +700,7 @@ components:
         monthlyExpenses:
           type: number
           format: double
-          description: Average monthly expenses (expensePA / 12)
+          description: Monthly essential NEED expenses included in runway plus totalMonthlyEmi
           example: 456249
         totalMonthlyEmi:
           type: number
@@ -710,7 +710,7 @@ components:
         emergencyFundTarget:
           type: number
           format: double
-          description: Monthly expenses × 6 (six months of expenses)
+          description: monthlyExpenses × 6 (six months of essential NEED expenses and loan EMIs)
           example: 2737494
         emergencySurplus:
           type: number
@@ -718,8 +718,9 @@ components:
           description: Liquid Assets - Emergency Fund Target. Positive = surplus, negative = deficit.
           example: 6950016
         runwayMonths:
-          type: integer
-          description: Liquid Assets / Monthly Expenses — months you can survive without income
+          type: number
+          format: double
+          description: liquidAssets / monthlyExpenses — months liquid assets cover essential NEED expenses and loan EMIs
           example: 48
         runwayYears:
           type: number
@@ -734,7 +735,7 @@ components:
         fireDiff:
           type: number
           format: double
-          description: FIRE Amount - Net Worth (how much more you need)
+          description: max(0, fireAmount - netWorth) (how much more you need)
           example: 29502588
         fireProgress:
           type: number
@@ -745,8 +746,28 @@ components:
           type: number
           format: double
           nullable: true
-          description: Estimated years to reach FIRE amount at current investment rate. Null when not computable.
+          description: Estimated years to reach fireAmount using Coast-aware TVM from current netWorth and current monthly net savings (savingsPA / 12). Null when unreachable or inputs missing.
           example: 5.2
+        fireRequiredMonthlySavings:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Monthly net savings required to reach fireAmount by retirementAge,
+            assuming current netWorth compounds at the configured real rate of
+            return. Returns 0 when FIRE or Coast FIRE is already achieved; null
+            when DOB is unset, fireAmount <= 0, or retirement age has passed with
+            netWorth < fireAmount.
+          example: 45000
+        fireMonthlySavingsSurplus:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            Current monthly net savings (savingsPA / 12) minus
+            fireRequiredMonthlySavings. Positive = ahead of FIRE pace; negative =
+            monthly shortfall. Null when fireRequiredMonthlySavings is null.
+          example: 65500
         retirementAge:
           type: integer
           description: User's configured target retirement age
@@ -859,7 +880,8 @@ components:
           format: double
           example: 29502588
         runwayMonths:
-          type: integer
+          type: number
+          format: double
           example: 48
         savingsRate:
           type: number

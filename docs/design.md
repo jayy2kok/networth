@@ -161,7 +161,7 @@ badge.
 - Display/hero figures use Space Grotesk; body copy never does.
 - Mono is for numbers and codes only, never paragraphs.
 - Currency: use the `₹` glyph with the compact Indian format (`₹1.48Cr`, `₹84.2L`,
-  `₹1,42,500`) via the existing `formatINR` / `formatCompact` utilities.
+  `₹1,10,500`) via the existing `formatINR` / `formatCompact` utilities.
 - Dates and percentages use locale-stable formatting; never mix `Oct 2024` and `2024-10`.
 
 ---
@@ -347,15 +347,18 @@ This table is the review of the current Stitch screens against
 | Physical assets | `totalAssetValue` / `totalRealEstate` | ✅ | `totalAssetValue` is physical-only |
 | Investments total | `totalInvestments` | ✅ | |
 | Liabilities total | `totalLiabilities` | ✅ | |
-| Monthly net cash flow | `savingsPA / 12` | ✅ | Label "monthly net savings" |
-| Savings rate | `savingsRate` | ✅ | % of income; SAVINGS-category expenses excluded from expense total |
+| Monthly net cash flow | `savingsPA / 12` | ✅ | Label "monthly net savings"; `expensePA = non-SAVINGS (NEED + WANT) + totalMonthlyEmi × 12`, so savings are after loan EMIs |
+| Monthly essential expenses | `monthlyExpenses` | ✅ | NEED with `includeInRunway` + `totalMonthlyEmi`; basis for emergency target & runway |
+| Savings rate | `savingsRate` | ✅ | % of income kept after NEED, WANT and loan EMIs; SAVINGS-category commitments are invested, not counted as spending |
 | Total liquidity | `liquidAssets` | ✅ | LIQUID-tagged investments |
-| Runway | `runwayYears` / `runwayMonths` | ✅ | Liquid assets ÷ monthly NEED expenses |
-| Emergency fund target/surplus | `emergencyFundTarget`, `emergencySurplus` | ✅ | **Missing from current screens** |
-| FIRE target | `fireAmount` | ✅ | 25 × annual non-SAVINGS expenses |
+| Runway | `runwayYears` / `runwayMonths` | ✅ | `liquidAssets ÷ monthlyExpenses` (fractional — `double`) |
+| Emergency fund target/surplus | `emergencyFundTarget`, `emergencySurplus` | ✅ | `6 × monthlyExpenses` vs liquid assets; shown on the Dashboard `Emergency fund` panel |
+| FIRE target | `fireAmount` | ✅ | 25 × annual non-SAVINGS expenses flagged `includeInFIRE`; **finite loan EMIs excluded** |
 | FIRE still need | `fireDiff` | ✅ | |
 | FIRE achieved | `fireProgress` | ✅ | netWorth ÷ fireAmount |
-| Years to FIRE | `yearsToFire` | ✅ | Nullable — hide when null |
+| Years to FIRE | `yearsToFire` | ✅ | Coast-aware TVM; nullable — hide when null |
+| Required monthly savings for FIRE | `fireRequiredMonthlySavings` | ✅ | `0` = FIRE or Coast FIRE already achieved; `null` when uncomputable (no DOB / `fireAmount ≤ 0` / past retirement age) |
+| FIRE monthly savings surplus | `fireMonthlySavingsSurplus` | ✅ | `savingsPA/12 − fireRequiredMonthlySavings`; positive = ahead of pace, negative = monthly shortfall |
 | Retirement countdown | `currentAge`, `retirementAge`, `yearsToRetirement` | ✅ | Show separately from years-to-FIRE |
 | Monthly EMI total | `totalMonthlyEmi` | ✅ | Sum of liability `emi` |
 | Category breakdown | `investmentByCategory` | ✅ in model, ❌ in OpenAPI | Add to contract |
@@ -420,10 +423,31 @@ error + "Back to sign in". No navigation chrome.
    state "Take a snapshot to start your history".
 3. FIRE gauge card: achieved %, target, still need, years-to-FIRE, cash runway, retirement
    age + age (inline edit opens Settings/ retirement-age modal). If DOB missing, show
-   "Add your date of birth in Settings".
+   "Add your date of birth in Settings". Footnote:
+   "Liquid assets cover X months of essential NEED expenses and loan EMIs."
 
-**KPI row:** Monthly net savings · Total liquidity · Investments total · Physical assets.
-Each has a definition tooltip; delta only where a previous snapshot exists.
+**KPI row** (`repeat(4, minmax(0, 1fr))`, 2-col tablet ≤ 1199px, 1-col mobile ≤ 560px):
+**FIRE savings pace** (`FireSavingsPaceCard`, slot 1 — the standalone full-width panel and the
+`Monthly net savings` KPI are removed; user-testing edit 2026-12-14) · Total liquidity ·
+Investments total · Physical assets. Each has a definition tooltip; delta only where a previous
+snapshot exists.
+
+**FIRE savings pace KPI card** (`FireSavingsPaceCard`, `.metric-card.fire-pace-kpi`):
+   - Header: `.metric-card__label` "FIRE savings pace" + `<Tooltip />` + status badge
+     (`.metric-card__delta` tone: `✓ FIRE achieved` · `✓ Coast FIRE · ₹0/mo needed` ·
+     `✓ On pace · ₹0/mo needed` · `↑ Ahead by ₹X/mo` · `↓ Short by ₹X/mo` ·
+     `↓ Exceeds income by ₹X/mo` · `Setup needed`; wrapping allowed on narrow widths).
+   - Compact 2-column **Current vs Needed** strip (`.fire-pace-kpi__pair`): **Current / mo**
+     (`savingsPA / 12`, `--color-negative` when < 0) and **Needed / mo**
+     (`fireRequiredMonthlySavings` or `—`); both `tabular-nums`, Space Grotesk, tuned so the two
+     `₹X.XX L/mo` figures fit at 375/768/1440 px.
+   - Slim dual **comparison bars** (when computable, 6px tracks): `Current` fill
+     (`--color-positive` on pace, else `--color-negative`) vs `Needed` (`--color-info`), both
+     scaled to the larger of the two (width clamped ≥ 0) + concise meta
+     (`Savings rate X% · Coast FIRE` or `Savings rate X% · Retire at N (X yrs)`).
+   - Missing-input CTA (when `fireRequiredMonthlySavings == null`): concise note + action button
+     (≥ 44px touch target) to `/settings` (missing DOB or past retirement age) or `/budget`
+     (`fireAmount ≤ 0`).
 
 **Analytical row**
 
@@ -433,8 +457,9 @@ Each has a definition tooltip; delta only where a previous snapshot exists.
 5. Asset-class mix (`investmentByType`: Equity, MF/ETF, Debt/Bonds, FD, Retirals, Cash) as
    crisp rounded-square bars. Replaces the unsupported "Risk profile".
 6. Expense split donut: NEED / WANT / SAVINGS with monthly amounts and % (CALC-6).
-
-**Missing KPI to add:** emergency fund target vs liquid assets (6-month rule, CALC-2).
+7. **Emergency fund panel (CALC-2):** target `monthlyExpenses × 6` vs `liquidAssets` coverage
+   bar; note "Target is six months of essential NEED expenses and loan EMIs. Coverage compares
+   liquid assets against that target."
 
 **Removals:** risk profile, target US exposure, XIRR, "Live" badge, unsupported sparklines.
 
@@ -494,9 +519,16 @@ Each has a definition tooltip; delta only where a previous snapshot exists.
 ### 11.6 `/budget` — Cash Flow & Budget
 
 - Header: "Cash Flow", `/mo | /yr` toggle, `+ Entry` → menu (Add income / Add expense).
-- Hero: monthly net savings, savings rate, gross income, Liability EMIs (derived,
-  read-only), emergency runway.
-- Gross-income allocation bar: NEED / WANT / SAVINGS with amounts and %.
+- Hero: monthly net savings (delta text "Income minus NEED + WANT + EMIs", hint "Gross income
+  minus NEED, WANT and loan EMIs per selected period; Savings / SIP commitments are excluded"),
+  savings rate, gross income, Liability EMIs (`totalMonthlyEmi × period`, derived read-only from
+  liabilities so it is never counted twice as an expense), emergency runway (delta "Liquid assets
+  ÷ monthly NEED + EMI spending", hint "How long liquid assets would cover essential NEED expenses
+  and loan EMIs").
+- Gross-income allocation bar: NEED / WANT / Savings / SIP with amounts and %, plus a
+  **`Liability EMIs`** segment (`totalMonthlyEmi × period`, shown when `totalMonthlyEmi > 0`) so
+  the bar reconciles with `Net savings`. An over-allocation warning appears when allocated
+  spending exceeds gross income.
 - **Remove the 50/30/20 target comparison** unless product decides to add configurable
   targets (YAGNI). Show actual split only.
 - Tabs `Expenses | Income`.
@@ -642,7 +674,7 @@ instance via Stitch UI, and never regenerate it.
 | R8 | USER-1/USER-2 require Profile/Settings; neither is designed. | Add both. |
 | R9 | AUTH-1 requires Google sign-in; no login screen. | Add login + callback screens. |
 | R10 | CALC-2 emergency fund (6-month target vs liquid) is missing from the dashboard; runway is shown instead. | Add emergency fund target/surplus to the KPI row. |
-| R11 | CALC-3 retirement countdown is conflated with years-to-FIRE ("Retire at 52 · Age 34" next to "Est. horizon 8.4 yrs"). | Show **Retirement in 18 yrs** and **FIRE in 7.2 yrs** as separate facts. |
+| R11 | CALC-3 retirement countdown is conflated with years-to-FIRE ("Retire at 52 · Age 34" next to "Est. horizon 8.4 yrs"). | Show **Retirement in 18 yrs** and **FIRE in 6.0 yrs** as separate facts. |
 | R12 | CALC-4 requires a category breakdown; design shows only Domestic/International and omits Metals/Liquid. | Show all four category shares (overlap allowed). |
 | R13 | DATA-1 investment types include BONDS, DEBT, FIXED_DEPOSITS, CASH_EQUIVALENT; design groups/filters omit them. | Add groups and filter chips. |
 | R14 | DATA-6/DATA-7 multi-currency with server-computed INR; design shows INR only and no form currency field. | Add currency to every monetary form; show INR-normalised values and the mixed-currency caveat. |
@@ -679,29 +711,42 @@ Use these values verbatim so desktop/mobile and dark/light variants agree.
 | User | Aarav Mehta · FIRE tier: Pro · Age 34 · Retire at 52 |
 | Net worth | ₹1,48,60,000 |
 | Gross assets | ₹1,82,40,000 (investments ₹1,12,00,000 + physical ₹70,40,000) |
-| Liabilities | ₹33,80,000 (home loan ₹31,20,000 + other ₹2,60,000) |
-| Monthly EMI | ₹32,000 |
+| Liabilities | ₹33,80,000 (home loan ₹31,20,000 + car loan ₹2,60,000) |
+| Monthly EMI | ₹32,000 (home ₹28,000 + car ₹4,000) |
 | Investments | current ₹1,12,00,000 · invested ₹84,20,000 · P&L ₹27,80,000 (+33.0 %) |
-| Liquid / locked | ₹85,46,000 (76.3 %) / ₹26,54,000 (23.7 %) |
+| Liquid / locked | ₹85,46,000 (76 %) / ₹26,54,000 (24 %) |
 | Liquid assets (KPI) | ₹85,46,000 |
 | Monthly income | ₹3,10,000 (salary ₹2,60,000 · rent ₹38,000 · dividends ₹12,000) |
 | NEED / WANT / SAVINGS | ₹1,17,800 (38 %) · ₹49,700 (16 %) · ₹1,42,500 (46 %) |
-| Savings rate | 46.0 % |
-| Monthly net savings | ₹1,42,500 |
-| Runway | 72.5 months → **6.0 yrs** |
-| Emergency target / surplus | ₹7,06,800 / ₹78,39,200 |
+| Savings rate | 35.6 % (after ₹32,000 EMI) |
+| Monthly net savings | ₹1,10,500 |
+| Runway base expenses | ₹1,49,800 (NEED-with-runway ₹1,17,800 + EMI ₹32,000) |
+| Runway | 57.0 months → **4.8 yrs** |
+| Emergency target / surplus | ₹8,98,800 / ₹76,47,200 |
 | FIRE target / still need / progress | ₹3,00,00,000 / ₹1,51,40,000 / 49.5 % |
-| Years to FIRE | 7.2 |
+| Required for FIRE | ₹0 /mo (**Coast FIRE** — corpus compounds to target by retirement) |
+| FIRE pace surplus | +₹1,10,500 /mo |
+| Years to FIRE | 6.0 (Coast FIRE — finite) |
 | Years to retirement | 18.0 |
 | Physical assets | apartment ₹58,00,000 · car ₹11,20,000 · gold ₹1,20,000 (total ₹70,40,000) |
 | Category mix | Domestic 78.4 % (₹87.8L) · International 21.6 % (₹24.2L) |
+
+Derived values reconcile with `CalculationService` + `SampleDatasetFactory`
+(validated by `CalculationServiceTest.sampleDatasetLatestSnapshotMatchesComputedSummary`):
+`expensePA = (₹1,17,800 + ₹49,700) × 12 + ₹32,000 × 12 = ₹23,94,000`; `savingsPA = ₹37,20,000 −
+₹23,94,000 = ₹13,26,000` (₹1,10,500/mo, 35.645 %); `monthlyExpenses = ₹1,49,800`;
+`emergencyFundTarget = 6 × ₹1,49,800 = ₹8,98,800`; `runwayMonths = ₹85,46,000 ÷ ₹1,49,800 ≈
+57.0`; `fireAmount = 25 × 12 × ₹1,00,000 FIRE-eligible expenses = ₹3,00,00,000` (EMIs excluded);
+net worth compounds to ≈ ₹4,00,34,798 by age 52 > ₹3,00,00,000, so `fireRequiredMonthlySavings =
+₹0` and Coast-aware `yearsToFire ≈ 5.97 yrs`.
 
 > If a screen needs a value not in this table (e.g., group-level P&L), derive it from this
 > dataset and keep it consistent across variants.
 >
 > Values above are the current `SampleDatasetFactory` seed + `CalculationService` output
-> (2026-12). `Years to FIRE` reflects the pre-EMI-alignment formula; milestone 2 in
-> [TODO.md](TODO.md) will change it to the Coast-aware value and must update this table.
+> (2026-12). They are asserted by
+> `CalculationServiceTest.sampleDatasetLatestSnapshotMatchesComputedSummary` — update the seed,
+> `CalculationService`, this table, and that test together in one change.
 
 ---
 

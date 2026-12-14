@@ -25,44 +25,13 @@ keys with expiry/revocation (`/api/mcp-keys`), Settings UI. Design in
   `get_investment_transactions` (implement only if a validated question requires them)
 - [ ] Hermes shadow-mode monitoring (schedule, source allow-list, budgets, dedup, alert channel)
 
-## 2. FIRE savings pace & formula alignment — ⬜ planned
-
-Prominent Dashboard comparison of Current vs. Required Monthly Net Savings for FIRE, plus
-Indian-context formula audit fixes. Design in
-[`plans/fire-savings-pace-plan.md`](plans/fire-savings-pace-plan.md).
-
-- [ ] OpenAPI (`backend/api/networth-api.yaml`) & `DashboardSummary`: add
-  `fireRequiredMonthlySavings` and `fireMonthlySavingsSurplus`; align `runwayMonths` type
-  (`double`) and `expensePA`/`savingsPA`/`monthlyExpenses`/`emergencyFundTarget`/`yearsToFire`
-  descriptions
-- [ ] `CalculationService`: add Coast-aware TVM `computeRequiredMonthlySavingsForFire` and align
-  `computeYearsToFire` (compound existing `netWorth` at `realMonthly` using
-  `currentMonthlyNetSavings = savingsPA / 12`)
-- [ ] `CalculationService`: include `totalMonthlyEmi` in `expensePA` (`savingsPA`/`savingsRate`)
-  and `monthlyExpenses` (`emergencyFundTarget`/`runwayMonths`), while keeping finite EMIs out of
-  the perpetual `25×` `fireAmount`
-- [ ] `CalculationService`: unify `emergencyFundTarget` and `runwayMonths` to filter
-  `"NEED".equals(category) && (includeInRunway == null || includeInRunway)` + `totalMonthlyEmi`
-- [ ] `SampleDatasetFactory`: keep latest canonical snapshot `savingsRate` and `runwayMonths` in
-  sync with `CalculationService`
-- [ ] Backend unit tests: `CalculationServiceTest` covering Coast FIRE, shortfall/surplus,
-  `yearsToFire` symmetry, zero/negative real return, EMI exclusion from `25×` FIRE, and `NEED` +
-  `includeInRunway` filtering (`mvn clean compile checkstyle:check test`)
-- [ ] Frontend: fix `annualMultiplier` in `frontend/src/utils/formatCurrency.js` and reuse in
-  `BudgetPage.jsx` (incl. `Liability EMIs` segment in `Gross-income allocation`)
-- [ ] Frontend UI: add `FireSavingsPaceCard` below `.dashboard-top` and FIRE pace delta badge on
-  the `Monthly net savings` KPI card in `DashboardPage.jsx` (dark/light parity, responsive
-  375/768/1440 px, `npm run lint && npm run format:check && npm run build`)
-- [ ] Sync living docs (`requirements.md`, `architecture.md`, `design.md` §§10/11.3/11.6/16,
-  `TODO.md`, `README.md`) and verify E2E in Docker + browser
-
-## 3. News analyzer — ✅ implemented, tuning ongoing
+## 2. News analyzer — ✅ implemented, tuning ongoing
 
 - [ ] Tune relevance thresholds/caps against real feed noise
 - [ ] E2E verification with a live AI key (currently gracefully degrades without
   `NEWS_AI_API_KEY`)
 
-## 4. Stitch light-parity & missing screens — ⏸ blocked on Stitch
+## 3. Stitch light-parity & missing screens — ⏸ blocked on Stitch
 
 The UX is locked in [design.md](design.md); the remaining work is design-tool rendering only.
 Both design systems carry the final tokens. Blocked since 2026-12-06: Stitch
@@ -76,7 +45,7 @@ to re-run when the creation endpoint recovers.
   callback, News article detail, tablet layouts
 - [ ] Regenerate any screen still using the old risk/XIRR/pill vocabulary
 
-## 5. Owner / ops actions
+## 4. Owner / ops actions
 
 - [ ] Revoke the Coolify API token shared during planning once setup is complete (if not already
   rotated)
@@ -87,10 +56,10 @@ to re-run when the creation endpoint recovers.
 
 ## Cross-cutting / quality debt
 
-- [ ] **Contract-drift check**: confirm hand-written `model/document` classes and
-  `backend/api/networth-api.yaml` stay aligned (OpenAPI models regenerate at build time but are
-  not type-wired into the hand-written document classes today; align `runwayMonths` type and
-  field descriptions in the FIRE savings pace milestone).
+- [ ] **OpenAPI-generated POJO wiring**: the contract regenerates models at build time, but the
+  hand-written `model/document` classes are not type-wired to them; decide whether to align them
+  (see [architecture.md](architecture.md) §3). Contract field descriptions themselves are already
+  aligned (done during the FIRE savings pace milestone).
 - [ ] **Indian FIRE multiplier (`25×` vs `30×`/`33×`)**: evaluate making the FIRE corpus
   multiplier configurable in User Settings (default `25×`, optional `30×`/`33×` for Indian early
   retirement horizons) and clarifying `Sidebar.jsx` `"Coast"` tier wording (`75%–99%`) vs. true
@@ -106,10 +75,16 @@ to re-run when the creation endpoint recovers.
 
 ## Recently completed
 
-- ✅ Living-docs refresh (2026-12-14): removed 11 completed plans; `TODO.md` now tracks open work
-  only; `README.md` lists just the two open plans; `architecture.md` §4.4/§8/§9, `design.md`
-  §16/§17/§18, `requirements.md` USER-3, and `mcp-client-setup.md` synced to the code and the
-  live deployment; canonical dataset reconciled to `SampleDatasetFactory`.
+- ✅ Living-docs refresh (2026-12-14): removed 12 completed/implemented plans (including FIRE
+  savings pace once PR #28 merged); `TODO.md` tracks open work only; `README.md` lists just the
+  open MCP plan; `architecture.md` §4.4/§8/§9, `design.md` §16/§17/§18, `requirements.md` USER-3,
+  and `mcp-client-setup.md` synced to the code and the live deployment; canonical dataset
+  reconciled to `SampleDatasetFactory`.
+- ✅ FIRE savings pace & formula alignment (2026-12-13, PR #28): Coast-aware TVM
+  (`yearsToFire`, `fireRequiredMonthlySavings`, `fireMonthlySavingsSurplus`), EMI-inclusive
+  cash-flow savings & essential runway (`25×` FIRE excludes finite EMIs), unified
+  `NEED + includeInRunway` filtering, `FireSavingsPaceCard` + KPI badge, Budget EMI allocation,
+  `CalculationServiceTest`, OpenAPI/docs sync, and Docker + browser E2E verification.
 - ✅ CAS import guide & free automation (2026-12-13): per-user 10-minute cooldown + failed-attempt
   lockout (`cas_import_rate_limits`), lowercase-PAN auto-retry, blank-password rejection, sidecar
   outage → 503, revocable `nwc_` auto-import tokens (`cas_auto_keys`), `POST /api/cas/import/auto`

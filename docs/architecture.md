@@ -227,19 +227,40 @@ rather than touching storage. All other CRUD and read endpoints remain enabled f
 - **Totals**: investments + assets (INR-normalized via `ExchangeRateService`, which falls back
   to the stored value when FX is unavailable) − liabilities (outstanding amounts).
 - **Liquid assets** = investments tagged LIQUID.
-- **Emergency fund** = 6 × monthly expenses (expenses with `includeInRunway`, default true) vs
-  liquid assets → surplus/deficit.
-- **Runway** = liquid assets ÷ monthly **NEED**-category expenses.
-- **FIRE**: annual non-SAVINGS expenses **with `includeInFIRE` true** × 25; gap =
-  max(0, target − net worth); years-to-FIRE solves `gap = monthly SAVINGS × annuity factor` at
-  the real monthly rate `((1+expectedReturn)/(1+inflation))^(1/12) − 1`.
-- **EMIs**: `totalMonthlyEmi` is computed from liabilities but not yet added to expenses or
-  savings (see TODO → FIRE savings pace, CALC-7/CALC-8).
+- **Cash flow (EMI-aligned)**: `expensePA = annual non-SAVINGS expenses (NEED + WANT) +
+  totalMonthlyEmi × 12`; `savingsPA = incomePA − expensePA`; `savingsRate = savingsPA / incomePA`.
+  Liabilities are the sole source of truth for loan EMIs (never duplicated as Expense rows).
+- **Essential runway**: `monthlyExpenses = NEED expenses with includeInRunway != false +
+  totalMonthlyEmi`; `emergencyFundTarget = monthlyExpenses × 6`; `runwayMonths = liquidAssets ÷
+  monthlyExpenses` (may be fractional). WANT/SAVINGS rows and NEED rows with
+  `includeInRunway = false` are excluded from both.
+- **FIRE (Coast-aware TVM)**: `fireAmount = 25 × annual non-SAVINGS expenses flagged
+  `includeInFIRE` (**finite loan EMIs stay out** — loan principal is already deducted from
+  netWorth); `fireDiff = max(0, fireAmount − netWorth)`;
+  `yearsToFire`, `fireRequiredMonthlySavings`, and `fireMonthlySavingsSurplus` are solved from
+  the Coast-aware TVM equation `W₀(1+r)ⁿ + PMT·((1+r)ⁿ−1)/r = F` with `PMT = savingsPA / 12`
+  and real monthly rate `((1+expectedReturn)/(1+inflation))^(1/12) − 1`. `fireRequiredMonthlySavings`
+  is `0.0` when FIRE or Coast FIRE is already achieved and `null` when uncomputable (no DOB,
+  `fireAmount ≤ 0`, or retirement age passed); `fireMonthlySavingsSurplus = savingsPA/12 −
+  fireRequiredMonthlySavings`.
+
+```mermaid
+flowchart LR
+    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities)"] --> Calc["CalculationService.calculate()"]
+    Settings["UserSettingsDocument<br/>(DOB, retirementAge, expectedReturnRate, inflationRate)"] --> Calc
+    Calc -->|"Cash flow: expensePA = non-SAVINGS + 12×EMI<br/>savingsPA = incomePA − expensePA"| Cash["savingsRate = savingsPA/incomePA<br/>monthly net savings = savingsPA/12"]
+    Calc -->|"Runway: monthlyExpenses = NEED(includeInRunway) + totalMonthlyEmi<br/>emergencyTarget = 6 × monthlyExpenses<br/>runwayMonths = liquidAssets ÷ monthlyExpenses"| Run["Emergency fund & runway"]
+    Calc -->|"FIRE: fireAmount = 25 × non-SAVINGS(includeInFIRE)<br/>Coast-aware TVM → yearsToFire, fireRequiredMonthlySavings,<br/>fireMonthlySavingsSurplus"| Fire["FIRE pace"]
+    Cash --> Summary["DashboardSummary"]
+    Run --> Summary
+    Fire --> Summary
+```
+
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
   percentages use the full investment total as denominator regardless of filters).
-- Known limitations: years-to-FIRE discounts net worth only through the gap and does not
-  compound it (planned fix in TODO → FIRE savings pace); liabilities and FX-fallback totals may
-  mix currencies, see [requirements.md](requirements.md) DATA-7.
+- Known limitations: `yearsToFire` returns `null` when the real rate is ≤ 0 and savings can't
+  close the gap, and `fireRequiredMonthlySavings` is `null` without a DOB or after retirement age;
+  liabilities and FX-fallback totals may mix currencies, see [requirements.md](requirements.md) DATA-7.
 
 ### 4.5 Scheduled Jobs
 
@@ -277,8 +298,9 @@ API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Ngin
 `frontend/vercel.json` provides the SPA rewrite. Auth token lives in `localStorage`
 (`networth_auth_token`) with a redirect-loop guard.
 
-Pages mirror the Excel-tracker sections: Dashboard (KPIs, charts, FIRE gauge, inline-editable
-retirement age), Investments (CRUD + CAS drop zone + Zerodha sync + category rollups),
+Pages mirror the Excel-tracker sections: Dashboard (FIRE savings pace KPI + asset KPIs in a four-card
+`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age), Investments (CRUD + CAS
+drop zone + Zerodha sync + category rollups),
 Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), News (feed with pins and
 AI analysis), Profile, Settings (incl. MCP key management).
 

@@ -1169,6 +1169,178 @@
   }
 }
 
+/* ── FIRE savings pace KPI card ─────────────────────────────────────────── */
+/* Compact KPI card occupying slot 1 of the four-column `.dashboard-kpis` grid
+   beside Liquid assets, Investments total and Physical assets (design.md §11.3).
+   Mirrors .metric-card tokens so the card reads as one of the KPI row. */
+.fire-pace-kpi {
+  min-width: 0;
+}
+
+/* Badge can outgrow one KPI row ("✓ Coast FIRE · ₹0/mo needed"), so let the
+   header wrap; `margin-left: auto` keeps the badge right-aligned on its line. */
+.fire-pace-kpi .metric-card__head {
+  flex-wrap: wrap;
+}
+
+/* Long status text wraps inside the card on narrow widths; `--positive` /
+   `--negative` / `--neutral` tones come from .metric-card__delta--*. */
+.fire-pace-kpi__badge {
+  margin-left: auto;
+  white-space: normal;
+  text-align: left;
+}
+
+.fire-pace-kpi__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.fire-pace-kpi__figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fire-pace-kpi__figure-label {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+/* Tuned so both `₹X.XX L/mo` figures sit side-by-side at 1440px, 768px and
+   375px without truncating (matches .metric-card__value type and tone). */
+.fire-pace-kpi__figure-value {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 0.8rem + 0.45vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.fire-pace-kpi__figure-value--negative {
+  color: var(--color-negative);
+}
+
+/* ── Compact current-vs-needed comparison bars ──────────────────────────── */
+.fire-pace-kpi__bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fire-pace-kpi__bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.fire-pace-kpi__bar-label {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+/* Pinned to row 2 so the label and value auto-place to row 1 (col 1 / col 2
+   right-aligned); without the row anchor, the full-width track forces the
+   value down to row 3 on the left. */
+.fire-pace-kpi__bar-track {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+}
+
+.fire-pace-kpi__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-positive);
+  transition: width var(--motion-fast) var(--ease-out);
+}
+
+.fire-pace-kpi__bar-fill--negative {
+  background: var(--color-negative);
+}
+
+.fire-pace-kpi__bar-fill--info {
+  background: var(--color-info);
+}
+
+.fire-pace-kpi__bar-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fire-pace-kpi__meta {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.fire-pace-kpi__meta strong {
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+/* ── Missing-input guidance ─────────────────────────────────────────────── */
+.fire-pace-kpi__setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.fire-pace-kpi__setup-text {
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.fire-pace-kpi__setup-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  padding-inline: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-info) 30%, var(--color-border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-info) 8%, var(--color-surface-card));
+  color: var(--color-info);
+  font-family: var(--font-body);
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fire-pace-kpi__setup-btn:hover {
+  color: var(--color-text-primary);
+}
+
+.fire-pace-kpi__setup-btn:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fire-pace-kpi__bar-fill {
+    transition: none;
+  }
+}
+
 /* ── CAS import modal ────────────────────────────────────────────────────── */
 .cas-modal__modes {
   margin-bottom: var(--space-3);

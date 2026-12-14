@@ -30,11 +30,11 @@ const METRICS = {
   },
   savingsPA: {
     label: 'Annual savings',
-    hint: 'Annual income minus expenses counted toward spending.',
+    hint: 'Annual income minus NEED, WANT and loan EMI spending.',
   },
   monthlyExpenses: {
     label: 'Monthly expenses',
-    hint: 'Recurring expenses normalised to a monthly amount. SAVINGS entries are excluded.',
+    hint: 'Essential NEED expenses included in the runway plus monthly loan EMIs. WANT and SAVINGS are excluded.',
   },
   investmentPnl: {
     label: 'Unrealised P&L',
@@ -46,7 +46,7 @@ const METRICS = {
   },
   savingsRate: {
     label: 'Savings rate',
-    hint: 'Share of income kept after expenses. SAVINGS-category expenses are excluded from the expense total.',
+    hint: 'Share of income kept after NEED, WANT and loan EMIs. Savings / SIP commitments are not counted as spending.',
   },
   liquidAssets: {
     label: 'Total liquidity',
@@ -54,15 +54,15 @@ const METRICS = {
   },
   runway: {
     label: 'Runway',
-    hint: 'Liquid assets divided by monthly NEED expenses.',
+    hint: 'Liquid assets divided by essential NEED expenses and monthly loan EMIs.',
   },
   emergencyFund: {
     label: 'Emergency fund',
-    hint: 'Six months of NEED expenses measured against liquid assets.',
+    hint: 'Six months of NEED expenses and loan EMIs measured against liquid assets.',
   },
   emergencyFundTarget: {
     label: 'Emergency fund target',
-    hint: 'Six months of essential NEED expenses.',
+    hint: 'Six months of essential NEED expenses and loan EMIs.',
   },
   emergencySurplus: {
     label: 'Emergency surplus',
@@ -70,7 +70,7 @@ const METRICS = {
   },
   fireAmount: {
     label: 'FIRE target',
-    hint: '25 × annual non-SAVINGS expenses.',
+    hint: '25 × annual non-SAVINGS expenses included in the FIRE target (finite loan EMIs excluded).',
   },
   fireDiff: {
     label: 'Still need',
@@ -80,9 +80,17 @@ const METRICS = {
     label: 'FIRE achieved',
     hint: 'Net worth as a share of the FIRE target.',
   },
+  fireRequiredMonthlySavings: {
+    label: 'Required for FIRE',
+    hint: 'Monthly net savings needed to reach the FIRE target by your retirement age, assuming current net worth compounds at the configured real rate of return. 0 means FIRE or Coast FIRE is already achieved.',
+  },
+  fireSavingsPace: {
+    label: 'FIRE savings pace',
+    hint: 'Current monthly net savings compared with the monthly savings required to reach your FIRE target by retirement age.',
+  },
   yearsToFire: {
     label: 'Years to FIRE',
-    hint: 'Projected years until net worth reaches the FIRE target.',
+    hint: 'Projected years until net worth reaches the FIRE target, compounding current net worth and monthly savings at the configured real rate of return.',
   },
   yearsToRetirement: {
     label: 'Years to retirement',

@@ -44,10 +44,12 @@ public class DashboardSummary {
   double runwayYears;
 
   // ── F.I.R.E. ──────────────────────────────────────────────────────────
-  double fireAmount; // 25 × annual non-savings expenses
-  double fireDiff; // fireAmount - netWorth (≥ 0)
+  double fireAmount; // 25 × annual non-savings expenses (excl. finite EMIs)
+  double fireDiff; // max(0, fireAmount - netWorth)
   double fireProgress; // 0–100 %
-  Double yearsToFire; // null if cannot be computed
+  Double yearsToFire; // null if cannot be computed / unreachable
+  Double fireRequiredMonthlySavings; // null if uncomputable; 0 if FIRE / Coast FIRE reached
+  Double fireMonthlySavingsSurplus; // (savingsPA / 12) - required; null if uncomputable
 
   // ── User / retirement ─────────────────────────────────────────────────
   int retirementAge;
