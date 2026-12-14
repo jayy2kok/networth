@@ -8,12 +8,12 @@
 > [mcp-client-setup.md](../mcp-client-setup.md).
 
 **Date:** 2026-11-01  
-**Status:** Proposed design; implementation is not authorized by this document.  
+**Status:** Partially implemented (2026-12): the standalone Oracle MCP service, Atlas migration, home key management, and deployment are live; interactive-client proof and Hermes monitoring (Phases 4–6) are pending. See [TODO.md](../TODO.md).  
 **Goal:** Let compatible assistants analyze Networth data alongside market news, and let a Hermes financial specialist run bounded, read-only checks and send useful alerts.  
 **Architecture:** Revised proposal: Networth and Hermes stay at home; MongoDB moves to Atlas Free; a separate, stateless Spring Boot/Spring AI MCP application runs on Oracle Cloud behind Nginx and a stable DuckDNS hostname. Networth issues owner-scoped API keys, persisted as verification records in Atlas, so MCP can validate credentials and read financial data without calling the home server. Research, scheduling and notifications remain with consuming agents.
 **Stack:** Java/Spring Boot/Spring AI, Maven, MongoDB Atlas, existing React frontend, Docker, Nginx, DuckDNS and TLS. Select mutually compatible maintained versions before implementation.
 
-**Revision:** Incorporates the user's separate-service/Atlas/Oracle proposal on 2026-11-01. Supersedes the earlier backend-embedded MCP and optional-gateway deployment. No infrastructure has been migrated.
+**Revision:** Incorporates the user's separate-service/Atlas/Oracle proposal on 2026-11-01. Supersedes the earlier backend-embedded MCP and optional-gateway deployment. Atlas migration and the Oracle MCP deployment are now live (see [architecture.md](../architecture.md) §8); Phases 4–6 remain open.
 
 ## 1. Decisions, assumptions and open questions
 
@@ -472,8 +472,10 @@ Official pages consulted during planning on 2026-11-01:
 - Spring AI MCP server integration: https://docs.spring.io/spring-ai/reference/api/mcp/mcp-server-boot-starter-docs.html
 - MCP HTTP authorization: https://modelcontextprotocol.io/specification/latest/basic/authorization
 
-The private-tunnel reference was discovered through the OpenAI guide, not independently tested. Hermes installed-version behavior, consumer Gemini/ChatGPT connector access, provider pricing and authentication compatibility remain unverified. Confirm current documentation and actual account capabilities in Phase 0. No production configuration, code, paid API call or client connection was made for this plan.
+The private-tunnel reference was discovered through the OpenAI guide, not independently tested. Phases 0–3 are implemented and deployed; Hermes installed-version behavior, consumer Gemini/ChatGPT connector access, provider pricing, and authentication compatibility remain unverified and are still Phase 4 gates. Confirm current documentation and actual account capabilities before enabling the remaining phases.
 
-## Recommended next decision
+## Next decisions
 
-Approve the Atlas + standalone Oracle MCP topology with the safeguards above. First confirm the target clients' authentication support, Atlas backup/capacity feasibility, and home egress strategy. Then implement owner authentication, migrate data, add key management and deploy MCP. Choose the alert channel and hard monitoring budget before enabling Hermes schedules.
+The Atlas + standalone Oracle MCP topology is implemented and live. Remaining decisions gate
+Phases 4–6: confirm the target clients' authentication support, choose the alert channel and a
+hard monitoring budget, and run Hermes in shadow mode for ~two weeks before enabling alerts.

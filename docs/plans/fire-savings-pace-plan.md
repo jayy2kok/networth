@@ -180,7 +180,7 @@ Keep `buildSnapshots(...)` aligned with the computed summary for the latest cano
 - Update snapshot `savingsRate` from `46.0` to `35.6` (matching `₹1,10,500 / ₹3,10,000` after `₹32,000` EMI deduction).
 - Update snapshot `runwayMonths` from `liquid / 117800` to `liquid / 149800` (matching `₹1,17,800 NEED + ₹32,000 EMI`).
 
-#### [NEW] [CalculationServiceTest.java](../../backend/src/test/java/com/networth/service/CalculationServiceTest.java)
+#### [NEW] `backend/src/test/java/com/networth/service/CalculationServiceTest.java`
 
 High-signal unit tests covering:
 - **Coast-aware `yearsToFire` & `fireRequiredMonthlySavings` symmetry**:
@@ -210,7 +210,7 @@ Fix `annualMultiplier(frequency)` to support all six backend frequencies (`YEARL
 1. Add `fireRequiredMonthlySavings` and `fireSavingsPace` dictionary entries.
 2. Update existing hints for `savingsPA`, `monthlyExpenses`, `savingsRate`, `runway`, `emergencyFund`, `emergencyFundTarget`, and `yearsToFire` so every tooltip reflects EMI inclusion, unified `NEED + includeInRunway + EMI` filtering, and Coast-aware TVM.
 
-#### [NEW] [FireSavingsPaceCard.jsx](../../frontend/src/components/domain/FireSavingsPaceCard.jsx)
+#### [NEW] `frontend/src/components/domain/FireSavingsPaceCard.jsx`
 
 Dedicated prominent Dashboard panel rendered directly below `.dashboard-top` and above `.dashboard-kpis`:
 1. **Header**: Title `"FIRE savings pace"` + `<Tooltip />` + status badge (`✓ FIRE achieved`, `✓ Coast FIRE · ₹0/mo needed`, `↑ Ahead by ₹X/mo`, `↓ Short by ₹X/mo`, `↓ Spending exceeds income by ₹X/mo`, or `Setup needed`).

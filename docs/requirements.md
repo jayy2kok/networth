@@ -94,7 +94,7 @@ and automated portfolio-news monitoring.
 |---|---|---|
 | USER-1 | Profile page: Google avatar, editable first/last name; email read-only. | ✅ |
 | USER-2 | Settings: DOB, currency code, retirement age, expected return rate, inflation rate. | ✅ |
-| USER-3 | Light/dark theme toggle persisted as `nw-theme` (TailAdmin-based design). | ✅ |
+| USER-3 | Light/dark theme toggle persisted as `nw-theme`, built on the semantic design tokens in [`design.md`](design.md) §3. | ✅ |
 
 ## 3. Non-Functional Requirements
 
