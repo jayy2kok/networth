@@ -37,10 +37,30 @@ public class NewsService {
         newsRepository.findByUserIdAndPinnedFalseAndExpiresAtAfterOrderByPublishedAtDesc(
             userId, Instant.now()));
     items.sort(
-        Comparator.comparing(
-            NewsArticleDocument::getPublishedAt, Comparator.nullsLast(Comparator.reverseOrder())));
+        Comparator.comparing((NewsArticleDocument a) -> Boolean.TRUE.equals(a.getPinned()))
+            .reversed()
+            .thenComparingInt(a -> statusRank(a.getAnalysisStatus()))
+            .thenComparing(
+                NewsArticleDocument::getPublishedAt,
+                Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(
+                NewsArticleDocument::getRelevanceScore,
+                Comparator.nullsLast(Comparator.reverseOrder())));
     enrichAffectedHoldingWeights(userId, items);
     return items;
+  }
+
+  private static int statusRank(String status) {
+    if ("COMPLETED".equals(status)) {
+      return 0;
+    }
+    if ("NOT_CONFIGURED".equals(status)) {
+      return 1;
+    }
+    if ("PENDING".equals(status)) {
+      return 2;
+    }
+    return 3;
   }
 
   /** Pins or unpins a news article owned by the user. */

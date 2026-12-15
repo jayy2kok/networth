@@ -74,4 +74,29 @@ class NewsRelevanceMatcherTest {
 
     assertFalse(result.relevant());
   }
+
+  @Test
+  void directHoldingMatchOutranksMacroMatchAcrossManyHoldings() {
+    List<InvestmentEntry> portfolio =
+        List.of(
+            investment("Infosys Ltd", "EQUITY", null),
+            investment("Reliance Industries", "EQUITY", null),
+            investment("Tata Consultancy Services", "EQUITY", null),
+            investment("HDFC Bank", "EQUITY", null),
+            investment("ICICI Bank", "EQUITY", null),
+            investment("ITC Ltd", "EQUITY", null));
+
+    var macroOnly =
+        matcher.match(
+            "Nifty and Sensex slip on FII selling",
+            "Broader equity market saw profit booking today.",
+            portfolio);
+    var directHolding =
+        matcher.match(
+            "Infosys wins large cloud transformation deal",
+            "Management raised full-year revenue guidance.",
+            portfolio);
+
+    assertTrue(directHolding.score() > macroOnly.score());
+  }
 }

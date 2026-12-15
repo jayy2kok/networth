@@ -19,6 +19,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class NewsRelevanceMatcher {
 
+  /** Weight multiplier so direct holding matches always outrank generic macro-topic hits. */
+  private static final int DIRECT_MATCH_WEIGHT = 10;
+
   private static final Set<String> STOPWORDS =
       Set.of(
           "fund",
@@ -138,7 +141,7 @@ public class NewsRelevanceMatcher {
       int holdingScore = scoreHolding(inv, text);
       if (holdingScore > 0) {
         holdings.add(inv.getName());
-        score += holdingScore;
+        score += holdingScore * DIRECT_MATCH_WEIGHT;
         continue;
       }
 
@@ -151,8 +154,10 @@ public class NewsRelevanceMatcher {
 
       for (String keyword : keywords) {
         if (text.contains(keyword)) {
-          topics.add(keyword);
-          score++;
+          // Score each distinct macro topic once regardless of how many holdings share that type.
+          if (topics.add(keyword)) {
+            score++;
+          }
           if (holdings.size() < 5) {
             holdings.add(inv.getName());
           }

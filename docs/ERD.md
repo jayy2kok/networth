@@ -98,7 +98,7 @@ erDiagram
     NEWS_ARTICLES {
         ObjectId _id PK
         string userId "FK -> users._id (indexed)"
-        string source "e.g. Moneycontrol, NSE"
+        string source "e.g. Zerodha Pulse, NSE Corporate Actions"
         string title
         string link
         string summary

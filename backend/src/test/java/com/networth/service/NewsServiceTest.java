@@ -155,4 +155,44 @@ class NewsServiceTest {
 
     assertNull(result.get(0).getAffectedHoldings().get(0).getWeight());
   }
+
+  @Test
+  void sortsPinnedAndCompletedArticlesAheadOfNewerPendingArticles() {
+    NewsArticleDocument newerPending =
+        NewsArticleDocument.builder()
+            .id("pending-new")
+            .userId("user-1")
+            .analysisStatus("PENDING")
+            .pinned(false)
+            .publishedAt(Instant.parse("2026-12-15T10:00:00Z"))
+            .build();
+    NewsArticleDocument olderCompleted =
+        NewsArticleDocument.builder()
+            .id("completed-old")
+            .userId("user-1")
+            .analysisStatus("COMPLETED")
+            .pinned(false)
+            .publishedAt(Instant.parse("2026-12-14T10:00:00Z"))
+            .build();
+    NewsArticleDocument pinnedCompleted =
+        NewsArticleDocument.builder()
+            .id("pinned-oldest")
+            .userId("user-1")
+            .analysisStatus("COMPLETED")
+            .pinned(true)
+            .publishedAt(Instant.parse("2026-12-13T10:00:00Z"))
+            .build();
+
+    when(newsRepository.findByUserIdAndPinnedTrueOrderByPublishedAtDesc("user-1"))
+        .thenReturn(List.of(pinnedCompleted));
+    when(newsRepository.findByUserIdAndPinnedFalseAndExpiresAtAfterOrderByPublishedAtDesc(
+            eq("user-1"), any()))
+        .thenReturn(List.of(newerPending, olderCompleted));
+
+    List<NewsArticleDocument> result = service.list("user-1");
+
+    assertEquals(
+        List.of("pinned-oldest", "completed-old", "pending-new"),
+        result.stream().map(NewsArticleDocument::getId).toList());
+  }
 }

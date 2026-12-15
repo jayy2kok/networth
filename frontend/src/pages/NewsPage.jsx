@@ -244,17 +244,23 @@ export default function NewsPage() {
 
   useEffect(
     () => () => {
-      if (reloadTimer.current) window.clearTimeout(reloadTimer.current)
+      if (reloadTimer.current) {
+        reloadTimer.current.forEach(id => window.clearTimeout(id))
+      }
     },
     [],
   )
 
   const scheduleReload = useCallback(
-    (delay = 15000) => {
-      if (reloadTimer.current) window.clearTimeout(reloadTimer.current)
-      reloadTimer.current = window.setTimeout(() => {
-        load()
-      }, delay)
+    (delays = [15000, 40000, 75000]) => {
+      if (reloadTimer.current) {
+        reloadTimer.current.forEach(id => window.clearTimeout(id))
+      }
+      reloadTimer.current = delays.map(delay =>
+        window.setTimeout(() => {
+          load()
+        }, delay),
+      )
     },
     [load],
   )

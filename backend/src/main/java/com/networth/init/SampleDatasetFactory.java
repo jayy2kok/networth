@@ -110,9 +110,9 @@ public final class SampleDatasetFactory {
     return List.of(
         NewsArticleDocument.builder()
             .userId(userId)
-            .source("Moneycontrol")
+            .source("Zerodha Pulse")
             .title("Reliance Industries beats estimates as retail and telecom arms accelerate")
-            .link("https://www.moneycontrol.com/news/business/reliance-q3-demo-sample")
+            .link("https://pulse.zerodha.com/reliance-q3-demo-sample")
             .summary(
                 "Reliance reported stronger-than-expected quarterly earnings, led by retail and"
                     + " telecom segment expansion.")
@@ -139,9 +139,9 @@ public final class SampleDatasetFactory {
             .build(),
         NewsArticleDocument.builder()
             .userId(userId)
-            .source("Livemint")
+            .source("Zerodha Pulse")
             .title("IT services face margin pressure as clients defer discretionary spend")
-            .link("https://www.livemint.com/market/it-services-margin-demo-sample")
+            .link("https://pulse.zerodha.com/it-services-margin-demo-sample")
             .summary("Deferred discretionary spending is squeezing IT services margins.")
             .publishedAt(now.minus(6, ChronoUnit.HOURS))
             .fetchedAt(now)
@@ -191,9 +191,9 @@ public final class SampleDatasetFactory {
             .build(),
         NewsArticleDocument.builder()
             .userId(userId)
-            .source("Moneycontrol")
+            .source("NSE Corporate Actions")
             .title("RBI holds repo rate; liquid funds stay attractive for parking surplus cash")
-            .link("https://www.moneycontrol.com/news/economy/rbi-repo-hold-demo-sample")
+            .link("https://www.nseindia.com/companies-listing/corporate-filings-actions#rbi-repo-hold-demo-sample")
             .summary("An unchanged policy rate keeps liquid funds a steady cash park.")
             .publishedAt(now.minus(3, ChronoUnit.DAYS))
             .fetchedAt(now)
