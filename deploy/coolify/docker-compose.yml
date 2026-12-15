@@ -6,7 +6,7 @@
 # Public routing (Traefik) is configured in Coolify, not here:
 #   backend      -> https://networth-api.duckdns.org -> 6060
 #   mcp-server   -> https://networth-mcp.duckdns.org -> 8080
-#   analytics    -> https://analytics.duckdns.org -> 3000 (self-hosted Umami)
+#   analytics    -> https://networth-analytics.duckdns.org -> 3000 (self-hosted Umami)
 #   sidecar      -> internal network only
 
 services:

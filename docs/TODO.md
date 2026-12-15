@@ -52,24 +52,32 @@ to re-run when the creation endpoint recovers.
 - [ ] Atlas M0 capacity/limits rehearsal + a backup-restore drill (manual `mongodump`/restore) to
   confirm recovery headroom
 
-## 5. Analytics (self-hosted Umami) — 🚧 code done, deploy + live verify pending
+## 5. Analytics (self-hosted Umami) — ✅ deployed & verified in prod
 
-Code landed on `feature/analytics-umami`: `AnalyticsEventService` (fire-and-forget
+Code landed via PR #31 (squash-merged, CI green): `AnalyticsEventService` (fire-and-forget
 `/api/send`, pseudonymous session) + `AnalyticsProperties`; `login`/CAS/Zerodha events wired in
 `OAuth2SuccessHandler`/`CasImportController`/`ZerodhaService`; frontend tracker
 (`src/utils/analytics.js`) gated by env + demo; Umami services + env in the Coolify compose;
-docs runbook in [`analytics.md`](analytics.md). Runbook + metric mapping also there. Build gates
-green: `mvn clean compile checkstyle:check test` (159 tests, 0 violations) and
-`npm run lint && npx prettier --check . && npm run build`.
+docs runbook in [`analytics.md`](analytics.md). Build gates green: `mvn clean compile
+checkstyle:check test` (159 tests, 0 violations) and `npm run lint && npx prettier --check . &&
+npm run build`.
 
-- [ ] **Deploy Umami on the stack**: add `UMAMI_APP_SECRET`, `UMAMI_DB_*`, `ANALYTICS_UMAMI_URL`,
-  `ANALYTICS_UMAMI_WEBSITE_ID` to Coolify env; create the DuckDNS `analytics.*` host → :3000;
-  first-run admin + Website ("NetWorth") to obtain the website id.
-- [ ] Set `VITE_UMAMI_URL` / `VITE_UMAMI_WEBSITE_ID` in Vercel project env and redeploy.
-- [ ] **Live prod spike (E2E gate)**: deploy branch → CI → Coolify; verify `login`,
-  `cas_import_completed`, `zerodha_sync_completed` land in Umami; demo login sends nothing;
-  repeat login on a 2nd day moves Returning visitors; cross-check counts with the Atlas lookback
-  queries (§7 of analytics.md).
+**Deployed 2026-12-16**: Umami live at `https://networth-analytics.duckdns.org` (Coolify route
+→ `umami` :3000, TLS via Traefik), website "NetWorth" created, admin password rotated (stored
+at `C:\tmp\umami\umami-admin-pw.txt` — move to a password manager). Coolify env
+(`ANALYTICS_UMAMI_URL=http://umami:3000`, `ANALYTICS_UMAMI_WEBSITE_ID`) and Vercel env
+(`VITE_UMAMI_URL`, `VITE_UMAMI_WEBSITE_ID`) set; both redeploys verified.
+
+- [x] Deploy Umami on the stack; DuckDNS host `networth-analytics` created under the
+  `jayraj.miniyar@gmail.com` account (primary account hit the 5-domain free cap).
+- [x] Set `VITE_UMAMI_URL` / `VITE_UMAMI_WEBSITE_ID` in Vercel and redeploy.
+- [x] **Live prod spike (E2E)**: real Google login fires `login` (verified in Umami Events + DB);
+  demo login (fresh session, and real→sign-out→demo in one SPA tab) sends **no** events — fixed
+  in PR #32 (`before-send` veto, merged as 6d19d0b) after E2E caught demo pageview leakage.
+- [ ] CAS import → `cas_import_completed` and Zerodha sync → `zerodha_sync_completed` on prod
+  (needs a real import/sync run by the owner; handlers verified by unit/integration tests).
+- [ ] Repeat login on a **2nd day** → Returning visitors metric (can't verify same-day; check
+  tomorrow).
 - [ ] Decision checkpoint: confirm Umami answers the retention/repeat questions, or start
   Option B (in-app `user_events` + owner-gated `/api/admin/analytics` — design-only until then).
 
@@ -96,6 +104,11 @@ green: `mvn clean compile checkstyle:check test` (159 tests, 0 violations) and
 
 ## Recently completed
 
+- ✅ Self-hosted Umami analytics in prod (2026-12-16, PRs #31 & #32): Umami +
+  `umami-db` on the Coolify stack at `https://networth-analytics.duckdns.org`; backend events
+  (`login`, `cas_import_*`, `zerodha_sync_*`) via fire-and-forget `AnalyticsEventService`;
+  frontend tracker gated by env + per-send `before-send` demo veto; Coolify + Vercel env wired;
+  E2E verified on prod (login events land, demo sessions send nothing).
 - ✅ Living-docs refresh (2026-12-14): removed 12 completed/implemented plans (including FIRE
   savings pace once PR #28 merged); `TODO.md` tracks open work only; `README.md` lists just the
   open MCP plan; `architecture.md` §4.4/§8/§9, `design.md` §16/§17/§18, `requirements.md` USER-3,
