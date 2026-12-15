@@ -52,6 +52,27 @@ to re-run when the creation endpoint recovers.
 - [ ] Atlas M0 capacity/limits rehearsal + a backup-restore drill (manual `mongodump`/restore) to
   confirm recovery headroom
 
+## 5. Analytics (self-hosted Umami) — 🚧 code done, deploy + live verify pending
+
+Code landed on `feature/analytics-umami`: `AnalyticsEventService` (fire-and-forget
+`/api/send`, pseudonymous session) + `AnalyticsProperties`; `login`/CAS/Zerodha events wired in
+`OAuth2SuccessHandler`/`CasImportController`/`ZerodhaService`; frontend tracker
+(`src/utils/analytics.js`) gated by env + demo; Umami services + env in the Coolify compose;
+docs runbook in [`analytics.md`](analytics.md). Runbook + metric mapping also there. Build gates
+green: `mvn clean compile checkstyle:check test` (159 tests, 0 violations) and
+`npm run lint && npx prettier --check . && npm run build`.
+
+- [ ] **Deploy Umami on the stack**: add `UMAMI_APP_SECRET`, `UMAMI_DB_*`, `ANALYTICS_UMAMI_URL`,
+  `ANALYTICS_UMAMI_WEBSITE_ID` to Coolify env; create the DuckDNS `analytics.*` host → :3000;
+  first-run admin + Website ("NetWorth") to obtain the website id.
+- [ ] Set `VITE_UMAMI_URL` / `VITE_UMAMI_WEBSITE_ID` in Vercel project env and redeploy.
+- [ ] **Live prod spike (E2E gate)**: deploy branch → CI → Coolify; verify `login`,
+  `cas_import_completed`, `zerodha_sync_completed` land in Umami; demo login sends nothing;
+  repeat login on a 2nd day moves Returning visitors; cross-check counts with the Atlas lookback
+  queries (§7 of analytics.md).
+- [ ] Decision checkpoint: confirm Umami answers the retention/repeat questions, or start
+  Option B (in-app `user_events` + owner-gated `/api/admin/analytics` — design-only until then).
+
 ---
 
 ## Cross-cutting / quality debt

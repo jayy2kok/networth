@@ -31,6 +31,7 @@ public class ZerodhaService {
   private final MongoTemplate mongoTemplate;
   private final ZerodhaCredentialRepository credentialRepository;
   private final CredentialCryptoService credentialCryptoService;
+  private final AnalyticsEventService analyticsEventService;
 
   /** Masked-credential summary exposed by the credentials endpoints. */
   public record CredentialStatus(boolean configured, String apiKeyMasked, Instant updatedAt) {}
@@ -91,9 +92,23 @@ public class ZerodhaService {
       double totalCurrentValue,
       Instant syncedAt) {}
 
-  /** Synchronizes equities, mutual funds, and cash from Zerodha. */
+  /**
+   * Synchronizes equities, mutual funds, and cash from Zerodha, recording a completed/failed
+   * analytics event. Unconfigured credentials (503 before any attempt) fire no event.
+   */
   public SyncResult syncPortfolio(String userId, String requestToken) {
     ZerodhaCredentials credentials = requireCredentials(userId);
+    try {
+      SyncResult result = doSync(userId, credentials, requestToken);
+      analyticsEventService.trackZerodhaSync(userId, true);
+      return result;
+    } catch (ZerodhaException e) {
+      analyticsEventService.trackZerodhaSync(userId, false);
+      throw e;
+    }
+  }
+
+  private SyncResult doSync(String userId, ZerodhaCredentials credentials, String requestToken) {
     List<InvestmentEntry> imported = new ArrayList<>();
     Instant now = Instant.now();
     try (KiteConnect kite = createClient(credentials.apiKey())) {

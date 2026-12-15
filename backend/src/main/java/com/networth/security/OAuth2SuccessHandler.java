@@ -3,6 +3,7 @@ package com.networth.security;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.UserRepository;
+import com.networth.service.AnalyticsEventService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,19 +37,22 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
   private final UserRepository userRepository;
   private final OneTimeCodeService oneTimeCodeService;
+  private final AnalyticsEventService analyticsEventService;
   private final String frontendUrl;
   private final Set<String> allowedEmails;
   private final String migrateDummyUserEmail;
 
-  /** Creates the handler with user, code, and redirect configuration. */
+  /** Creates the handler with user, code, analytics, and redirect configuration. */
   public OAuth2SuccessHandler(
       UserRepository userRepository,
       OneTimeCodeService oneTimeCodeService,
+      AnalyticsEventService analyticsEventService,
       @Value("${app.auth.frontend-url}") String frontendUrl,
       @Value("${app.auth.allowed-emails:}") String allowedEmails,
       @Value("${app.auth.migrate-dummy-user-email:}") String migrateDummyUserEmail) {
     this.userRepository = userRepository;
     this.oneTimeCodeService = oneTimeCodeService;
+    this.analyticsEventService = analyticsEventService;
     this.frontendUrl = stripTrailingSlash(frontendUrl);
     this.allowedEmails = parseEmails(allowedEmails);
     this.migrateDummyUserEmail = migrateDummyUserEmail == null ? "" : migrateDummyUserEmail.trim();
@@ -76,6 +80,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
     }
 
     UserDocument user = findOrCreateUser(googleId, email, attributes);
+    analyticsEventService.trackLogin(user.getId());
     String code = oneTimeCodeService.issue(user.getId());
     response.sendRedirect(frontendUrl + CALLBACK_PATH + "?code=" + code);
   }

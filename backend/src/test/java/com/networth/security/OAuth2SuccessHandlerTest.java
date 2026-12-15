@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.networth.model.document.UserDocument;
 import com.networth.repository.UserRepository;
+import com.networth.service.AnalyticsEventService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,18 +33,25 @@ class OAuth2SuccessHandlerTest {
 
   private UserRepository userRepository;
   private OneTimeCodeService codeService;
+  private AnalyticsEventService analyticsEventService;
   private MockHttpServletResponse response;
 
   @BeforeEach
   void setUp() {
     userRepository = mock(UserRepository.class);
     codeService = new OneTimeCodeService();
+    analyticsEventService = mock(AnalyticsEventService.class);
     response = new MockHttpServletResponse();
   }
 
   private OAuth2SuccessHandler handler(String allowedEmails, String migrateEmail) {
     return new OAuth2SuccessHandler(
-        userRepository, codeService, FRONTEND, allowedEmails, migrateEmail);
+        userRepository,
+        codeService,
+        analyticsEventService,
+        FRONTEND,
+        allowedEmails,
+        migrateEmail);
   }
 
   private static UsernamePasswordAuthenticationToken googleAuth(Map<String, Object> attributes) {
@@ -92,6 +100,7 @@ class OAuth2SuccessHandlerTest {
     assertEquals(403, response.getStatus());
     assertTrue(response.getContentAsString().contains("not allowed"));
     verifyNoInteractions(userRepository);
+    verifyNoInteractions(analyticsEventService);
   }
 
   @Test
@@ -136,6 +145,7 @@ class OAuth2SuccessHandlerTest {
     String code = redirect.substring(redirect.lastIndexOf('=') + 1);
     assertEquals("new-id", codeService.consume(code).orElseThrow());
     assertTrue(codeService.consume(code).isEmpty());
+    verify(analyticsEventService).trackLogin("new-id");
   }
 
   @Test

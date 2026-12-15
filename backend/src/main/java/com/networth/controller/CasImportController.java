@@ -10,6 +10,7 @@ import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.security.AuthConstants;
 import com.networth.security.DemoActionGuard;
+import com.networth.service.AnalyticsEventService;
 import com.networth.service.CasImportService;
 import com.networth.service.CasRateLimitService;
 import com.networth.service.NavRefreshScheduler;
@@ -46,6 +47,7 @@ public class CasImportController {
   private final NavRefreshScheduler navRefreshScheduler;
   private final FinancialProfileRepository financialProfileRepository;
   private final CasRateLimitService casRateLimitService;
+  private final AnalyticsEventService analyticsEventService;
 
   private String uid(HttpServletRequest req) {
     return (String) req.getAttribute(AuthConstants.CURRENT_USER_ID_ATTR);
@@ -112,8 +114,10 @@ public class CasImportController {
       try {
         CasImportResult result = casImportService.importCas(userId, file, password);
         casRateLimitService.recordSuccess(userId);
+        analyticsEventService.trackCasImport(userId, true);
         return ResponseEntity.ok(result);
       } catch (CasImportService.CasParseException e) {
+        analyticsEventService.trackCasImport(userId, false);
         try {
           casRateLimitService.recordFailure(userId);
         } catch (CasRateLimitException rateLimit) {
@@ -126,6 +130,7 @@ public class CasImportController {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
             .body(Map.of("error", e.getMessage()));
       } catch (IOException e) {
+        analyticsEventService.trackCasImport(userId, false);
         return ResponseEntity.internalServerError()
             .body(Map.of("error", "Failed to read uploaded file: " + e.getMessage()));
       }

@@ -6,6 +6,7 @@
 # Public routing (Traefik) is configured in Coolify, not here:
 #   backend      -> https://networth-api.duckdns.org -> 6060
 #   mcp-server   -> https://networth-mcp.duckdns.org -> 8080
+#   analytics    -> https://analytics.duckdns.org -> 3000 (self-hosted Umami)
 #   sidecar      -> internal network only
 
 services:
@@ -40,6 +41,9 @@ services:
       CASPARSER_URL: http://casparser-sidecar:7070
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL in the Coolify environment}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS in the Coolify environment}
+      # Self-hosted Umami analytics (blank = disabled, no events forwarded).
+      ANALYTICS_UMAMI_URL: ${ANALYTICS_UMAMI_URL:-}
+      ANALYTICS_UMAMI_WEBSITE_ID: ${ANALYTICS_UMAMI_WEBSITE_ID:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Set GOOGLE_CLIENT_ID in the Coolify environment}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Set GOOGLE_CLIENT_SECRET in the Coolify environment}
       # Comma-separated Google email allowlist; blank means any verified Google account.
@@ -85,3 +89,40 @@ services:
       JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=75.0
     mem_limit: 512m
     restart: unless-stopped
+
+  # Self-hosted Umami analytics (MIT). Public only to the owner via a new
+  # DuckDNS host (analytics -> :3000) in Coolify; Umami has its own admin login.
+  umami-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${UMAMI_DB_DATABASE:-umami}
+      POSTGRES_USER: ${UMAMI_DB_USER:-umami}
+      POSTGRES_PASSWORD: ${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD in the Coolify environment}
+    volumes:
+      - umami-db-data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  umami:
+    image: ghcr.io/umami-software/umami:latest
+    depends_on:
+      umami-db:
+        condition: service_healthy
+    expose:
+      - "3000"
+    environment:
+      # Umami official image runs its schema migrations on startup.
+      DATABASE_URL: postgresql://${UMAMI_DB_USER:-umami}:${UMAMI_DB_PASSWORD:?Set UMAMI_DB_PASSWORD in the Coolify environment}@umami-db:5432/${UMAMI_DB_DATABASE:-umami}
+      APP_SECRET: ${UMAMI_APP_SECRET:?Set UMAMI_APP_SECRET in the Coolify environment}
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  umami-db-data:

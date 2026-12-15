@@ -53,6 +53,12 @@ app:
     # AES-256-GCM key material for at-rest credential encryption. Falls back to
     # JWT_SECRET, then to a dev-only value; no new mandatory env var.
     secret: ${APP_ENCRYPTION_KEY:${JWT_SECRET:dev-only-insecure-secret-change-me-at-least-32-bytes}}
+  analytics:
+    # Self-hosted Umami delivery. Left blank (dev/local default) analytics stay disabled
+    # and no events are sent. hostname is the origin reported on events (Umami domain filter).
+    umami-url: ${ANALYTICS_UMAMI_URL:}
+    website-id: ${ANALYTICS_UMAMI_WEBSITE_ID:}
+    hostname: ${ANALYTICS_HOSTNAME:${FRONTEND_URL:http://localhost:5050}}
 
 logging:
   level:

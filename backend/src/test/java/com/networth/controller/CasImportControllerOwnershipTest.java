@@ -14,6 +14,7 @@ import com.networth.model.document.MutualFundTransactionDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.security.AuthConstants;
+import com.networth.service.AnalyticsEventService;
 import com.networth.service.CasImportService;
 import com.networth.service.CasRateLimitService;
 import com.networth.service.NavRefreshScheduler;
@@ -42,7 +43,8 @@ class CasImportControllerOwnershipTest {
             transactionRepository,
             navRefreshScheduler,
             financialProfileRepository,
-            casRateLimitService);
+            casRateLimitService,
+            mock(AnalyticsEventService.class));
   }
 
   private static MockHttpServletRequest requestFor(String userId) {

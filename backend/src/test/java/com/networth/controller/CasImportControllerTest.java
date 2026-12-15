@@ -19,6 +19,7 @@ import com.networth.model.document.CasImportResult;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.MutualFundTransactionRepository;
 import com.networth.security.AuthConstants;
+import com.networth.service.AnalyticsEventService;
 import com.networth.service.CasImportService;
 import com.networth.service.CasRateLimitService;
 import com.networth.service.NavRefreshScheduler;
@@ -35,6 +36,7 @@ class CasImportControllerTest {
 
   private CasImportService casImportService;
   private CasRateLimitService casRateLimitService;
+  private AnalyticsEventService analyticsEventService;
   private CasImportController controller;
 
   private MockMultipartFile file;
@@ -43,13 +45,15 @@ class CasImportControllerTest {
   void setUp() {
     casImportService = mock(CasImportService.class);
     casRateLimitService = mock(CasRateLimitService.class);
+    analyticsEventService = mock(AnalyticsEventService.class);
     controller =
         new CasImportController(
             casImportService,
             mock(MutualFundTransactionRepository.class),
             mock(NavRefreshScheduler.class),
             mock(FinancialProfileRepository.class),
-            casRateLimitService);
+            casRateLimitService,
+            analyticsEventService);
     when(casRateLimitService.lockFor(anyString())).thenReturn(new Object());
     file = new MockMultipartFile("file", "cas.pdf", "application/pdf", "pdf".getBytes());
   }
@@ -81,6 +85,7 @@ class CasImportControllerTest {
     assertEquals(200, response.getStatusCode().value());
     verify(casRateLimitService).checkOrAcquire("user-1");
     verify(casRateLimitService).recordSuccess("user-1");
+    verify(analyticsEventService).trackCasImport("user-1", true);
   }
 
   @Test
@@ -93,6 +98,7 @@ class CasImportControllerTest {
     assertEquals(200, response.getStatusCode().value());
     verify(casRateLimitService).checkOrAcquire("user-1");
     verify(casRateLimitService).recordSuccess("user-1");
+    verify(analyticsEventService).trackCasImport("user-1", true);
   }
 
   @Test
@@ -108,6 +114,7 @@ class CasImportControllerTest {
         "Invalid CAS password", ((Map<String, Object>) response.getBody()).get("error"));
     verify(casRateLimitService).recordFailure("user-1");
     verify(casRateLimitService, never()).recordSuccess("user-1");
+    verify(analyticsEventService).trackCasImport("user-1", false);
   }
 
   @Test
@@ -194,6 +201,7 @@ class CasImportControllerTest {
     // A sidecar outage must not consume the success cooldown or the failed-attempt burst budget.
     verify(casRateLimitService, never()).recordSuccess("user-1");
     verify(casRateLimitService, never()).recordFailure("user-1");
+    verifyNoInteractions(analyticsEventService);
   }
 
   @Test
@@ -205,6 +213,7 @@ class CasImportControllerTest {
         DemoModeException.class,
         () -> controller.importCasAuto(demoRequest(), file, "secret"));
     verifyNoInteractions(casRateLimitService);
+    verifyNoInteractions(analyticsEventService);
   }
 
   @Test

@@ -119,14 +119,14 @@ springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, ga
 | Package | Contents |
 |---|---|
 | `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `CasAutoKeyController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController` |
-| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
+| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `AnalyticsEventService` (fire-and-forget Umami events), `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
 | `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `CasImportTokenFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
 | `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
 | `init/` | `DataSeeder` (`@Profile("dev")` only) |
 | `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
 | `model/generated/` | OpenAPI-generated POJOs (build-time) |
 | `repository/` | Spring Data MongoDB repositories |
-| `config/` | `SecurityConfig`-related CORS (`CorsConfig`), `WebConfig`, `MongoConfig`, `NewsProperties` |
+| `config/` | `SecurityConfig`-related CORS (`CorsConfig`), `WebConfig`, `MongoConfig`, `NewsProperties`, `AnalyticsProperties` (`app.analytics.*`; blank URL/website-id ⇒ disabled) |
 
 All controllers resolve the current user from the request attribute
 `AuthConstants.CURRENT_USER_ID_ATTR`, set by `JwtAuthenticationFilter` (prod) or
@@ -187,6 +187,10 @@ Key properties:
   injects the seeded `dev@networth.local` user when no JWT is present. In `prod` the filter
   and `DataSeeder` are not loaded.
 - **401 semantics**: unauthenticated API calls get JSON 401, never a login redirect.
+- **Analytics events**: after a user is resolved, `OAuth2SuccessHandler` records a `login` event
+  via `AnalyticsEventService` — a **fire-and-forget** POST to self-hosted Umami's `/api/send`
+  with a deterministic pseudonymous session UUID (SHA-256 of userId, no PII); a failure or
+  timeout can never break login. Demo `/api/auth/demo` logins never fire `login`.
 - **Key management hardening**: `/api/mcp-keys` is JWT-protected and owner-scoped in all
   non-`dev` profiles (verified in `SecurityConfig` + `McpApiKeyService`), so a verified Google
   identity is already required. The remaining caveat is single-owner scope — key management is
@@ -270,6 +274,25 @@ flowchart LR
 | `SnapshotService` | cron `0 5 0 1 * *` | Monthly auto-snapshot |
 | `NewsScheduler` | cron `0 0 8 * * *` (Asia/Kolkata) | Daily news ingestion + relevance scoring + AI analysis |
 
+### 4.6 Usage analytics (self-hosted Umami)
+
+`AnalyticsEventService` (`service/`, driven by `config/AnalyticsProperties` under
+`app.analytics.*`; **no-op when `umami-url`/`website-id` are unset**) forwards deterministic,
+pseudonymous adoption events to Umami's tracking API on a virtual thread:
+
+| Event | Fired from |
+|---|---|
+| `login` | `OAuth2SuccessHandler.onAuthenticationSuccess` (never for demo `/api/auth/demo`) |
+| `cas_import_completed` / `cas_import_failed` | `CasImportController.importCasInternal` (manual + auto; no event on sidecar 503) |
+| `zerodha_sync_completed` / `zerodha_sync_failed` | `ZerodhaService.syncPortfolio` (no event on 503 unconfigured / 422 decrypt) |
+
+`payload.id` (`distinct_id`) = version-5 UUID from SHA-256(`"networth.analytics" + userId`) so
+events chain per user across days without PII (`hostname` is normalized to the bare host and
+delivery uses bounded 5 s timeouts on virtual threads). The frontend injects `{VITE_UMAMI_URL}/script.js`
+(`src/utils/analytics.js`) only for authenticated, non-demo sessions — page views/visitors come
+from there; the adoption numbers come from the server-side events. Full setup, metric mapping,
+and the SQL/Atlas runbooks: [`analytics.md`](analytics.md).
+
 ---
 
 ## 5. Frontend Architecture
@@ -290,7 +313,8 @@ frontend/src/
 ├── hooks/        useUser, useProfile, useDashboard, useSnapshots, useIsMobile, useTheme
 ├── services/     api.js (axios + JWT interceptors), auth.js, profile.js, dashboard.js,
 │                 user.js, news.js, zerodha.js
-└── utils/        formatCurrency.js (formatINR / formatPercent / formatCompact)
+└── utils/        formatCurrency.js (formatINR / formatPercent / formatCompact),
+                 analytics.js (Umami tracker injection, env + demo gated)
 ```
 
 API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Nginx; cross-origin
@@ -412,8 +436,9 @@ Two topologies:
   dummy user, no OAuth required), sidecar :7070, mcp-server :8080 (loopback-bound), MongoDB
   external via `.env`.
 - **Production — live & E2E verified** (`deploy/coolify/docker-compose.yml`): Coolify on
-  Oracle Free ARM64 runs backend + sidecar + mcp-server with Traefik TLS on `*.duckdns.org`;
-  frontend on Vercel with `VITE_API_BASE_URL` pointing at the API; Atlas M0 with `MONGO_URI`
+  Oracle Free ARM64 runs backend + sidecar + mcp-server + **umami + umami-db (self-hosted
+  analytics)** with Traefik TLS on `*.duckdns.org`; frontend on Vercel with `VITE_API_BASE_URL`
+  pointing at the API; Atlas M0 with `MONGO_URI`
   (read/write) and `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`,
   Swagger disabled, healthchecks on `/api/health`. Automated deploys on `master` run via
   [`.github/workflows/deploy-coolify.yml`](../.github/workflows/deploy-coolify.yml) over
@@ -424,9 +449,11 @@ Two topologies:
 Production artefacts and exposure: `deploy/coolify/docker-compose.yml` +
 `deploy/coolify/.env.example` hold the stack and env matrix (`SPRING_PROFILES_ACTIVE`,
 `MONGO_URI`, `MCP_MONGO_URI`, `FRONTEND_URL`, `CORS_ALLOWED_ORIGINS`, `APP_ENCRYPTION_KEY`,
-`DEMO_AUTH_ENABLED`, `NEWS_AI_*`, `CAS_IMPORT_*`); `deploy/oracle/` holds sanitized Nginx/Docker
-templates; `frontend/vercel.json` provides the SPA rewrite. Publicly reachable: the API and MCP
-hosts only. `casparser-sidecar` stays internal, `SWAGGER_ENABLED=false` makes `/swagger-ui.html`
+`DEMO_AUTH_ENABLED`, `NEWS_AI_*`, `CAS_IMPORT_*`, `ANALYTICS_UMAMI_URL`,
+`ANALYTICS_UMAMI_WEBSITE_ID`, `UMAMI_APP_SECRET`, `UMAMI_DB_*`); `deploy/oracle/` holds sanitized Nginx/Docker
+templates; `frontend/vercel.json` provides the SPA rewrite. Publicly reachable: the API, MCP,
+and analytics (Umami, owner-login) hosts only. `casparser-sidecar` stays internal,
+`SWAGGER_ENABLED=false` makes `/swagger-ui.html`
 404, and unauthenticated `/api/**` returns a JSON 401.
 
 Security posture: JWT-protected API, email allowlist, CORS allowlist, ownership checks on
@@ -440,7 +467,8 @@ environment, and per-user Zerodha credentials encrypted at rest with AES-256-GCM
 
 - Backend: JUnit + embedded MongoDB integration tests — security (`SecurityIntegrationTest`,
   JWT/OAuth2/one-time-code suites), ownership (`CasImportControllerOwnershipTest`),
-  Zerodha mapping, MCP key lifecycle, news matching. Run: `mvn test` (CI also enforces
+  Zerodha mapping, MCP key lifecycle, news matching, Umami payloads (`AnalyticsEventServiceTest`
+  via `MockRestServiceServer`). Run: `mvn test` (CI also enforces
   Checkstyle per GitHub Actions workflow).
 - MCP server: `mcp-server/src/test` protocol/tool tests.
 - Frontend: `npm run lint && npx prettier --check .`, `npm run build`.
