@@ -265,3 +265,13 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 | `cas_auto_keys` | `keyId` | ✅ |
 | `news_articles` | `userId` | ❌ |
 | `news_articles` | `(userId, link)` compound `user_link_unique` | ✅ |
+
+## 5. Analytics (self-hosted Umami — no Mongo schema change)
+
+Usage/adoption analytics (see [`analytics.md`](analytics.md)) add **no MongoDB collections**:
+event rows live in the Umami service's own PostgreSQL (`website_event`, `session`, `website`, …),
+reached only by Umami. Backend event forwarding (`AnalyticsEventService`) sends a pseudonymous
+`distinct_id` UUID derived from `users` `_id` (SHA-256, never the raw id or email), so the schema is
+unchanged and no index is needed. The retained-Mongo fallback (Option B, design-only) would add a
+`user_events` collection `{ userId, name, success, createdAt }` with a `(userId, name, createdAt)`
+compound index.

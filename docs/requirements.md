@@ -96,6 +96,16 @@ and automated portfolio-news monitoring.
 | USER-2 | Settings: DOB, currency code, retirement age, expected return rate, inflation rate. | ✅ |
 | USER-3 | Light/dark theme toggle persisted as `nw-theme`, built on the semantic design tokens in [`design.md`](design.md) §3. | ✅ |
 
+### 2.9 Usage & Adoption Analytics
+
+| ID | Requirement | Status |
+|---|---|---|
+| ANA-1 | Owner-visible adoption metrics (unique logins, CAS/Zerodha importers, returning logins, repeat importers, month-over-month retention) via **self-hosted Umami** on the Coolify stack. | 🚧 code ✅ · deploy + live verification pending |
+| ANA-2 | Server-side `login`, `cas_import_completed`/`_failed`, `zerodha_sync_completed`/`_failed` events forwarded to Umami's `/api/send`, fire-and-forget (an analytics outage never breaks login/import/sync) and disabled when `ANALYTICS_UMAMI_URL`/`ANALYTICS_UMAMI_WEBSITE_ID` are unset. | ✅ |
+| ANA-3 | Pseudonymous stable identity: each user maps to a deterministic UUID derived from their `userId` (SHA-256) so events chain across days with no email or financial data leaving the app. | ✅ |
+| ANA-4 | Demo/private exclusion: the public demo account (login, imports, sync) and demo frontend sessions produce **no** analytics events. | ✅ |
+| ANA-5 | Frontend tracker (`VITE_UMAMI_URL`/`VITE_UMAMI_WEBSITE_ID` gated) adds page-view/visitor context for authenticated real users only. | ✅ |
+
 ## 3. Non-Functional Requirements
 
 | ID | Requirement | Status |

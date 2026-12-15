@@ -9,6 +9,7 @@ documents go in `docs/plans/`. Read these first and keep them in sync with code:
 | [`architecture.md`](architecture.md) | System design, backend/frontend/MCP/deployment architecture, integration flows (Mermaid). |
 | [`requirements.md`](requirements.md) | Functional & non-functional requirements with implementation status (✅/🚧/⬜). |
 | [`ERD.md`](ERD.md) | MongoDB schema, entity relationships, indexes, constraints (Mermaid `erDiagram`). |
+| [`analytics.md`](analytics.md) | Usage & adoption analytics: Umami setup, metric mapping, event catalogue, SQL/Atlas runbooks. |
 | [`TODO.md`](TODO.md) | Open work, active milestones, quality debt, recently completed. |
 | [`../backend/api/networth-api.yaml`](../backend/api/networth-api.yaml) | OpenAPI 3.0 contract — the authoritative REST surface (also served as Swagger UI). |
 | [`AGENTS.md`](../AGENTS.md) | Engineering standards, testing gates, Git/branch workflow, Orca orchestration. |
@@ -16,6 +17,7 @@ documents go in `docs/plans/`. Read these first and keep them in sync with code:
 ## Setup & operational guides
 
 - [`mcp-client-setup.md`](mcp-client-setup.md) — running the MCP server locally, connecting Hermes, and the Oracle deployment notes.
+- [`analytics.md`](analytics.md) — standing up self-hosted Umami and reading the adoption/repeat/metrics via its dashboards + SQL runbook.
 
 ## Plans (`docs/plans/`)
 

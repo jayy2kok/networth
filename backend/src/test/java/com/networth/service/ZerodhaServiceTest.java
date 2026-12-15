@@ -43,9 +43,16 @@ class ZerodhaServiceTest {
   private final ZerodhaCredentialRepository credentialRepository =
       mock(ZerodhaCredentialRepository.class);
   private final CredentialCryptoService cryptoService = mock(CredentialCryptoService.class);
+  private final AnalyticsEventService analyticsEventService = mock(AnalyticsEventService.class);
   private final KiteConnect kite = mock(KiteConnect.class);
   private final ZerodhaService service =
-      spy(new ZerodhaService(repository, mongoTemplate, credentialRepository, cryptoService));
+      spy(
+          new ZerodhaService(
+              repository,
+              mongoTemplate,
+              credentialRepository,
+              cryptoService,
+              analyticsEventService));
 
   private void setup() throws Exception, KiteException {
     stubCredentials("u");
@@ -119,6 +126,7 @@ class ZerodhaServiceTest {
         List.of("LIQUID", "DOMESTIC"), ((InvestmentEntry) investments.get(3)).getCategories());
     assertEquals(30.0, equity.getCurrentValue());
     verify(repository, never()).save(any());
+    verify(analyticsEventService).trackZerodhaSync("u", true);
   }
 
   @Test
@@ -130,6 +138,7 @@ class ZerodhaServiceTest {
         ZerodhaService.ZerodhaException.class, () -> service.syncPortfolio("u", "request"));
     verifyNoInteractions(repository);
     verifyNoInteractions(mongoTemplate);
+    verify(analyticsEventService).trackZerodhaSync("u", false);
   }
 
   @Test
@@ -195,6 +204,7 @@ class ZerodhaServiceTest {
         error.getMessage());
     verifyNoInteractions(repository);
     verifyNoInteractions(mongoTemplate);
+    verifyNoInteractions(analyticsEventService);
   }
 
   @Test
