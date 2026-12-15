@@ -71,6 +71,11 @@ sequenceDiagram
 Frontend: `src/utils/analytics.js` injects `{VITE_UMAMI_URL}/script.js` with
 `data-website-id={VITE_UMAMI_WEBSITE_ID}` once for **authenticated, non-demo users**; Umami
 auto-tracks page views and history navigation. Nothing loads when either VITE var is unset.
+Because sign-out is an in-SPA navigate (no page reload), the script's auto-track listeners
+would otherwise survive a following demo login in the same tab — so sends are also gated at
+**send time** via Umami's `data-before-send` hook (`networthUmamiBeforeSend`), which drops the
+payload while the current session is a guest or the demo account. Verified on prod: real
+login → sign-out → demo produces no events, while the real session's `login` + pageviews land.
 
 ## 4. Deployment
 
@@ -84,9 +89,15 @@ auto-tracks page views and history navigation. Nothing loads when either VITE va
    NAT, or the public DuckDNS origin), `ANALYTICS_UMAMI_WEBSITE_ID`. Backend also reads
    `ANALYTICS_HOSTNAME` (defaults to the host parsed from `FRONTEND_URL`, so usually unset).
    **When `ANALYTICS_UMAMI_URL` or `ANALYTICS_UMAMI_WEBSITE_ID` is unset, nothing is sent.**
-3. **Route**: create a new DuckDNS host `analytics.<owner-domain>` → :3000 with TLS in Coolify
-   (mirror the API/MCP host pattern). Umami has its **own admin username/password** — do not
-   share it; the dashboard is owner-only via the random URL + login.
+3. **Route**: create a new DuckDNS host → :3000 with TLS in Coolify (mirror the API/MCP host
+   pattern). **Deployed as `networth-analytics.duckdns.org`** — note the plain
+   `analytics.duckdns.org` subdomain is owned by a third party and cannot be claimed. DuckDNS
+   free tier caps an account at **5 domains**; `networth-analytics` was created under the
+   `jayraj.miniyar@gmail.com` DuckDNS account (the primary `jayy2kok@gmail.com` account is at
+   its 5/5 cap). Umami has its **own admin username/password** — do not share it; the dashboard
+   is owner-only via the login. The admin password was set on first login (default
+   `admin`/`umami` forced a change) and is stored at `C:\tmp\umami\umami-admin-pw.txt` on the
+   owner's machine — move it into a password manager and delete the file.
 4. **First-run**: open the dashboard, create admin → **Settings → Websites → Add website**
    ("NetWorth", domain = frontend origin), copy the generated website id into
    `ANALYTICS_UMAMI_WEBSITE_ID` and `VITE_UMAMI_WEBSITE_ID`.
