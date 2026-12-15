@@ -88,14 +88,6 @@ news:
   request-timeout-ms: ${NEWS_REQUEST_TIMEOUT_MS:15000}
   refresh-cron: ${NEWS_REFRESH_CRON:0 0 8 * * *}
   feeds:
-    - name: Moneycontrol
-      type: RSS
-      url: ${NEWS_FEED_MONEYCONTROL:https://www.moneycontrol.com/rss/latestnews.xml}
-      enabled: true
-    - name: Livemint
-      type: RSS
-      url: ${NEWS_FEED_LIVEMINT:https://www.livemint.com/rss/markets}
-      enabled: true
     - name: Zerodha Pulse
       type: HTML
       url: ${NEWS_FEED_PULSE:https://pulse.zerodha.com/}

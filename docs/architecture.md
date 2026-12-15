@@ -389,12 +389,12 @@ by the JWT on `sync` (the callback merely relays the one-time `request_token` to
 
 ### 7.3 News analyzer
 
-Daily cron (Asia/Kolkata): fetch configured feeds (Moneycontrol RSS, Livemint RSS, Zerodha
-Pulse HTML, NSE corporate actions) → dedupe & cap articles per run → `NewsRelevanceMatcher`
-scores against the owner's holdings and macro topics → optional AI analysis via an
-OpenAI-compatible endpoint (summary, sentiment, affected holdings with stance/hypothesis/
-horizon, evidence, caveats) → store in `news_articles` with 7-day retention. UI shows pinned +
-recent articles; manual refresh supported. Degrades gracefully without `NEWS_AI_API_KEY`.
+Daily cron (Asia/Kolkata): fetch configured feeds (Zerodha Pulse HTML, NSE corporate actions) →
+dedupe & rank by relevance score (`NewsRelevanceMatcher`) → drain any queued `PENDING` articles
+and analyze top articles via an OpenAI-compatible endpoint (summary, sentiment, affected holdings
+with stance/hypothesis/horizon, evidence, caveats) → store in `news_articles` with 7-day
+retention. UI shows pinned + completed articles first, with manual refresh supported. Degrades
+gracefully without `NEWS_AI_API_KEY`.
 
 ### 7.4 FX rates
 
