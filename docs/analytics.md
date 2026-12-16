@@ -3,7 +3,7 @@
 Answers the owner's adoption questions with a **self-hosted Umami** instance running beside the
 backend on the Coolify/Oracle stack, plus the existing MongoDB data for immediate lookbacks.
 
-See [architecture.md §4.6](architecture.md) for how events flow, and
+See [architecture.md §4.7](architecture.md) for how events flow, and
 [requirements.md §2.9](requirements.md) for the requirement status.
 
 ## 1. What gets answered

@@ -81,6 +81,31 @@ at `C:\tmp\umami\umami-admin-pw.txt` — move to a password manager). Coolify en
 - [ ] Decision checkpoint: confirm Umami answers the retention/repeat questions, or start
   Option B (in-app `user_events` + owner-gated `/api/admin/analytics` — design-only until then).
 
+## 6. Public calculators (Issue #35) — ✅ implemented & E2E verified
+
+Phase 1 (P0): code-driven registry (`CalculatorDefinition` + `compute`), seed calculators
+`fire` / `emi` / `sip-growth` (FIRE formulas extracted into `FinancialMath` from
+`CalculationService`, no duplication), contract-first public API in `networth-api.yaml`
+(`GET/POST /api/v1/calculators[/{id}]` + unversioned `/api/calculators` aliases, unauthenticated),
+RFC 9457 `application/problem+json` errors, per-IP rate limit (429 + `Retry-After`), public
+`/calculators` + `/calculators/:slug` React pages on `PublicShell` (no auth dependency),
+sidebar/mobile nav entry. Docs: `requirements.md` §2.10 (PUB-1..13),
+`architecture.md` §4.4. No new persistence (ERD unchanged).
+
+**E2E verified 2026-12-17** (completion gate per AGENTS.md): Docker Compose backend on 6060 +
+dev server on 5051. Catalogue/definition/execute consistent across all three HTTP endpoints
+(EMI ₹10L@8.5%/20y → ₹8,678.23/mo; FIRE → 30L target, 22.45y; SIP → ₹23.2L future); in-browser
+execution matches curl exactly (₹8,678 / 240 / ₹30 Cr / 3.33% / 22.45 yrs); error paths 404
+unknown slug, 422 invalid inputs with per-field errors, 400 malformed JSON, 429 rate limit with
+`Retry-After` (window resets); unversioned aliases return the v1 shape; guest visitor is never
+redirected to `/login`; unknown slug → friendly not-found; light/dark toggle and mobile layout
+(no horizontal overflow, single-column at 390px) verified in Orca browser. Two real bugs found
+and fixed during E2E: the catalogue endpoint now returns the contract's `{"calculators":[...]}`
+envelope (was a bare array the frontend expected per contract), and the Vite dev-server origin
+(`http://localhost:5051`) was added to the dev-stack CORS allowlist so browser POSTs are not
+rejected as 403. Backend `mvn clean compile checkstyle:check test` green (212 tests, 0
+violations); frontend `npm run lint && npx prettier --check . && npm run build` green.
+
 ---
 
 ## Cross-cutting / quality debt
@@ -104,6 +129,11 @@ at `C:\tmp\umami\umami-admin-pw.txt` — move to a password manager). Coolify en
 
 ## Recently completed
 
+- 🚧 Public calculators backend+frontend implemented (2026-12-17, Issue #35, Phase 1): registry,
+  `fire`/`emi`/`sip-growth` calculators, versioned public API + RFC 9457 errors + per-IP rate
+  limit, public React pages; **E2E verification pending** (see §6). Backend `mvn clean compile
+  checkstyle:check test` green (212 tests, 0 violations); frontend `npm run lint && npx prettier
+  --check . && npm run build` green.
 - ✅ Self-hosted Umami analytics in prod (2026-12-16, PRs #31 & #32): Umami +
   `umami-db` on the Coolify stack at `https://networth-analytics.duckdns.org`; backend events
   (`login`, `cas_import_*`, `zerodha_sync_*`) via fire-and-forget `AnalyticsEventService`;
@@ -111,7 +141,7 @@ at `C:\tmp\umami\umami-admin-pw.txt` — move to a password manager). Coolify en
   E2E verified on prod (login events land, demo sessions send nothing).
 - ✅ Living-docs refresh (2026-12-14): removed 12 completed/implemented plans (including FIRE
   savings pace once PR #28 merged); `TODO.md` tracks open work only; `README.md` lists just the
-  open MCP plan; `architecture.md` §4.4/§8/§9, `design.md` §16/§17/§18, `requirements.md` USER-3,
+  open MCP plan; `architecture.md` §4.5/§8/§9, `design.md` §16/§17/§18, `requirements.md` USER-3,
   and `mcp-client-setup.md` synced to the code and the live deployment; canonical dataset
   reconciled to `SampleDatasetFactory`.
 - ✅ FIRE savings pace & formula alignment (2026-12-13, PR #28): Coast-aware TVM
