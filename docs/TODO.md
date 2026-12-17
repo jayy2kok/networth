@@ -106,6 +106,19 @@ envelope (was a bare array the frontend expected per contract), and the Vite dev
 rejected as 403. Backend `mvn clean compile checkstyle:check test` green (212 tests, 0
 violations); frontend `npm run lint && npx prettier --check . && npm run build` green.
 
+**Code-review hardening 2026-12-17** (`antigravity` review worker, findings verified then fixed):
+F1 rate limiter — client IP now the trusted right-most `X-Forwarded-For` token (nginx appends the
+real client last) instead of the spoofable left-most, and the in-memory map is bounded
+(`max-tracked-ips`) with periodic eviction of expired windows; F2 NaN/±Infinity inputs rejected by
+validation ("must be a finite number") and `money()` guards non-finite values; F3 fractional years/
+tenure round to whole months (`emi` no longer truncates via `(int)`); F4 protocol errors — missing/
+empty `inputs` body → 400, unsupported verb → 405, wrong Content-Type → 415, all `problem+json`; F5
+frontend omits blank optional fields from the payload instead of sending `""`, and number inputs
+are uncontrolled (`value ?? ''`, `step: any`); F6 dark-mode brand-mark contrast uses
+`--color-on-positive`; F7 `calculator-base-url` falls back to `FRONTEND_URL`; F8 stale form errors
+reset on slug navigation. `trail check` and gates re-run after fixes: backend now 228 tests, 0
+violations; frontend lint/prettier green.
+
 ---
 
 ## Cross-cutting / quality debt
@@ -129,11 +142,13 @@ violations); frontend `npm run lint && npx prettier --check . && npm run build` 
 
 ## Recently completed
 
-- 🚧 Public calculators backend+frontend implemented (2026-12-17, Issue #35, Phase 1): registry,
-  `fire`/`emi`/`sip-growth` calculators, versioned public API + RFC 9457 errors + per-IP rate
-  limit, public React pages; **E2E verification pending** (see §6). Backend `mvn clean compile
-  checkstyle:check test` green (212 tests, 0 violations); frontend `npm run lint && npx prettier
-  --check . && npm run build` green.
+- ✅ Public calculators backend+frontend implemented, E2E verified and review-hardened
+  (2026-12-17, Issue #35, Phase 1): registry, `fire`/`emi`/`sip-growth` calculators, versioned
+  public API + RFC 9457 errors + per-IP rate limit, public React pages; `antigravity` review
+  findings F1–F8 fixed (see §6) — 405/415/400 protocol handling, finite-number validation,
+  right-most XFF + bounded rate-limit map, fractional-month rounding. Backend `mvn clean compile
+  checkstyle:check test` green (228 tests, 0 violations); frontend `npm run lint && npx prettier
+  --check .` green.
 - ✅ Self-hosted Umami analytics in prod (2026-12-16, PRs #31 & #32): Umami +
   `umami-db` on the Coolify stack at `https://networth-analytics.duckdns.org`; backend events
   (`login`, `cas_import_*`, `zerodha_sync_*`) via fire-and-forget `AnalyticsEventService`;

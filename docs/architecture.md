@@ -264,14 +264,23 @@ flowchart LR
   in `FinancialMath`, unit-tested against known vectors (₹10L @ 8.5%/20y ≈ ₹8,678/mo; ₹10k/mo
   @ 12%/10y ≈ ₹23.2L future value).
 - **Rate limiting**: in-memory per-IP fixed one-minute window
-  (`public-api.rate-limit.enabled`, `public-api.rate-limit.max-requests-per-minute`; env
+  (`public-api.rate-limit.enabled`, `public-api.rate-limit.max-requests-per-minute`, `public-api.rate-limit.max-tracked-ips`; env
   `PUBLIC_API_RATE_LIMIT_ENABLED`, `PUBLIC_API_RATE_LIMIT_MAX`); the 429 response carries
-  `Retry-After` seconds. `PublicApiRateLimiter` has a `Clock` test seam.
-- **Error contract**: RFC 9457 `application/problem+json` with stable codes `BAD_REQUEST`,
-  `UNKNOWN_CALCULATOR`, `INVALID_ARGUMENTS`, `CALCULATION_UNAVAILABLE`, `RATE_LIMITED`. The
+  `Retry-After` seconds. The client IP is the **right-most non-blank** `X-Forwarded-For` token
+  (nginx appends the real client address last via `$proxy_add_x_forwarded_for`), falling back to
+  `getRemoteAddr()`. Windows evict expired windows once the map exceeds `max-tracked-ips`, bounding
+  memory under abuse. `PublicApiRateLimiter` has a `Clock` test seam and a `trackedWindowCount()`
+  seam for the bound.
+- **Error contract**: RFC 9457 `application/problem+json` with stable codes `BAD_REQUEST` (also a
+  missing/empty `inputs` body via `@Valid @NotNull`), `UNKNOWN_CALCULATOR`, `INVALID_ARGUMENTS`,
+  `CALCULATION_UNAVAILABLE`, `RATE_LIMITED`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`. The
   advice is scoped `@RestControllerAdvice(assignableTypes = PublicCalculatorController.class)`
   + `Ordered.HIGHEST_PRECEDENCE` so the generic `GlobalExceptionHandler` cannot shadow it
-  (Spring resolves advice beans in `@Order` order — first matching handler wins).
+  (Spring resolves advice beans in `@Order` order — first matching handler wins), except 405:
+  `HttpRequestMethodNotSupportedException` is raised during handler mapping with no controller
+  selected, so the scoped advice cannot catch it — `GlobalExceptionHandler` answers calculator
+  paths with `METHOD_NOT_ALLOWED` problem+json (path-guarded) and other paths with a plain
+  405 + `Allow`.
 - **Frontend**: `PublicShell` (standalone layout, no auth dependency), `CalculatorsIndexPage`
   (grouped by category), `CalculatorPage` (form from `input_schema` → `POST` → result +
   assumptions; unknown slug → friendly not-found; client + server validation mapped back onto
