@@ -119,16 +119,24 @@ public final class FinancialMath {
    * with monthly compounding. Contributions are made at the start of each month; the amount in
    * year y is monthlyInvestment·(1+stepUp)ʸ, compounded for the months remaining in the tenure.
    * Also returns the total invested amount via the out-parameter-free pair in the returned record.
+   *
+   * @param years the horizon in years; fractional values are rounded to whole months
    */
   public static SipResult sipGrowth(
-      double monthlyInvestment, double annualReturnPercent, double annualStepUpPercent, int years) {
+      double monthlyInvestment,
+      double annualReturnPercent,
+      double annualStepUpPercent,
+      double years) {
     if (monthlyInvestment <= 0) {
       throw new IllegalArgumentException("monthlyInvestment must be positive");
     }
     if (years <= 0) {
       throw new IllegalArgumentException("years must be positive");
     }
-    int totalMonths = years * 12;
+    int totalMonths = (int) Math.round(years * 12.0);
+    if (totalMonths <= 0) {
+      throw new IllegalArgumentException("years is too short for a single month");
+    }
     double monthlyRate = annualReturnPercent / 100.0 / 12.0;
     double stepFactor = 1 + annualStepUpPercent / 100.0;
     double invested = 0.0;
@@ -143,6 +151,9 @@ public final class FinancialMath {
 
   /** Rounds to paise (2 decimal places), the precision the public API returns for money. */
   public static double money(double value) {
+    if (!Double.isFinite(value)) {
+      throw new IllegalArgumentException("value must be a finite number");
+    }
     return Math.round(value * 100.0) / 100.0;
   }
 

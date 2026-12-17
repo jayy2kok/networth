@@ -77,7 +77,7 @@ public class SipGrowthCalculator {
   private Map<String, Object> compute(Map<String, Object> inputs) {
     double monthlyInvestment = number(inputs, "monthlyInvestment");
     double annualReturn = number(inputs, "annualReturn");
-    int years = (int) number(inputs, "years");
+    double years = number(inputs, "years");
     double annualStepUp = number(inputs, "annualStepUp");
 
     FinancialMath.SipResult sip =

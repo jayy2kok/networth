@@ -10,13 +10,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Maps public-calculators failures to RFC 9457 {@code application/problem+json} responses with
  * stable machine-readable {@code code}s (PUB-8): BAD_REQUEST, UNKNOWN_CALCULATOR,
- * INVALID_ARGUMENTS, CALCULATION_UNAVAILABLE, RATE_LIMITED.
+ * INVALID_ARGUMENTS, CALCULATION_UNAVAILABLE, RATE_LIMITED, and UNSUPPORTED_MEDIA_TYPE for 415.
+ * (405 METHOD_NOT_ALLOWED lives in {@link GlobalExceptionHandler}: it is raised during handler
+ * mapping with no controller selected, so a {@code assignableTypes}-scoped advice cannot catch
+ * it, and the unscoped handler path-guards the calculator routes.)
  *
  * <p>Scoped to {@link PublicCalculatorController} and ordered first so these specific handlers win
  * over {@link GlobalExceptionHandler#handleGeneral} for calculator endpoints, while every other
@@ -71,6 +76,32 @@ public class PublicCalculatorExceptionHandler {
         "Malformed request body",
         "Request body is not valid JSON or does not match the expected shape.",
         "BAD_REQUEST",
+        request,
+        null);
+  }
+
+  /** Handles a missing or null {@code inputs} field with HTTP 400 and code BAD_REQUEST. */
+  @ExceptionHandler(MethodArgumentNotValidException.class)
+  public ResponseEntity<ProblemBody> handleValidationFailure(
+      MethodArgumentNotValidException ex, HttpServletRequest request) {
+    return problem(
+        HttpStatus.BAD_REQUEST,
+        "Bad request",
+        "Request body is missing the required inputs field.",
+        "BAD_REQUEST",
+        request,
+        null);
+  }
+
+  /** Handles an unsupported request media type with HTTP 415 and code UNSUPPORTED_MEDIA_TYPE. */
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ProblemBody> handleMediaTypeNotSupported(
+      HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+    return problem(
+        HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        "Unsupported media type",
+        "Request Content-Type must be application/json.",
+        "UNSUPPORTED_MEDIA_TYPE",
         request,
         null);
   }

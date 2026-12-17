@@ -9,6 +9,7 @@ import com.networth.service.PublicCalculatorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,21 +67,28 @@ public class PublicCalculatorController {
           "Validates the inputs against the calculator's schema, computes and returns the result.")
   public CalculatorExecution execute(
       @PathVariable String id,
-      @RequestBody(required = false) CalculatorExecuteRequest body,
+      @Valid @RequestBody CalculatorExecuteRequest body,
       HttpServletRequest request) {
     checkRateLimit(request);
-    return calculatorService.execute(id, body == null ? java.util.Map.of() : body.inputs());
+    return calculatorService.execute(id, body.inputs());
   }
 
   /**
-   * Effective client IP: the left-most {@code X-Forwarded-For} entry when present (set by the nginx
-   * reverse proxy and matched by the running frontend proxy), otherwise the remote address.
+   * Effective client IP: the last {@code X-Forwarded-For} entry when present, otherwise the remote
+   * address. The reverse proxy (nginx) appends the actual client address to the right of any
+   * client-supplied header values via {@code $proxy_add_x_forwarded_for}, so the last entry — not
+   * the left-most, which a caller can fabricate — is the trusted address for the rate limit.
    */
   private String clientIp(HttpServletRequest request) {
     String forwarded = request.getHeader("X-Forwarded-For");
     if (forwarded != null && !forwarded.isBlank()) {
-      int comma = forwarded.indexOf(',');
-      return comma >= 0 ? forwarded.substring(0, comma).trim() : forwarded.trim();
+      String[] entries = forwarded.split(",");
+      for (int i = entries.length - 1; i >= 0; i--) {
+        String entry = entries[i].trim();
+        if (!entry.isBlank()) {
+          return entry;
+        }
+      }
     }
     return request.getRemoteAddr();
   }

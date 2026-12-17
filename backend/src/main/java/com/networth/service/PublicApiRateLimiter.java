@@ -17,6 +17,10 @@ import org.springframework.stereotype.Service;
  * and this is a rough abuse guard, not a cross-instance quota. No database collection is used so
  * the registry stays free of Mongo schema changes. Counting is serialized per IP with an in-process
  * monitor so concurrent requests for one IP cannot slip past the limit.
+ *
+ * <p>The tracked map is bounded: once it exceeds {@code maxTrackedIps} distinct IPs, every entry
+ * whose window has fully elapsed is evicted before counting, so a caller spraying unique spoofed
+ * IPs cannot grow the map without bound.
  */
 @Service
 public class PublicApiRateLimiter {
@@ -25,6 +29,7 @@ public class PublicApiRateLimiter {
 
   private final boolean enabled;
   private final int maxRequestsPerMinute;
+  private final int maxTrackedIps;
   private final Map<String, Window> windows = new ConcurrentHashMap<>();
   private Clock clock = Clock.systemUTC();
 
@@ -39,27 +44,32 @@ public class PublicApiRateLimiter {
    *
    * @param enabled whether the limiter rejects over-budget requests at all
    * @param maxRequestsPerMinute per-IP budget inside a one-minute window (always at least 1)
+   * @param maxTrackedIps cap on distinct IPs tracked before expired windows are evicted
    */
   public PublicApiRateLimiter(
       @Value("${public-api.rate-limit.enabled:true}") boolean enabled,
-      @Value("${public-api.rate-limit.max-requests-per-minute:30}") int maxRequestsPerMinute) {
+      @Value("${public-api.rate-limit.max-requests-per-minute:30}") int maxRequestsPerMinute,
+      @Value("${public-api.rate-limit.max-tracked-ips:10000}") int maxTrackedIps) {
     this.enabled = enabled;
     this.maxRequestsPerMinute = Math.max(1, maxRequestsPerMinute);
+    this.maxTrackedIps = Math.max(1, maxTrackedIps);
   }
 
   /**
    * Records one request from a client IP, throwing {@link PublicRateLimitException} when the IP has
    * exhausted its current window. No-op when the limiter is disabled.
    *
-   * @param clientIp the effective client IP (first {@code X-Forwarded-For} entry or remote address)
+   * @param clientIp the effective client IP (last {@code X-Forwarded-For} entry appended by the
+   *     trusted proxy, otherwise the remote address)
    */
   public void check(String clientIp) {
     if (!enabled) {
       return;
     }
+    evictExpiredWindowsWhenOverBudget();
     synchronized (lockFor(clientIp)) {
       long now = clock.millis();
-      Window window = windows.computeIfAbsent(clientIp, ignored -> new Window());
+      Window window = windows.get(clientIp);
       if (now - window.windowStartMillis >= WINDOW_MILLIS) {
         window.windowStartMillis = now;
         window.count = 0;
@@ -73,6 +83,21 @@ public class PublicApiRateLimiter {
     }
   }
 
+  /**
+   * Bounds the tracked map: once it exceeds {@code maxTrackedIps} entries, drops every entry whose
+   * window has fully elapsed. Runs before the per-IP monitor so the window being counted is never
+   * evicted mid-check; concurrently another thread may evict a just-created epoch-start window when
+   * the map is already over budget, which at worst resets that IP's bucket once — harmless for a
+   * rate guard.
+   */
+  private void evictExpiredWindowsWhenOverBudget() {
+    if (windows.size() <= maxTrackedIps) {
+      return;
+    }
+    long now = clock.millis();
+    windows.entrySet().removeIf(entry -> now - entry.getValue().windowStartMillis >= WINDOW_MILLIS);
+  }
+
   /** Test seam: replaces the system clock so window rollover can be simulated. */
   void setClock(Clock clock) {
     this.clock = clock;
@@ -81,6 +106,11 @@ public class PublicApiRateLimiter {
   /** Test seam: forgets every IP's window so a fresh test starts from a clean limiter. */
   void reset() {
     windows.clear();
+  }
+
+  /** Test seam: how many distinct IPs currently hold a tracked window (bounded-growth check). */
+  int trackedWindowCount() {
+    return windows.size();
   }
 
   private Object lockFor(String clientIp) {

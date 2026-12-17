@@ -1518,7 +1518,7 @@ components:
           description: 'Request path that produced the error.'
         code:
           type: string
-          description: 'Stable error code: BAD_REQUEST, UNKNOWN_CALCULATOR, INVALID_ARGUMENTS, CALCULATION_UNAVAILABLE, RATE_LIMITED, INTERNAL_ERROR.'
+          description: 'Stable error code: BAD_REQUEST, UNKNOWN_CALCULATOR, INVALID_ARGUMENTS, CALCULATION_UNAVAILABLE, RATE_LIMITED, METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE, INTERNAL_ERROR.'
         errors:
           type: array
           description: 'Per-field validation errors (present only for INVALID_ARGUMENTS).'
@@ -1598,6 +1598,13 @@ components:
           description: 'Seconds to wait before the next request is allowed'
           schema:
             type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    CalculationUnavailable:
+      description: 'Calculator execution could not be completed (RFC 9457 problem+json)'
       content:
         application/problem+json:
           schema:
@@ -1693,6 +1700,8 @@ paths:
           $ref: "#/components/responses/InvalidArguments"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/CalculationUnavailable"
 
   # Unversioned aliases (PUB-7): maintained for convenience; /api/v1 is canonical.
   /api/calculators:
@@ -1768,6 +1777,8 @@ paths:
           $ref: "#/components/responses/InvalidArguments"
         "429":
           $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/CalculationUnavailable"
 
   /api/news:
     get:

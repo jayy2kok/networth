@@ -85,7 +85,7 @@ public-api:
     # In-memory per-IP budget for the unauthenticated calculator endpoints.
     enabled: ${PUBLIC_API_RATE_LIMIT_ENABLED:true}
     max-requests-per-minute: ${PUBLIC_API_RATE_LIMIT_MAX:30}
-  calculator-base-url: ${PUBLIC_API_CALCULATOR_BASE_URL:http://localhost:5050}
+  calculator-base-url: ${PUBLIC_API_CALCULATOR_BASE_URL:${FRONTEND_URL:http://localhost:5050}}
 
 # NAV refresh scheduler (default: 10-min startup delay, 6-hour fixed delay)
 nav:

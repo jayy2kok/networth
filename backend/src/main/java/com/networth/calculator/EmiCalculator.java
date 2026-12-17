@@ -69,7 +69,7 @@ public class EmiCalculator {
   private Map<String, Object> compute(Map<String, Object> inputs) {
     double principal = number(inputs, "principal");
     double annualRate = number(inputs, "annualRate");
-    int months = (int) number(inputs, "tenureYears") * 12;
+    int months = (int) Math.round(number(inputs, "tenureYears") * 12.0);
 
     double rawEmi = FinancialMath.emi(principal, annualRate, months);
     double monthlyEmi = FinancialMath.money(rawEmi);

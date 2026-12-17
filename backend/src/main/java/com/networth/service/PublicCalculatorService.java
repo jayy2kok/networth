@@ -174,6 +174,10 @@ public class PublicCalculatorService {
       return null;
     }
 
+    if (!Double.isFinite(value)) {
+      errors.add(new FieldError(field.name(), "must be a finite number."));
+      return null;
+    }
     if (field.min() != null && value < field.min()) {
       errors.add(new FieldError(field.name(), "must be at least " + plain(field.min()) + "."));
       return null;
