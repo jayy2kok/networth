@@ -55,7 +55,9 @@ function formatResult(key, value) {
 function fieldControlProps(field) {
   if (field.type === 'currency') return { prefix: '₹', step: 'any' }
   if (field.type === 'percent') return { suffix: '%', step: 'any' }
-  if (field.type === 'number') return { step: 'any' }
+  if (field.type === 'number') {
+    return field.unit ? { suffix: field.unit, step: 'any' } : { step: 'any' }
+  }
   if (field.type === 'date') return { type: 'date' }
   return { step: 'any' }
 }
@@ -77,6 +79,8 @@ export default function CalculatorPage() {
     setLoading(true)
     setLoadError(null)
     setResult(null)
+    setFieldErrors({})
+    setSubmitError(null)
     getCalculator(slug)
       .then(def => {
         if (cancelled) return
@@ -137,7 +141,14 @@ export default function CalculatorPage() {
     }
 
     try {
-      const execution = await executeCalculator(slug, values)
+      // Omit empty/blank values so optional fields fall back to their schema
+      // defaults instead of being sent to the API as "" (422 on the server).
+      const payload = {}
+      inputFields.forEach(field => {
+        const v = values[field.name]
+        if (v !== '' && v != null) payload[field.name] = v
+      })
+      const execution = await executeCalculator(slug, payload)
       setResult(execution)
     } catch (err) {
       const data = err.response?.data || {}
@@ -273,7 +284,7 @@ export default function CalculatorPage() {
                       label={field.label}
                       type={controlProps.type || 'number'}
                       required={field.required}
-                      value={value}
+                      value={value ?? ''}
                       min={field.min}
                       max={field.max}
                       onChange={event => setField(field.name, event.target.value)}

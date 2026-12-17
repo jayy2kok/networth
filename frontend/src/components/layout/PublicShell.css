@@ -38,7 +38,7 @@
   height: 34px;
   border-radius: var(--radius-md);
   background: var(--color-positive);
-  color: #fff;
+  color: var(--color-on-positive);
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.15rem;
