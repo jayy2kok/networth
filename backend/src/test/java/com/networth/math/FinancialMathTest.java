@@ -51,6 +51,19 @@ class FinancialMathTest {
     assertNull(FinancialMath.yearsToFire(1_000_000, 0, -1000, 0.12, 0.06));
   }
 
+  /** Inflation above return gives a negative real rate; monthly savings still reach the target. */
+  @Test
+  void yearsToFireReachableWithNegativeRealReturn() {
+    Double years = FinancialMath.yearsToFire(1_000_000, 0, 20_000, 0.04, 0.08);
+    assertTrue(years != null && years > 0);
+  }
+
+  /** Inflation above return with no savings erodes the corpus and can never reach the target. */
+  @Test
+  void yearsToFireNullWhenNegativeRealReturnMovesAway() {
+    assertNull(FinancialMath.yearsToFire(1_000_000, 500_000, 0, 0.04, 0.08));
+  }
+
   // ── requiredMonthlySavingsForFire ─────────────────────────────────────
 
   /** Already at FIRE needs nothing more. */
@@ -150,6 +163,13 @@ class FinancialMathTest {
     assertThrows(IllegalArgumentException.class, () -> FinancialMath.sipGrowth(10_000, 12, 0, 0));
   }
 
+  /** Fractional years round to whole months: 1.5 years = 18 contributions. */
+  @Test
+  void sipGrowthFractionalYearsRoundsToWholeMonths() {
+    FinancialMath.SipResult result = FinancialMath.sipGrowth(10_000, 12, 0, 1.5);
+    assertEquals(180_000, result.invested(), 1e-9);
+  }
+
   // ── money rounding ────────────────────────────────────────────────────
 
   @Test
@@ -157,5 +177,13 @@ class FinancialMathTest {
     assertEquals(1234.57, FinancialMath.money(1234.5651), 1e-9);
     assertEquals(1234.56, FinancialMath.money(1234.564), 1e-9);
     assertEquals(1_000_000.0, FinancialMath.money(1_000_000.004), 1e-9);
+  }
+
+  /** Non-finite values can never be valid money; guard against NaN/Infinity results. */
+  @Test
+  void moneyRejectsNonFiniteValues() {
+    assertThrows(IllegalArgumentException.class, () -> FinancialMath.money(Double.NaN));
+    assertThrows(
+        IllegalArgumentException.class, () -> FinancialMath.money(Double.POSITIVE_INFINITY));
   }
 }

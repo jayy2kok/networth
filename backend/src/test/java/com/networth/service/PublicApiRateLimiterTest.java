@@ -1,5 +1,6 @@
 package com.networth.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,7 +18,7 @@ class PublicApiRateLimiterTest {
 
   @BeforeEach
   void setUp() {
-    limiter = new PublicApiRateLimiter(true, 2);
+    limiter = new PublicApiRateLimiter(true, 2, 10_000);
     limiter.reset();
     limiter.setClock(Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
   }
@@ -61,9 +62,27 @@ class PublicApiRateLimiterTest {
 
   @Test
   void disabledLimiterNeverRejects() {
-    PublicApiRateLimiter disabled = new PublicApiRateLimiter(false, 1);
+    PublicApiRateLimiter disabled = new PublicApiRateLimiter(false, 1, 10_000);
     for (int i = 0; i < 10; i++) {
       disabled.check("9.9.9.9");
     }
+  }
+
+  /** Over-cap maps evict expired windows so a spoofed-IP spray stays memory-bounded. */
+  @Test
+  void evictsElapsedWindowsBeyondTrackedIpsCap() {
+    PublicApiRateLimiter bounded = new PublicApiRateLimiter(true, 30, 2);
+    bounded.reset();
+    bounded.setClock(Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC));
+
+    bounded.check("ip-1");
+    bounded.check("ip-2");
+    bounded.check("ip-3"); // fresh windows all count, map now exceeds the cap of 2
+    assertEquals(3, bounded.trackedWindowCount());
+
+    // One minute later every tracked window has elapsed; the next check evicts them.
+    bounded.setClock(Clock.fixed(Instant.parse("2026-01-01T00:01:01Z"), ZoneOffset.UTC));
+    bounded.check("ip-4");
+    assertTrue(bounded.trackedWindowCount() <= 2);
   }
 }

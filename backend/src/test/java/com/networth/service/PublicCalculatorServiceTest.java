@@ -201,4 +201,43 @@ class PublicCalculatorServiceTest {
         (double) result.get("futureValue") - (double) result.get("investedAmount"),
         1e-9);
   }
+
+  /** A fractional horizon is treated as whole months, not silently truncated to whole years. */
+  @Test
+  void sipFractionalYearsComputesWholeMonths() {
+    CalculatorExecution execution =
+        service.execute("sip-growth", Map.of("monthlyInvestment", 10_000.0, "years", 1.5));
+    assertEquals(1.5, execution.inputs().get("years"));
+    // 1.5 years = 18 monthly contributions of ₹10,000 (18 months, not the 12 a truncation would).
+    assertEquals(180_000.0, execution.result().get("investedAmount"));
+  }
+
+  /** IEEE 754 NaN passes no min/max check, so it must be rejected explicitly. */
+  @Test
+  void fireRejectsNanString() {
+    InvalidArgumentsException ex =
+        assertThrows(
+            InvalidArgumentsException.class,
+            () -> service.execute("fire", Map.of("monthlyExpenses", "NaN")));
+    assertTrue(ex.getErrors().stream().anyMatch(e -> "monthlyExpenses".equals(e.field())));
+  }
+
+  /** A string that overflows to infinity must not reach the compute function. */
+  @Test
+  void fireRejectsNonFiniteNumber() {
+    InvalidArgumentsException ex =
+        assertThrows(
+            InvalidArgumentsException.class,
+            () -> service.execute("fire", Map.of("monthlyExpenses", "1e309")));
+    assertTrue(ex.getErrors().stream().anyMatch(e -> "monthlyExpenses".equals(e.field())));
+  }
+
+  /** Fractional EMI tenure is rounded to whole months: 1.5 years → 18 instalments. */
+  @Test
+  void emiFractionalTenureComputesWholeMonths() {
+    CalculatorExecution execution =
+        service.execute(
+            "emi", Map.of("principal", 1_000_000.0, "annualRate", 8.5, "tenureYears", 1.5));
+    assertEquals(18, execution.result().get("tenureMonths"));
+  }
 }

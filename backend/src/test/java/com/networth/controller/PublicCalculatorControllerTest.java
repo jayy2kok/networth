@@ -2,6 +2,7 @@ package com.networth.controller;
 
 import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -160,5 +161,88 @@ class PublicCalculatorControllerTest {
         .andExpect(status().isNotFound())
         .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(PROBLEM_JSON)))
         .andExpect(jsonPath("$.code").value("UNKNOWN_CALCULATOR"));
+  }
+
+  /** The contract requires an {@code inputs} field; a missing one is a 400, not field errors. */
+  @Test
+  void executeWithoutInputsFieldReturns400BadRequest() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/calculators/fire")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(PROBLEM_JSON)))
+        .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+  }
+
+  @Test
+  void executeWithEmptyBodyReturns400BadRequest() throws Exception {
+    mockMvc
+        .perform(post("/api/v1/calculators/fire").contentType(MediaType.APPLICATION_JSON))
+        .andExpect(status().isBadRequest())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(PROBLEM_JSON)))
+        .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+  }
+
+  /** Unsupported methods surface as 405 problem+json instead of a generic 500. */
+  @Test
+  void unsupportedMethodReturns405ProblemJson() throws Exception {
+    mockMvc
+        .perform(delete("/api/v1/calculators/fire"))
+        .andExpect(status().isMethodNotAllowed())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(PROBLEM_JSON)))
+        .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+  }
+
+  @Test
+  void unsupportedMediaTypeReturns415ProblemJson() throws Exception {
+    mockMvc
+        .perform(post("/api/calculators/fire").contentType(MediaType.TEXT_PLAIN).content("x=1"))
+        .andExpect(status().isUnsupportedMediaType())
+        .andExpect(content().contentTypeCompatibleWith(MediaType.parseMediaType(PROBLEM_JSON)))
+        .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));
+  }
+
+  /** IEEE 754 NaN must be rejected by validation, never reach the compute function. */
+  @Test
+  void executeRejectsNanInputs() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/calculators/emi")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"inputs\":{\"principal\":\"NaN\",\"annualRate\":8.5,\"tenureYears\":20}}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("INVALID_ARGUMENTS"))
+        .andExpect(jsonPath("$.errors[0].field").value("principal"));
+  }
+
+  /** A value that overflows to infinity is out of range for every numeric field. */
+  @Test
+  void executeRejectsInfinityInputs() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/calculators/emi")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"inputs\":{\"principal\":\"Infinity\",\"annualRate\":8.5,"
+                        + "\"tenureYears\":20}}"))
+        .andExpect(status().isUnprocessableEntity())
+        .andExpect(jsonPath("$.code").value("INVALID_ARGUMENTS"))
+        .andExpect(jsonPath("$.errors[0].field").value("principal"));
+  }
+
+  /** Fractional tenure is treated as months: 1.5 years → 18 instalments, not 12. */
+  @Test
+  void executeEmiWithFractionalTenureComputesWholeMonths() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/v1/calculators/emi")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"inputs\":{\"principal\":1000000,\"annualRate\":8.5,\"tenureYears\":1.5}}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.result.tenureMonths").value(18));
   }
 }
