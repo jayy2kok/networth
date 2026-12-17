@@ -120,7 +120,7 @@ public class PublicCalculatorService {
   private Object coerce(InputField field, Object raw, List<FieldError> errors) {
     if (raw == null) {
       if (field.required()) {
-        errors.add(new FieldError(field.name(), "is required."));
+        errors.add(new FieldError(field.name(), "Is required."));
       }
       return null;
     }
@@ -135,7 +135,7 @@ public class PublicCalculatorService {
             return Boolean.parseBoolean(lower);
           }
         }
-        errors.add(new FieldError(field.name(), "must be a boolean."));
+        errors.add(new FieldError(field.name(), "Must be a boolean."));
         return null;
       case NUMBER, CURRENCY, PERCENT:
         return coerceNumber(field, raw, errors);
@@ -143,7 +143,7 @@ public class PublicCalculatorService {
         if (raw instanceof String date && isIsoDate(date)) {
           return date;
         }
-        errors.add(new FieldError(field.name(), "must be a date in YYYY-MM-DD format."));
+        errors.add(new FieldError(field.name(), "Must be a date in YYYY-MM-DD format."));
         return null;
       case SELECT:
         String selection = raw.toString();
@@ -151,7 +151,7 @@ public class PublicCalculatorService {
           return selection;
         }
         String allowed = String.join(", ", field.enumValues());
-        errors.add(new FieldError(field.name(), "must be one of: " + allowed + "."));
+        errors.add(new FieldError(field.name(), "Must be one of: " + allowed + "."));
         return null;
       default:
         return null;
@@ -166,24 +166,24 @@ public class PublicCalculatorService {
       try {
         value = Double.parseDouble(text.trim());
       } catch (NumberFormatException ex) {
-        errors.add(new FieldError(field.name(), "must be a number."));
+        errors.add(new FieldError(field.name(), "Must be a number."));
         return null;
       }
     } else {
-      errors.add(new FieldError(field.name(), "must be a number."));
+      errors.add(new FieldError(field.name(), "Must be a number."));
       return null;
     }
 
     if (!Double.isFinite(value)) {
-      errors.add(new FieldError(field.name(), "must be a finite number."));
+      errors.add(new FieldError(field.name(), "Must be a finite number."));
       return null;
     }
     if (field.min() != null && value < field.min()) {
-      errors.add(new FieldError(field.name(), "must be at least " + plain(field.min()) + "."));
+      errors.add(new FieldError(field.name(), "Must be at least " + plain(field.min()) + "."));
       return null;
     }
     if (field.max() != null && value > field.max()) {
-      errors.add(new FieldError(field.name(), "must be at most " + plain(field.max()) + "."));
+      errors.add(new FieldError(field.name(), "Must be at most " + plain(field.max()) + "."));
       return null;
     }
     return value;
