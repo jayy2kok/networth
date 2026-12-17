@@ -114,6 +114,7 @@ export default function CalculatorsIndexPage() {
                   className="calculator-card"
                   aria-label={`${item.name} — ${item.description}`}
                 >
+                  <span className="calculator-card__category">{group.label}</span>
                   <div className="calculator-card__header">
                     <h3 className="calculator-card__name">{item.name}</h3>
                     <span className="calculator-card__chevron" aria-hidden="true">

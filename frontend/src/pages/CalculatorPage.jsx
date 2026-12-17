@@ -9,6 +9,28 @@ import './CalculatorPage.css'
 const NOT_FOUND_CODE = 'UNKNOWN_CALCULATOR'
 const RATE_LIMITED_CODE = 'RATE_LIMITED'
 
+/** Human-readable labels for the known result keys of the Phase 1 calculators. */
+const RESULT_LABELS = {
+  fireTarget: 'FIRE target',
+  currentCorpus: 'Current corpus',
+  fireGap: 'Gap to FIRE',
+  fireProgressPercent: 'FIRE progress',
+  yearsToFire: 'Years to FIRE',
+  monthlyEmi: 'Monthly EMI',
+  totalPayment: 'Total payment',
+  totalInterest: 'Total interest paid',
+  tenureMonths: 'Tenure',
+  investedAmount: 'Total invested',
+  futureValue: 'Future value',
+  wealthGained: 'Wealth gained',
+}
+
+/** Falls back to a title-cased humanization of unknown camelCase result keys. */
+function resultLabel(key) {
+  if (RESULT_LABELS[key]) return RESULT_LABELS[key]
+  return key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, char => char.toUpperCase())
+}
+
 /**
  * Coerces a string-encoded default (input_schema) into the typed value the
  * execution endpoint expects: numbers/currency/percent → Number, boolean →
@@ -38,6 +60,11 @@ function formatResult(key, value) {
   if (keyLower.includes('percent') || keyLower.includes('pct')) return `${num.toFixed(2)}%`
   if (keyLower.includes('years')) {
     return `${num.toLocaleString('en-IN', { maximumFractionDigits: 2 })} yr${
+      Math.abs(num) === 1 ? '' : 's'
+    }`
+  }
+  if (keyLower.includes('months')) {
+    return `${num.toLocaleString('en-IN', { maximumFractionDigits: 0 })} month${
       Math.abs(num) === 1 ? '' : 's'
     }`
   }
@@ -320,7 +347,7 @@ export default function CalculatorPage() {
               <dl className="calculator-result__list">
                 {resultEntries.map(([key, value]) => (
                   <div key={key} className="calculator-result__row">
-                    <dt className="calculator-result__key">{key}</dt>
+                    <dt className="calculator-result__key">{resultLabel(key)}</dt>
                     <dd className="calculator-result__value">{formatResult(key, value)}</dd>
                   </div>
                 ))}

@@ -95,6 +95,19 @@
   margin-top: 0.35rem;
 }
 
+/* Decimal/unit calculator inputs don't need the browser spin buttons, which
+   collide with the unit suffix at the right edge of the control. */
+.calculator-card input[type='number']::-webkit-inner-spin-button,
+.calculator-card input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.calculator-card input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .calculator-card--result {
   display: flex;
   flex-direction: column;
