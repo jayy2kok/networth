@@ -19,6 +19,7 @@
   color: var(--color-text-secondary);
   font-size: var(--text-body-md);
   line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .calculators-section {
@@ -45,7 +46,7 @@
 
 .calculators-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 340px));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 340px));
   justify-content: center;
   gap: 1rem;
 }
