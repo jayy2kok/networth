@@ -118,14 +118,17 @@ springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, ga
 
 | Package | Contents |
 |---|---|
-| `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `CasAutoKeyController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController` |
-| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `AnalyticsEventService` (fire-and-forget Umami events), `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer) |
+| `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `CasAutoKeyController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController`, `PublicCalculatorController` (versioned + unversioned public calculator API) |
+| `calculator/` | Code-driven registry: `CalculatorDefinition` (+ `ComputeFunction`), `InputField`/`CalculatorField`, `CalculatorCategory`, `CalculatorInputs` (coercion), `CalculatorRegistry`, provider `@Configuration`s `FireCalculator`, `EmiCalculator`, `SipGrowthCalculator`, DTO records (`CalculatorSummary`, `CalculatorInfo`, `CalculatorExecution`, `CalculatorExecuteRequest`) — one config/provider per calculator |
+| `math/` | `FinancialMath` — pure, deterministic FIRE/EMI/SIP formulas shared by `CalculationService` and the public calculators (no duplicated math) |
+| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `AnalyticsEventService` (fire-and-forget Umami events), `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer), `PublicCalculatorService` (schema validation + execution), `PublicApiRateLimiter` (per-IP fixed 60 s window) |
 | `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `CasImportTokenFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
 | `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
 | `init/` | `DataSeeder` (`@Profile("dev")` only) |
 | `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
 | `model/generated/` | OpenAPI-generated POJOs (build-time) |
 | `repository/` | Spring Data MongoDB repositories |
+| `exception/` | `GlobalExceptionHandler`, plus public-API problem+json handlers `PublicCalculatorExceptionHandler` (`@RestControllerAdvice(assignableTypes = PublicCalculatorController.class)` + `HIGHEST_PRECEDENCE`), `FieldError`, and `UnknownCalculatorException`, `InvalidArgumentsException`, `CalculatorUnavailableException`, `PublicRateLimitException` |
 | `config/` | `SecurityConfig`-related CORS (`CorsConfig`), `WebConfig`, `MongoConfig`, `NewsProperties`, `AnalyticsProperties` (`app.analytics.*`; blank URL/website-id ⇒ disabled) |
 
 All controllers resolve the current user from the request attribute
@@ -212,11 +215,13 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Zerodha | `GET/PUT/DELETE /api/zerodha/credentials` (per-user encrypted API key/secret), `GET /api/zerodha/login-url`, `GET /api/zerodha/callback`, `POST /api/zerodha/sync` |
 | MCP keys | `POST/GET /api/mcp-keys`, `DELETE /api/mcp-keys/{id}` (revoke) |
 | News | `GET /api/news`, `PATCH /api/news/{id}` (pin), `POST /api/news/refresh` |
+| Public calculators | `GET /api/v1/calculators` (catalogue), `GET /api/v1/calculators/{id}` (schema/defaults/assumptions), `POST /api/v1/calculators/{id}` (execute); unversioned `/api/calculators` aliases |
 | Swagger | `/swagger-ui.html`, `/v3/api-docs` (gated by `SWAGGER_ENABLED`) |
 
 Public (no JWT) paths: `/api/health`, `/api/auth/exchange`, `/api/auth/config`, `/api/auth/demo`,
 `/api/zerodha/callback`, `/oauth2/**`, `/login/oauth2/**`,
-Swagger (dev), `/error`.
+**`/api/v1/calculators` and `/api/v1/calculators/{id}` (`GET` + `POST`, plus the unversioned
+`/api/calculators` aliases)**, Swagger (dev), `/error`.
 
 Demo-mode guards (HTTP 403, `{"error": "<message>"}` via `DemoModeException`): when the
 authenticated principal carries the `demo` JWT claim, `NewsController.refresh`,
@@ -226,7 +231,66 @@ authenticated principal carries the `demo` JWT claim, `NewsController.refresh`,
 `GET /api/zerodha/credentials` returns the fixed unconfigured status (`{configured:false}`)
 rather than touching storage. All other CRUD and read endpoints remain enabled for the demo user.
 
-### 4.4 Financial Calculations (`CalculationService`)
+### 4.4 Public Calculator Registry (Issue #35)
+
+A code-driven registry of pure, deterministic calculators exposed through an unauthenticated,
+rate-limited public API and public React pages (`/calculators`, `/calculators/:slug`).
+
+```mermaid
+flowchart LR
+    FE["React public pages /calculators*<br/>(index grouped by category,<br/>form rendered from input_schema)"] -->|"GET /api/v1/calculators<br/>GET /api/v1/calculators/{id}<br/>POST /api/v1/calculators/{id}"| Ctrl["PublicCalculatorController"]
+    Ctrl --> RL["PublicApiRateLimiter (per-IP<br/>30 req/min → 429 + Retry-After)"]
+    Ctrl --> Svc["PublicCalculatorService<br/>(validate inputs vs input_schema → compute)"]
+    Svc --> Reg["CalculatorRegistry<br/>(constructor-injected List<CalculatorDefinition>)"]
+    Reg --> F["FireCalculator @Bean"]
+    Reg --> E["EmiCalculator @Bean"]
+    Reg --> S["SipGrowthCalculator @Bean"]
+    F --> Math1["FinancialMath yearsToFire /<br/>requiredMonthlySavingsForFire"]
+    E --> Math2["FinancialMath.emi"]
+    S --> Math3["FinancialMath.sipGrowth"]
+    Ctrl --> Ex["PublicCalculatorExceptionHandler<br/>(RFC 9457 problem+json; UNKNOWN_CALCULATOR 404,<br/>INVALID_ARGUMENTS 422, CALCULATION_UNAVAILABLE 503,<br/>RATE_LIMITED 429, BAD_REQUEST 400)"]
+```
+
+- **Registry** (`CalculatorDefinition` + `@FunctionalInterface compute`): each provider is a
+  `@Configuration` class exposing a `<id>Definition()` `@Bean` (the bean name must not collide
+  with the configuration class's own bean). `CalculatorRegistry` collects them via constructor
+  injection and sorts by `category` then `id`.
+- **Input model**: `InputField(name, label, type number/currency/percent/date/select/boolean,
+  required, min, max, default, enum, unit)`; defaults are string-encoded. Coercion and range/
+  presence/enum validation live in `CalculatorInputs`/`PublicCalculatorService` → 422 with
+  per-field `errors`.
+- **Shared math**: FIRE formulas were extracted from `CalculationService` into `FinancialMath`
+  and reused by the `fire` calculator (no duplication). `emi` and `sip-growth` are new formulas
+  in `FinancialMath`, unit-tested against known vectors (₹10L @ 8.5%/20y ≈ ₹8,678/mo; ₹10k/mo
+  @ 12%/10y ≈ ₹23.2L future value).
+- **Rate limiting**: in-memory per-IP fixed one-minute window
+  (`public-api.rate-limit.enabled`, `public-api.rate-limit.max-requests-per-minute`, `public-api.rate-limit.max-tracked-ips`; env
+  `PUBLIC_API_RATE_LIMIT_ENABLED`, `PUBLIC_API_RATE_LIMIT_MAX`); the 429 response carries
+  `Retry-After` seconds. The client IP is the **right-most non-blank** `X-Forwarded-For` token
+  (nginx appends the real client address last via `$proxy_add_x_forwarded_for`), falling back to
+  `getRemoteAddr()`. Windows evict expired windows once the map exceeds `max-tracked-ips`, bounding
+  memory under abuse. `PublicApiRateLimiter` has a `Clock` test seam and a `trackedWindowCount()`
+  seam for the bound.
+- **Error contract**: RFC 9457 `application/problem+json` with stable codes `BAD_REQUEST` (also a
+  missing/empty `inputs` body via `@Valid @NotNull`), `UNKNOWN_CALCULATOR`, `INVALID_ARGUMENTS`,
+  `CALCULATION_UNAVAILABLE`, `RATE_LIMITED`, `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`. The
+  advice is scoped `@RestControllerAdvice(assignableTypes = PublicCalculatorController.class)`
+  + `Ordered.HIGHEST_PRECEDENCE` so the generic `GlobalExceptionHandler` cannot shadow it
+  (Spring resolves advice beans in `@Order` order — first matching handler wins), except 405:
+  `HttpRequestMethodNotSupportedException` is raised during handler mapping with no controller
+  selected, so the scoped advice cannot catch it — `GlobalExceptionHandler` answers calculator
+  paths with `METHOD_NOT_ALLOWED` problem+json (path-guarded) and other paths with a plain
+  405 + `Allow`.
+- **Frontend**: `PublicShell` (standalone layout, no auth dependency), `CalculatorsIndexPage`
+  (grouped by category), `CalculatorPage` (form from `input_schema` → `POST` → result +
+  assumptions; unknown slug → friendly not-found; client + server validation mapped back onto
+  the form). Routes live outside `RequireAuth`; "Calculators" appears in the sidebar and the
+  mobile More sheet.
+- **No new persistence**: the registry is code-only; `docs/ERD.md` unchanged.
+- **Phase 2 (deferred)**: 30+ catalogue, tax-rule versioning, zero-auth sandbox, public MCP
+  endpoint, CLI.
+
+### 4.5 Financial Calculations (`CalculationService`)
 
 - **Totals**: investments + assets (INR-normalized via `ExchangeRateService`, which falls back
   to the stored value when FX is unavailable) − liabilities (outstanding amounts).
@@ -266,7 +330,7 @@ flowchart LR
   close the gap, and `fireRequiredMonthlySavings` is `null` without a DOB or after retirement age;
   liabilities and FX-fallback totals may mix currencies, see [requirements.md](requirements.md) DATA-7.
 
-### 4.5 Scheduled Jobs
+### 4.6 Scheduled Jobs
 
 | Job | Schedule | Purpose |
 |---|---|---|
@@ -274,7 +338,7 @@ flowchart LR
 | `SnapshotService` | cron `0 5 0 1 * *` | Monthly auto-snapshot |
 | `NewsScheduler` | cron `0 0 8 * * *` (Asia/Kolkata) | Daily news ingestion + relevance scoring + AI analysis |
 
-### 4.6 Usage analytics (self-hosted Umami)
+### 4.7 Usage analytics (self-hosted Umami)
 
 `AnalyticsEventService` (`service/`, driven by `config/AnalyticsProperties` under
 `app.analytics.*`; **no-op when `umami-url`/`website-id` are unset**) forwards deterministic,

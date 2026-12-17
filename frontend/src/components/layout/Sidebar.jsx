@@ -34,6 +34,7 @@ const MAIN_NAV = [
   { to: '/assets', icon: 'home', label: 'Assets' },
   { to: '/liabilities', icon: 'card', label: 'Liabilities' },
   { to: '/budget', icon: 'budget', label: 'Budget' },
+  { to: '/calculators', icon: 'calculator', label: 'Calculators' },
 ]
 
 const ACCOUNT_NAV = [
@@ -87,6 +88,12 @@ const ICONS = {
     <>
       <rect x="4" y="3" width="16" height="18" rx="2" />
       <path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2" />
+    </>
+  ),
+  calculator: (
+    <>
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <path d="M8 6h8M8 10h2m4 0h2M8 14h2m4 0h2M8 18h2m4 0h2" />
     </>
   ),
   user: (

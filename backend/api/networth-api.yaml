@@ -50,6 +50,8 @@ tags:
     description: Owner-scoped read-only credentials for the standalone portfolio MCP server
   - name: News Analyzer
     description: Portfolio-relevant RSS, HTML and NSE corporate-action news with evidence-grounded AI hypotheses
+  - name: Public Calculators
+    description: Unauthenticated calculator registry and execution (Issue #35)
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Security
@@ -1348,6 +1350,187 @@ components:
           description: Zerodha Kite Connect API secret (stored encrypted, never returned).
 
   # ──────────────────────────────────────────────────────────────────────────
+  # Public Calculators (Issue #35) — registry, versioned /api/v1 namespace
+  # ──────────────────────────────────────────────────────────────────────────
+    CalculatorCategory:
+      type: string
+      description: 'Family a calculator belongs to.'
+      enum: [INVESTMENTS, GOAL_PLANNING, LOANS_EMI, RETIREMENT_SAVINGS, TAX_SALARY]
+
+    CalculatorInputField:
+      type: object
+      required: [name, type]
+      description: 'One input field of a calculator. Defaults are string-encoded; consumers coerce them by field type (number/percent for numeric types, literal booleans, date strings).'
+      properties:
+        name:
+          type: string
+          description: 'Canonical input key used in the execution request inputs object.'
+        label:
+          type: string
+          description: 'Human-readable field label for forms.'
+        type:
+          type: string
+          description: 'Input widget type.'
+          enum: [number, currency, percent, date, select, boolean]
+        required:
+          type: boolean
+          default: false
+        min:
+          type: number
+          description: 'Inclusive minimum for numeric field types.'
+        max:
+          type: number
+          description: 'Inclusive maximum for numeric field types.'
+        default:
+          type: string
+          description: 'String-encoded default value; consumers coerce by field type.'
+        enum:
+          type: array
+          description: 'Allowed values for select fields.'
+          items:
+            type: string
+        unit:
+          type: string
+          description: 'Display unit suffix (e.g. years).'
+
+    CalculatorDefinition:
+      type: object
+      required: [id, name, category, url, input_schema]
+      description: 'Public metadata for one calculator: schema, defaults and assumptions.'
+      properties:
+        id:
+          type: string
+          description: 'Calculator slug (kebab-case), used in URLs and execution requests.'
+        name:
+          type: string
+          description: 'Display name.'
+        description:
+          type: string
+          description: 'Plain-language explanation of what the calculator computes.'
+        category:
+          $ref: '#/components/schemas/CalculatorCategory'
+        url:
+          type: string
+          description: 'Canonical calculator page URL.'
+        input_schema:
+          type: array
+          description: 'Ordered input fields used to render a form.'
+          items:
+            $ref: '#/components/schemas/CalculatorInputField'
+        defaults:
+          type: object
+          description: 'Map of field name to its default value (string-encoded).'
+          additionalProperties:
+            type: string
+        assumptions:
+          type: array
+          description: 'Assumptions the calculation is based on; returned with every execution.'
+          items:
+            type: string
+
+    CalculatorCatalogueItem:
+      type: object
+      required: [id, name, category, url]
+      description: 'Summary card for one calculator on the public index.'
+      properties:
+        id:
+          type: string
+          description: 'Calculator slug (kebab-case).'
+        name:
+          type: string
+          description: 'Display name.'
+        description:
+          type: string
+          description: 'Plain-language summary.'
+        category:
+          $ref: '#/components/schemas/CalculatorCategory'
+        url:
+          type: string
+          description: 'Canonical calculator page URL.'
+
+    CalculatorCatalogueResponse:
+      type: object
+      required: [calculators]
+      description: 'The full public catalogue, sorted by category then id.'
+      properties:
+        calculators:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalculatorCatalogueItem'
+
+    CalculatorExecuteRequest:
+      type: object
+      required: [inputs]
+      description: 'Inputs to a calculator execution, keyed by the calculator input_schema field names.'
+      properties:
+        inputs:
+          type: object
+          description: 'Field name to value map; values follow schema field types (numbers for number/currency/percent, booleans, strings for date/select).'
+          additionalProperties: true
+
+    CalculatorResult:
+      type: object
+      required: [calculator_id, name, inputs, result, assumptions, calculator_url]
+      description: 'Successful calculator execution: validated inputs, computed result and the assumptions used.'
+      properties:
+        calculator_id:
+          type: string
+          description: 'Calculator slug that was executed.'
+        name:
+          type: string
+          description: 'Calculator display name.'
+        inputs:
+          type: object
+          description: 'Echo of the validated inputs with defaults applied.'
+          additionalProperties: true
+        result:
+          type: object
+          description: 'Computed outputs keyed by output name (INR-consistent money values, unformatted numbers).'
+          additionalProperties: true
+        assumptions:
+          type: array
+          items:
+            type: string
+        calculator_url:
+          type: string
+          description: 'Canonical page for this calculator.'
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail, code]
+      description: 'RFC 9457 application/problem+json error body with a stable machine-readable code.'
+      properties:
+        type:
+          type: string
+          description: 'URI identifying the problem type.'
+        title:
+          type: string
+          description: 'Short, human-readable title (maps to the HTTP status).'
+        status:
+          type: integer
+          format: int32
+          description: 'HTTP status code.'
+        detail:
+          type: string
+          description: 'Human-readable explanation.'
+        instance:
+          type: string
+          description: 'Request path that produced the error.'
+        code:
+          type: string
+          description: 'Stable error code: BAD_REQUEST, UNKNOWN_CALCULATOR, INVALID_ARGUMENTS, CALCULATION_UNAVAILABLE, RATE_LIMITED, METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE, INTERNAL_ERROR.'
+        errors:
+          type: array
+          description: 'Per-field validation errors (present only for INVALID_ARGUMENTS).'
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+  # ──────────────────────────────────────────────────────────────────────────
   # Reusable Responses
   # ──────────────────────────────────────────────────────────────────────────
   responses:
@@ -1380,10 +1563,223 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
 
+    ProblemDetail:
+      description: 'RFC 9457 application/problem+json error with a stable code'
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    NotFoundProblem:
+      description: 'Unknown calculator (RFC 9457 problem+json)'
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    BadRequestProblem:
+      description: 'Malformed request (RFC 9457 problem+json)'
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    InvalidArguments:
+      description: 'Schema validation failure (RFC 9457 problem+json with per-field errors)'
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    RateLimited:
+      description: 'Public-tier rate limit exceeded; wait Retry-After seconds'
+      headers:
+        Retry-After:
+          description: 'Seconds to wait before the next request is allowed'
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
+    CalculationUnavailable:
+      description: 'Calculator execution could not be completed (RFC 9457 problem+json)'
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Paths
 # ──────────────────────────────────────────────────────────────────────────────
 paths:
+  # ────────────────────────────────────────────────────────────────────────────
+  # Public Calculators (Issue #35) — unauthenticated, versioned /api/v1 namespace
+  # ────────────────────────────────────────────────────────────────────────────
+  /api/v1/calculators:
+    get:
+      tags: [Public Calculators]
+      operationId: listCalculators
+      summary: List all public calculators sorted by category then id
+      description: |
+        Unauthenticated catalogue of every calculator in the public registry,
+        sorted by category then id. Powers the public /calculators index page.
+      security: []
+      responses:
+        "200":
+          description: Calculator catalogue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorCatalogueResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/v1/calculators/{id}:
+    get:
+      tags: [Public Calculators]
+      operationId: getCalculator
+      summary: Get one calculator's schema, defaults and assumptions
+      description: |
+        Returns the input schema, defaults and assumptions for one calculator.
+        Unknown ids return 404 with an RFC 9457 problem+json body.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Calculator slug, e.g. fire.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Calculator definition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorDefinition"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Public Calculators]
+      operationId: executeCalculator
+      summary: Execute a calculator with the given inputs
+      description: |
+        Validates inputs against the calculator's input_schema and returns the
+        computed result plus the assumptions used. Invalid inputs return 422
+        with per-field errors; unknown ids return 404.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Calculator slug, e.g. emi.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalculatorExecuteRequest"
+      responses:
+        "200":
+          description: Calculator result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorResult"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/InvalidArguments"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/CalculationUnavailable"
+
+  # Unversioned aliases (PUB-7): maintained for convenience; /api/v1 is canonical.
+  /api/calculators:
+    get:
+      tags: [Public Calculators]
+      operationId: listCalculatorsAlias
+      summary: List all public calculators (unversioned alias of /api/v1/calculators)
+      security: []
+      responses:
+        "200":
+          description: Calculator catalogue
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorCatalogueResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  /api/calculators/{id}:
+    get:
+      tags: [Public Calculators]
+      operationId: getCalculatorAlias
+      summary: Get one calculator definition (unversioned alias)
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Calculator slug, e.g. fire.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Calculator definition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorDefinition"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      tags: [Public Calculators]
+      operationId: executeCalculatorAlias
+      summary: Execute a calculator (unversioned alias)
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Calculator slug, e.g. emi.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalculatorExecuteRequest"
+      responses:
+        "200":
+          description: Calculator result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalculatorResult"
+        "400":
+          $ref: "#/components/responses/BadRequestProblem"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "422":
+          $ref: "#/components/responses/InvalidArguments"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/CalculationUnavailable"
+
   /api/news:
     get:
       tags: [News Analyzer]

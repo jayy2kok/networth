@@ -1,0 +1,125 @@
+/* Public calculator index (Issue #35). Reuses app tokens via data-theme. */
+
+.calculators-hero {
+  margin-bottom: 1.75rem;
+}
+
+.calculators-hero__title {
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin: 0 0 0.4rem;
+  letter-spacing: -0.02em;
+}
+
+.calculators-hero__sub {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-md);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.calculators-section {
+  margin-bottom: 1.75rem;
+}
+
+.calculators-section__head {
+  margin-bottom: 0.75rem;
+}
+
+.calculators-section__title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0 0 0.15rem;
+}
+
+.calculators-section__blurb {
+  margin: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.calculators-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 340px));
+  justify-content: center;
+  gap: 1rem;
+}
+
+.calculators-grid--loading {
+  align-items: start;
+}
+
+.calculator-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1.1rem 1.15rem;
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  text-decoration: none;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+
+.calculator-card:hover,
+.calculator-card:focus-visible {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-popover);
+  outline: none;
+}
+
+.calculator-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.calculator-card__category {
+  align-self: flex-start;
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.calculator-card__name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.calculator-card__chevron {
+  color: var(--color-text-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.calculator-card:hover .calculator-card__chevron {
+  transform: translateX(2px);
+  color: var(--color-text-secondary);
+}
+
+.calculator-card__desc {
+  margin: 0;
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+
+.calculator-card__skeleton-title {
+  width: 55%;
+}

@@ -1,5 +1,6 @@
 package com.networth.service;
 
+import com.networth.math.FinancialMath;
 import com.networth.model.DashboardSummary;
 import com.networth.model.document.FinancialProfileDocument;
 import com.networth.model.document.UserDocument;
@@ -150,11 +151,15 @@ public class CalculationService {
             : 0.06;
 
     final Double yearsToFire =
-        computeYearsToFire(
+        FinancialMath.yearsToFire(
             fireAmount, netWorth, currentMonthlyNetSavings, expectedReturn, inflation);
     final Double fireRequiredMonthlySavings =
-        computeRequiredMonthlySavingsForFire(
-            fireAmount, netWorth, retirementMonthsLeft, expectedReturn, inflation);
+        FinancialMath.requiredMonthlySavingsForFire(
+            fireAmount,
+            netWorth,
+            retirementMonthsLeft != null ? retirementMonthsLeft : 0,
+            expectedReturn,
+            inflation);
     final Double fireMonthlySavingsSurplus =
         fireRequiredMonthlySavings != null
             ? currentMonthlyNetSavings - fireRequiredMonthlySavings
@@ -295,84 +300,5 @@ public class CalculationService {
       case "WEEKLY" -> 52;
       default -> 12;
     };
-  }
-
-  /**
-   * Coast-aware TVM: solves W0·(1+r)^n + PMT·((1+r)^n − 1)/r = F for n (months) and returns n/12,
-   * compounding current netWorth at the real monthly rate with current monthly net savings. Null
-   * when inputs are missing, FIRE is unreachable, or the trajectory moves away from the target.
-   */
-  private static Double computeYearsToFire(
-      double fireAmount,
-      double netWorth,
-      double monthlyPmt,
-      double annualReturn,
-      double annualInflation) {
-    if (fireAmount <= 0) {
-      return null; // no FIRE expenses configured
-    }
-    if (netWorth >= fireAmount) {
-      return 0.0; // already at FIRE
-    }
-    double realMonthly = realMonthlyRate(annualReturn, annualInflation);
-    if (Math.abs(realMonthly) < 1e-12) {
-      if (monthlyPmt <= 0) {
-        return null; // no savings, can't project at zero real return
-      }
-      return (fireAmount - netWorth) / monthlyPmt / 12.0;
-    }
-    double numerator = fireAmount * realMonthly + monthlyPmt;
-    double denominator = netWorth * realMonthly + monthlyPmt;
-    if (numerator <= 0 || denominator <= 0) {
-      return null; // infeasible inputs (spending exceeds income, or sign reversal)
-    }
-    double ratio = numerator / denominator;
-    if (realMonthly > 0 && ratio <= 1) {
-      return null; // moving away from the FIRE target
-    }
-    if (realMonthly < 0 && (ratio <= 0 || ratio >= 1)) {
-      return null; // negative real return with insufficient pace
-    }
-    double months = Math.log(ratio) / Math.log(1 + realMonthly);
-    return months / 12.0;
-  }
-
-  /**
-   * Coast-aware TVM: solves for the monthly net savings required to reach fireAmount by
-   * retirementMonthsLeft, assuming current netWorth compounds at the real monthly rate. Returns 0.0
-   * when FIRE or Coast FIRE is already achieved; null when fireAmount <= 0, DOB is unset, or
-   * retirement age has passed with netWorth < fireAmount.
-   */
-  private static Double computeRequiredMonthlySavingsForFire(
-      double fireAmount,
-      double netWorth,
-      Integer retirementMonthsLeft,
-      double annualReturn,
-      double annualInflation) {
-    if (fireAmount <= 0) {
-      return null; // no FIRE expenses configured
-    }
-    if (netWorth >= fireAmount) {
-      return 0.0; // FIRE already achieved
-    }
-    if (retirementMonthsLeft == null || retirementMonthsLeft <= 0) {
-      return null; // DOB missing or retirement age passed
-    }
-    double realMonthly = realMonthlyRate(annualReturn, annualInflation);
-    double remainingGap = fireAmount - netWorth * Math.pow(1 + realMonthly, retirementMonthsLeft);
-    if (remainingGap <= 0) {
-      return 0.0; // Coast FIRE achieved — netWorth alone reaches the target
-    }
-    if (Math.abs(realMonthly) < 1e-12) {
-      return remainingGap / retirementMonthsLeft;
-    }
-    return (remainingGap * realMonthly)
-        / (Math.pow(1 + realMonthly, retirementMonthsLeft) - 1.0);
-  }
-
-  /** Real monthly rate ((1 + r)/(1 + i))^(1/12) − 1 from annual nominal return and inflation. */
-  private static double realMonthlyRate(double annualReturn, double annualInflation) {
-    double realAnnual = (1 + annualReturn) / (1 + annualInflation) - 1;
-    return Math.pow(1 + realAnnual, 1.0 / 12) - 1;
   }
 }

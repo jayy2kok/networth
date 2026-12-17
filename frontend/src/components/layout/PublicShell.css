@@ -1,0 +1,102 @@
+/* Standalone public shell for the calculator registry (Issue #35).
+ * No authenticated shell here — a guest visiting /calculators must never be
+ * bounced to /login. Background + cards use the same tokens as the app so
+ * light/dark come along from data-theme for free. */
+
+.public-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-canvas);
+}
+
+.public-shell__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1.25rem;
+  background: var(--color-surface-card);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.public-shell__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.public-shell__mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-md);
+  background: var(--color-positive);
+  color: var(--color-on-positive);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.public-shell__brand-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+}
+
+.public-shell__brand-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--color-border-strong);
+  flex-shrink: 0;
+}
+
+.public-shell__brand-context {
+  font-size: var(--text-body-md);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.public-shell__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.public-shell__body {
+  flex: 1;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+@media (max-width: 560px) {
+  .public-shell__bar {
+    padding: 0.75rem 1rem;
+  }
+  .public-shell__body {
+    padding: 1.25rem 1rem 2.5rem;
+  }
+  .public-shell__brand-name {
+    display: none;
+  }
+  .public-shell__brand-divider {
+    display: none;
+  }
+  .public-shell__brand-context {
+    font-size: var(--text-body-md);
+  }
+}

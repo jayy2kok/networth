@@ -14,6 +14,8 @@ import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
+import CalculatorsIndexPage from './pages/CalculatorsIndexPage'
+import CalculatorPage from './pages/CalculatorPage'
 
 function RequireAuth({ children }) {
   const { loading, isAuthenticated } = useAuth()
@@ -53,6 +55,10 @@ function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+        {/* Public calculator registry (Issue #35, PUB-4) — no login required. */}
+        <Route path="/calculators" element={<CalculatorsIndexPage />} />
+        <Route path="/calculators/:slug" element={<CalculatorPage />} />
 
         <Route
           element={

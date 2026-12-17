@@ -31,6 +31,8 @@ public class SecurityConfig {
     "/api/auth/demo",
     "/api/auth/exchange",
     "/api/zerodha/callback",
+    "/api/v1/calculators/**",
+    "/api/calculators/**",
     "/oauth2/**",
     "/login/oauth2/**",
     "/swagger-ui.html",

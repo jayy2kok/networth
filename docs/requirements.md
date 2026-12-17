@@ -106,6 +106,28 @@ and automated portfolio-news monitoring.
 | ANA-4 | Demo/private exclusion: the public demo account (login, imports, sync) and demo frontend sessions produce **no** analytics events. | ✅ |
 | ANA-5 | Frontend tracker (`VITE_UMAMI_URL`/`VITE_UMAMI_WEBSITE_ID` gated) adds page-view/visitor context for authenticated real users only. | ✅ |
 
+### 2.10 Public Calculators
+
+Seed calculators for `fire`, `emi` and `sip-growth` behind a versioned, unauthenticated API
+plus a public web surface. FIRE maths is shared with the dashboard via `FinancialMath` — no
+duplicated formulas; `emi`/`sip-growth` are genuinely new, unit-tested formulas.
+
+| ID | Requirement | Status |
+|---|---|---|
+| PUB-1 | Code-driven calculator registry: `{id, displayName, category, description, inputSchema, assumptions, compute}` as a single config/provider per calculator (`CalculatorDefinition` + `@Configuration` bean providers), pure and deterministic. | ✅ |
+| PUB-2 | Seed calculators `fire` (25× corpus + Coast-aware years), `emi` (amortised monthly payment) and `sip-growth` (step-up monthly SIP future value). FIRE maths extracted from `CalculationService` into `FinancialMath` without duplicating formulas. | ✅ |
+| PUB-3 | Contract-first public API in `backend/api/networth-api.yaml`: `GET /api/v1/calculators`, `GET /api/v1/calculators/{id}`, `POST /api/v1/calculators/{id}` — unauthenticated (`security: []`), responses carry `inputs`, `result`, `assumptions` and `calculator_url`. | ✅ |
+| PUB-4 | Dynamic public calculator page `/calculators/:slug` (form rendered from `input_schema` → POST → result + assumptions) and `/calculators` index grouped by category — public, no login, light/dark via the existing tokens, mobile-first, loading/error states, unknown slug → friendly not-found. | ✅ (E2E verified) |
+| PUB-5 | Navigation entry "Calculators" in the sidebar and mobile More sheet. | ✅ |
+| PUB-6 | RFC 9457 `application/problem+json` errors with stable codes `BAD_REQUEST` (also for a missing/empty `inputs` body), `UNKNOWN_CALCULATOR`, `INVALID_ARGUMENTS` (with per-field `errors`), `CALCULATION_UNAVAILABLE`, `RATE_LIMITED`, `METHOD_NOT_ALLOWED` (405), `UNSUPPORTED_MEDIA_TYPE` (415); `Retry-After` on 429. | ✅ |
+| PUB-7 | Unversioned `/api/calculators` aliases maintained for convenience; `/api/v1` is canonical. | ✅ |
+| PUB-8 | Per-IP rate limiting (default 30 req/min per the `public-api.rate-limit.*` env), returning 429 with `Retry-After` when exceeded; trusted **right-most** `X-Forwarded-For` token (nginx appends the real client IP last), bounded in-memory map that evicts expired one-minute windows beyond `max-tracked-ips`; test seams (injected `Clock`, `reset()`, `trackedWindowCount()`). | ✅ |
+| PUB-9 | Input validation per `input_schema`: required checks, numeric range (min/max), enum membership for `select`, boolean coercion, ISO `date` — 422 with per-field errors. | ✅ |
+| PUB-10 | Compute edge cases unit-tested: zero/negative inputs, 1-month horizon, 0 interest rate, unreachable FIRE, already-at-FIRE returns 0 years, NaN/±Infinity rejected (422 per-field "must be a finite number"), fractional years/tenure round to whole months. | ✅ |
+| PUB-11 | No new MongoDB collections — the registry is code-driven; `docs/ERD.md` unchanged. | ✅ |
+| PUB-12 | Security: public paths permitAll (`/api/**/calculators/**`), Swagger documents the public surface, rate limit protects unauthenticated abuse. | ✅ |
+| PUB-13 | Phase 2 (catalogue expansion 30+, tax rule versioning, zero-auth sandbox, public MCP endpoint, CLI) is explicitly deferred — documented, not implemented. | ⏸ deferred |
+
 ## 3. Non-Functional Requirements
 
 | ID | Requirement | Status |
