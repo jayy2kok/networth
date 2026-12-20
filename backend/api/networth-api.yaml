@@ -294,6 +294,12 @@ components:
           description: Financial savings goals (Goal module, Issue #34). Derived metrics are computed on read and never persisted.
           items:
             $ref: "#/components/schemas/GoalEntry"
+        autoAssignGoals:
+          type: boolean
+          default: true
+          description: >-
+            Whether the auto-assign maturity waterfall spills unallocated investments into goals
+            by nearest target date (Issue #37). Legacy profiles without the field default to true.
         updatedAt:
           type: string
           format: date-time
@@ -647,6 +653,74 @@ components:
       type: string
       description: 'Derived progress status of a goal. Never persisted — recomputed on every read.'
       enum: [ON_TRACK, BEHIND, COMPLETED]
+    GoalFundingMode:
+      type: string
+      description: >-
+        How a goal's effective current value was derived (Issue #37). MANUAL_LINKS when funded
+        exclusively by explicit allocations[] links, AUTO_ASSIGNED when funded exclusively by the
+        auto-assign maturity waterfall, MIXED when both contributed, and MANUAL_FALLBACK when
+        auto-assign is off and no manual links exist (the goal then reads its tracked current value).
+      enum: [MANUAL_LINKS, AUTO_ASSIGNED, MIXED, MANUAL_FALLBACK]
+    GoalAllocation:
+      type: object
+      description: >-
+        A manual percentage link pinning one of the owner's investments/assets to a goal. Validated
+        on goal create/update by the server (Issue #37).
+      required: [assetType, assetId, allocationPct]
+      properties:
+        assetType:
+          type: string
+          enum: [INVESTMENT, ASSET]
+          description: Which collection the assetId refers to.
+        assetId:
+          type: string
+          description: InvestmentEntry.id or AssetEntry.id owned by the same user.
+        allocationPct:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 100
+          description: >-
+            Percentage of the asset's current INR value attributed to the goal
+            (0 < pct <= 100).
+    GoalAllocationItem:
+      type: object
+      description: One resolved allocation on a goal summary item, computed at read time.
+      properties:
+        assetType:
+          type: string
+          enum: [INVESTMENT, ASSET]
+        assetId:
+          type: string
+        name:
+          type: string
+          description: Display name of the linked investment or asset.
+        allocationMode:
+          type: string
+          enum: [MANUAL, AUTO]
+          description: MANUAL for an explicit goal link, AUTO for a Pass-2 waterfall slice.
+        allocationPct:
+          type: number
+          format: double
+          description: Percentage of the asset's current INR value attributed to this allocation.
+        allocatedAmountInr:
+          type: number
+          format: double
+          description: INR value drawn from the asset into the goal by this allocation.
+        assetCurrentValueInr:
+          type: number
+          format: double
+          description: The asset's current INR value at allocation time.
+    GoalSettingsRequest:
+      type: object
+      description: Request body for PUT /api/profile/goals/settings (Issue #37).
+      required: [autoAssignGoals]
+      properties:
+        autoAssignGoals:
+          type: boolean
+          description: >-
+            When true, unallocated investments are auto-assigned to goals by nearest target date
+            (maturity waterfall). Manual links are never replaced by the toggle.
     GoalEntry:
       type: object
       description: >-
@@ -710,6 +784,14 @@ components:
           type: string
           maxLength: 500
           description: Optional notes (trimmed).
+        allocations:
+          type: array
+          description: >-
+            Optional manual percentage links pinning the owner's investments/assets to this goal.
+            Validated on create/update (assetId must exist, 0 < allocationPct <= 100, and the
+            cross-goal total per asset never exceeds 100%). Defaults to [].
+          items:
+            $ref: "#/components/schemas/GoalAllocation"
         createdAt:
           type: string
           format: date-time
@@ -723,7 +805,7 @@ components:
       description: >-
         Create/update payload for one savings goal. Server-generated fields (id, INR values,
         createdAt, updatedAt) are ignored on input. Defaults: category CUSTOM, currency the user
-        profile currency (INR fallback), currentValue 0.0.
+        profile currency (INR fallback), currentValue 0.0, allocations [].
       required: [name, targetAmount, targetDate]
       properties:
         name:
@@ -757,6 +839,13 @@ components:
           type: string
           maxLength: 500
           example: "Six months of essential expenses plus loan EMIs"
+        allocations:
+          type: array
+          description: >-
+            Optional manual percentage links pinning the owner's investments/assets to this goal.
+            Validated on create/update (Issue #37). Defaults to [].
+          items:
+            $ref: "#/components/schemas/GoalAllocation"
     GoalSummaryItem:
       type: object
       description: One goal with its derived progress metrics computed at read time.
@@ -807,6 +896,30 @@ components:
           type: number
           format: double
           example: 750000
+        manualAllocatedInr:
+          type: number
+          format: double
+          description: INR value pinned to this goal by explicit manual allocations[] links (Issue #37).
+          example: 450000
+        autoAllocatedInr:
+          type: number
+          format: double
+          description: INR value spilled into this goal by the auto-assign maturity waterfall (Issue #37).
+          example: 300000
+        effectiveCurrentInr:
+          type: number
+          format: double
+          description: >-
+            Effective INR corpus backing this goal: manual + auto when allocated, else the tracked
+            current value in INR (MANUAL_FALLBACK).
+          example: 750000
+        fundingMode:
+          $ref: "#/components/schemas/GoalFundingMode"
+        allocations:
+          type: array
+          description: Resolved manual links (first) and auto-assigned slices; empty when none.
+          items:
+            $ref: "#/components/schemas/GoalAllocationItem"
         fundedPct:
           type: number
           format: double
@@ -856,6 +969,18 @@ components:
           type: number
           format: double
           example: 2602000
+        autoAssignGoals:
+          type: boolean
+          example: true
+          description: >-
+            Resolved auto-assign flag for the profile (legacy documents without the field read as
+            true).
+        unallocatedInvestmentsInr:
+          type: number
+          format: double
+          example: 0
+          description: >-
+            Investment INR value left unallocated after manual links and the auto-assign waterfall.
         items:
           type: array
           items:
@@ -2990,6 +3115,34 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  # ── Goal Settings (Issue #37) ───────────────────────────────────────────
+  /api/profile/goals/settings:
+    put:
+      tags: [Goals]
+      operationId: updateGoalSettings
+      summary: Update goal auto-assign settings
+      description: |
+        Toggles whether the auto-assign maturity waterfall spills unallocated investments into
+        goals by nearest target date. Manual links are never replaced by the toggle. Returns the
+        updated financial profile.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalSettingsRequest"
+      responses:
+        "200":
+          description: Updated financial profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancialProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   # ── Dashboard ────────────────────────────────────────────────────────────
   /api/dashboard/summary:

@@ -1,5 +1,6 @@
 package com.networth.controller;
 
+import com.networth.model.GoalSettingsRequest;
 import com.networth.model.document.AssetEntry;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
@@ -205,6 +206,18 @@ public class ProfileController {
   public ResponseEntity<Void> deleteGoal(HttpServletRequest req, @PathVariable String id) {
     profileService.deleteGoal(uid(req), id);
     return ResponseEntity.noContent().build();
+  }
+
+  /** Updates the profile-level goal auto-assign toggle (Issue #37). */
+  @PutMapping("/goals/settings")
+  @Operation(operationId = "updateGoalSettings", summary = "Update goal settings")
+  public ResponseEntity<FinancialProfileDocument> updateGoalSettings(
+      HttpServletRequest req, @RequestBody GoalSettingsRequest body) {
+    // A literal JSON `null` body deserializes to `body == null`; funnel it to
+    // updateGoalSettings' IllegalArgumentException → HTTP 400 instead of NPE → 500.
+    return ResponseEntity.ok(
+        profileService.updateGoalSettings(
+            uid(req), body != null ? body.getAutoAssignGoals() : null));
   }
 
   /** Maps goal validation failures to HTTP 400 {@code {"error": "..."}}. */

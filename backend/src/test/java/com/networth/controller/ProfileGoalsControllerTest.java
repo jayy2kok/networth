@@ -58,6 +58,9 @@ class ProfileGoalsControllerTest {
     mockMvc.perform(post("/api/profile/goals")).andExpect(status().isUnauthorized());
     mockMvc.perform(put("/api/profile/goals/any-id")).andExpect(status().isUnauthorized());
     mockMvc.perform(delete("/api/profile/goals/any-id")).andExpect(status().isUnauthorized());
+    mockMvc
+        .perform(put("/api/profile/goals/settings"))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
@@ -288,12 +291,24 @@ class ProfileGoalsControllerTest {
             .getContentAsString();
     String goalId = JsonPath.read(created, "$.goals[0].id");
 
+    // With no investments and auto-assign on, effective corpus is 0. Turn the toggle off so the
+    // summary reads the goal's tracked current value (scenario: goal-only tracking).
+    mockMvc
+        .perform(
+            put("/api/profile/goals/settings")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"autoAssignGoals\":false}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.autoAssignGoals").value(false));
+
     // GET /api/profile includes the goal.
     mockMvc
         .perform(get("/api/profile").header(HttpHeaders.AUTHORIZATION, authorization))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.goals.length()").value(1))
-        .andExpect(jsonPath("$.goals[0].id").value(goalId));
+        .andExpect(jsonPath("$.goals[0].id").value(goalId))
+        .andExpect(jsonPath("$.autoAssignGoals").value(false));
 
     // GET /api/dashboard/summary aggregates the goal.
     mockMvc
@@ -421,6 +436,248 @@ class ProfileGoalsControllerTest {
             delete("/api/profile/goals/any-id")
                 .header(HttpHeaders.AUTHORIZATION, otherAuthorization))
         .andExpect(status().isNotFound());
+  }
+
+  /** The goal-settings toggle persists across the profile and a null value is rejected. */
+  @Test
+  void goalSettingsTogglePersistsAndNullIsRejected() throws Exception {
+    String authorization = authorization(saveUser("google-goals-settings", "settings@example.com"));
+
+    // Default is on (legacy behavior); toggle off persists.
+    mockMvc
+        .perform(
+            put("/api/profile/goals/settings")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"autoAssignGoals\":false}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.autoAssignGoals").value(false));
+    mockMvc
+        .perform(get("/api/profile").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.autoAssignGoals").value(false));
+
+    // Toggle back on.
+    mockMvc
+        .perform(
+            put("/api/profile/goals/settings")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"autoAssignGoals\":true}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.autoAssignGoals").value(true));
+
+    // A null value is rejected so the endpoint can never silently reset the flag.
+    mockMvc
+        .perform(
+            put("/api/profile/goals/settings")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"autoAssignGoals\":null}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("autoAssignGoals must not be null"));
+  }
+
+  /**
+   * A literal JSON {@code null} request body maps to a 400 (Malformed request body), never an
+   * NPE → 500.
+   */
+  @Test
+  void goalSettingsRejectsLiteralNullBodyWith400() throws Exception {
+    String authorization =
+        authorization(saveUser("google-goals-nullbody", "nullbody@example.com"));
+
+    mockMvc
+        .perform(
+            put("/api/profile/goals/settings")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("null"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Malformed request body"));
+  }
+
+  /** Goal allocations are validated on create: unknown asset, bad pct, duplicate, and cap. */
+  @Test
+  void goalAllocationsRejectUnknownAssetBadPctDuplicatesAndOverCap() throws Exception {
+    String authorization = authorization(saveUser("google-goals-alloc", "alloc@example.com"));
+    String investmentId = createInvestment(authorization);
+
+    // Unknown asset id.
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    goalWithAllocation(
+                        100000, 24, "INVESTMENT", "no-such-id", 50.0)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("Unknown INVESTMENT: no-such-id"));
+
+    // Invalid assetType.
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    goalWithAllocation(
+                        100000, 24, "BROKERAGE", investmentId, 50.0)))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("assetType must be INVESTMENT or ASSET"));
+
+    // Out-of-range allocationPct (0 and 101).
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 24, "INVESTMENT", investmentId, 0.0)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.error")
+                .value("allocationPct must be a finite number greater than 0 and at most 100"));
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 24, "INVESTMENT", investmentId, 101.0)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.error")
+                .value("allocationPct must be a finite number greater than 0 and at most 100"));
+
+    // Duplicate (assetType, assetId) within one goal.
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"G\",\"category\":\"CUSTOM\",\"targetAmount\":100000,"
+                        + "\"targetDate\":\""
+                        + futureDate(24)
+                        + "\",\"allocations\":[{\"assetType\":\"INVESTMENT\",\"assetId\":\""
+                        + investmentId
+                        + "\",\"allocationPct\":30},{\"assetType\":\"INVESTMENT\",\"assetId\":\""
+                        + investmentId
+                        + "\",\"allocationPct\":40}]}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.error")
+                .value("Duplicate allocation for INVESTMENT '" + investmentId + "'"));
+
+    // Cross-goal cap: 60% on one goal leaves only 40%; a second goal asking 50% is rejected.
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 24, "INVESTMENT", investmentId, 60.0)))
+        .andExpect(status().isCreated());
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 36, "INVESTMENT", investmentId, 50.0)))
+        .andExpect(status().isBadRequest())
+        .andExpect(
+            jsonPath("$.error")
+                .value(
+                    "Allocation for INVESTMENT 'Liquid Fund' exceeds the 100% cap; "
+                        + "only 40.0% remains"));
+
+    // A valid allocation on an existing investment is accepted and reflected on the profile.
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 48, "INVESTMENT", investmentId, 40.0)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.goals[1].allocations[0].assetId").value(investmentId))
+        .andExpect(jsonPath("$.goals[1].allocations[0].allocationPct").value(40.0));
+  }
+
+  /** A null element inside {@code allocations[]} resolves to a 400, never a server-side NPE. */
+  @Test
+  void goalRejectsNullAllocationEntryWith400() throws Exception {
+    String authorization =
+        authorization(saveUser("google-goals-nullalloc", "nullalloc@example.com"));
+
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"name\":\"G\",\"targetAmount\":100000,\"targetDate\":\""
+                        + futureDate(24)
+                        + "\",\"allocations\":[null]}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").value("allocation entry must not be null"));
+  }
+
+  /** Deleting a linked investment prunes the goal allocation that pinned it. */
+  @Test
+  void deletingLinkedInvestmentPrunesGoalAllocation() throws Exception {
+    String authorization =
+        authorization(saveUser("google-goals-prune", "prune@example.com"));
+    String investmentId = createInvestment(authorization);
+    mockMvc
+        .perform(
+            post("/api/profile/goals")
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(goalWithAllocation(100000, 24, "INVESTMENT", investmentId, 50.0)))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath("$.goals[0].allocations.length()").value(1));
+
+    mockMvc
+        .perform(
+            delete("/api/profile/investments/" + investmentId)
+                .header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk());
+    mockMvc
+        .perform(get("/api/profile").header(HttpHeaders.AUTHORIZATION, authorization))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.goals[0].allocations.length()").value(0));
+  }
+
+  /** Creates a liquid investment and returns its server-generated id. */
+  private String createInvestment(String authorization) throws Exception {
+    String created =
+        mockMvc
+            .perform(
+                post("/api/profile/investments")
+                    .header(HttpHeaders.AUTHORIZATION, authorization)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        "{\"name\":\"Liquid Fund\",\"investmentType\":\"CASH_EQUIVALENT\","
+                            + "\"currentValue\":200000,\"currency\":\"INR\"}"))
+            .andExpect(status().isCreated())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    return JsonPath.read(created, "$.investments[0].id");
+  }
+
+  private String goalWithAllocation(
+      double target, int monthsAhead, String assetType, String assetId, double pct) {
+    return "{\"name\":\"G\",\"category\":\"CUSTOM\",\"targetAmount\":"
+        + target
+        + ",\"targetDate\":\""
+        + futureDate(monthsAhead)
+        + "\",\"allocations\":[{\"assetType\":\""
+        + assetType
+        + "\",\"assetId\":\""
+        + assetId
+        + "\",\"allocationPct\":"
+        + pct
+        + "}]}";
   }
 
   private String validGoalJson(double target, double current, int monthsAhead) {

@@ -4,6 +4,7 @@ import com.networth.exception.ResourceNotFoundException;
 import com.networth.model.document.AssetEntry;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalAllocation;
 import com.networth.model.document.GoalEntry;
 import com.networth.model.document.IncomeEntry;
 import com.networth.model.document.InvestmentEntry;
@@ -14,7 +15,11 @@ import com.networth.repository.UserRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -87,10 +92,11 @@ public class ProfileService {
     throw new ResourceNotFoundException("Investment not found: " + id);
   }
 
-  /** Deletes an investment by id. */
+  /** Deletes an investment by id, pruning any goal allocations that reference it (Issue #37). */
   public FinancialProfileDocument deleteInvestment(String userId, String id) {
     FinancialProfileDocument p = getOrCreate(userId);
     p.getInvestments().removeIf(inv -> id.equals(inv.getId()));
+    pruneAllocations(p, "INVESTMENT", id);
     return profileRepository.save(p);
   }
 
@@ -131,11 +137,27 @@ public class ProfileService {
     throw new ResourceNotFoundException("Asset not found: " + id);
   }
 
-  /** Deletes an asset by id. */
+  /** Deletes an asset by id, pruning any goal allocations that reference it (Issue #37). */
   public FinancialProfileDocument deleteAsset(String userId, String id) {
     FinancialProfileDocument p = getOrCreate(userId);
     p.getAssets().removeIf(a -> id.equals(a.getId()));
+    pruneAllocations(p, "ASSET", id);
     return profileRepository.save(p);
+  }
+
+  /** Removes every goal allocation that pins the given (assetType, assetId) to a goal. */
+  private void pruneAllocations(
+      FinancialProfileDocument p, String assetType, String assetId) {
+    if (p.getGoals() == null) {
+      return;
+    }
+    for (GoalEntry goal : p.getGoals()) {
+      if (goal.getAllocations() != null) {
+        goal.getAllocations()
+            .removeIf(
+                a -> assetType.equals(a.getAssetType()) && assetId.equals(a.getAssetId()));
+      }
+    }
   }
 
   private void enrichAsset(AssetEntry asset) {
@@ -281,15 +303,16 @@ public class ProfileService {
   /**
    * Adds a goal to the user's profile after normalizing defaults and validating every field. The
    * currency defaults to the user's profile currency (INR fallback), the category to CUSTOM, and
-   * the current value to 0.0. INR-normalized values are computed via {@code fxService}.
+   * the current value to 0.0. INR-normalized values are computed via {@code fxService}; explicit
+   * {@code allocations[]} are validated against the profile's investments/assets (Issue #37).
    */
   public FinancialProfileDocument addGoal(String userId, GoalEntry goal) {
     goal.setId(UUID.randomUUID().toString());
-    normalizeAndValidateGoal(userId, goal);
+    FinancialProfileDocument p = getOrCreate(userId);
+    normalizeAndValidateGoal(userId, goal, p);
     goal.setCreatedAt(Instant.now());
     goal.setUpdatedAt(Instant.now());
     enrichGoal(goal);
-    FinancialProfileDocument p = getOrCreate(userId);
     // Legacy documents may carry "goals": null — initialise so the add never NPEs.
     if (p.getGoals() == null) {
       p.setGoals(new ArrayList<>());
@@ -305,8 +328,8 @@ public class ProfileService {
     if (list != null) {
       for (int i = 0; i < list.size(); i++) {
         if (id.equals(list.get(i).getId())) {
-          normalizeAndValidateGoal(userId, updated);
           updated.setId(id);
+          normalizeAndValidateGoal(userId, updated, p);
           updated.setCreatedAt(list.get(i).getCreatedAt());
           updated.setUpdatedAt(Instant.now());
           enrichGoal(updated);
@@ -333,7 +356,21 @@ public class ProfileService {
     throw new ResourceNotFoundException("Goal not found: " + id);
   }
 
-  private void normalizeAndValidateGoal(String userId, GoalEntry goal) {
+  /**
+   * Updates the profile-level goal auto-assign toggle. A {@code null} value is rejected so the
+   * endpoint can never silently reset the flag to the legacy default.
+   */
+  public FinancialProfileDocument updateGoalSettings(String userId, Boolean autoAssignGoals) {
+    if (autoAssignGoals == null) {
+      throw new IllegalArgumentException("autoAssignGoals must not be null");
+    }
+    FinancialProfileDocument p = getOrCreate(userId);
+    p.setAutoAssignGoals(autoAssignGoals);
+    return profileRepository.save(p);
+  }
+
+  private void normalizeAndValidateGoal(
+      String userId, GoalEntry goal, FinancialProfileDocument profile) {
     if (goal.getName() == null || goal.getName().trim().isEmpty()) {
       throw new IllegalArgumentException("Goal name is required");
     }
@@ -380,6 +417,110 @@ public class ProfileService {
     if (goal.getCurrentValue() == null) {
       goal.setCurrentValue(0.0);
     }
+    validateAllocations(goal, profile);
+  }
+
+  /**
+   * Validates and normalizes the goal's explicit {@code allocations[]}: assetType ∈ {INVESTMENT,
+   * ASSET}, the assetId must exist in the owner's profile, allocationPct is a finite value in (0,
+   * 100], duplicate (assetType, assetId) pairs within one goal are rejected, and the cross-goal
+   * total per asset (across all other goals plus this one) must not exceed 100%. {@code null} input
+   * is initialized to an empty list so reads never see a missing field.
+   */
+  private void validateAllocations(GoalEntry goal, FinancialProfileDocument profile) {
+    if (goal.getAllocations() == null) {
+      goal.setAllocations(new ArrayList<>());
+      return;
+    }
+    // Cross-goal usage: every other goal's allocations; the goal being written is excluded so an
+    // update can re-confirm its own (replacing) allocation set against the same cap.
+    Map<String, Double> usage = new HashMap<>();
+    for (GoalEntry other :
+        profile.getGoals() != null ? profile.getGoals() : List.<GoalEntry>of()) {
+      if (other.getId() != null && other.getId().equals(goal.getId())) {
+        continue;
+      }
+      if (other.getAllocations() == null) {
+        continue;
+      }
+      for (GoalAllocation otherAlloc : other.getAllocations()) {
+        String key = allocationKey(otherAlloc.getAssetType(), otherAlloc.getAssetId());
+        if (key != null) {
+          double pct =
+              otherAlloc.getAllocationPct() != null ? otherAlloc.getAllocationPct() : 0.0;
+          usage.merge(key, pct, Double::sum);
+        }
+      }
+    }
+
+    Set<String> seen = new HashSet<>();
+    for (GoalAllocation allocation : goal.getAllocations()) {
+      if (allocation == null) {
+        throw new IllegalArgumentException("allocation entry must not be null");
+      }
+      String assetType = allocation.getAssetType();
+      String assetId = allocation.getAssetId();
+      if (!"INVESTMENT".equals(assetType) && !"ASSET".equals(assetType)) {
+        throw new IllegalArgumentException("assetType must be INVESTMENT or ASSET");
+      }
+      if (assetId == null || assetId.isBlank()) {
+        throw new IllegalArgumentException("assetId is required");
+      }
+      Double pct = allocation.getAllocationPct();
+      if (pct == null || !Double.isFinite(pct) || pct <= 0.0 || pct > 100.0) {
+        throw new IllegalArgumentException(
+            "allocationPct must be a finite number greater than 0 and at most 100");
+      }
+      String key = allocationKey(assetType, assetId);
+      if (!seen.add(key)) {
+        throw new IllegalArgumentException(
+            "Duplicate allocation for " + assetType + " '" + assetId + "'");
+      }
+      String assetName = assetName(profile, assetType, assetId);
+      if (assetName == null) {
+        throw new IllegalArgumentException("Unknown " + assetType + ": " + assetId);
+      }
+      double total = usage.getOrDefault(key, 0.0) + pct;
+      if (total > 100.0 + 1e-6) {
+        double remaining = Math.max(0.0, 100.0 - usage.getOrDefault(key, 0.0));
+        throw new IllegalArgumentException(
+            "Allocation for "
+                + assetType
+                + " '"
+                + assetName
+                + "' exceeds the 100% cap; only "
+                + String.format("%.1f", remaining)
+                + "% remains");
+      }
+    }
+  }
+
+  /** Composite natural key for a (assetType, assetId) allocation link. */
+  private static String allocationKey(String assetType, String assetId) {
+    if (assetType == null || assetId == null) {
+      return null;
+    }
+    return assetType + ":" + assetId;
+  }
+
+  /** Display name of the linked investment/asset, or {@code null} when it is not in the profile. */
+  private static String assetName(
+      FinancialProfileDocument profile, String assetType, String assetId) {
+    if ("INVESTMENT".equals(assetType) && profile.getInvestments() != null) {
+      for (InvestmentEntry inv : profile.getInvestments()) {
+        if (assetId.equals(inv.getId())) {
+          return inv.getName();
+        }
+      }
+    }
+    if ("ASSET".equals(assetType) && profile.getAssets() != null) {
+      for (AssetEntry asset : profile.getAssets()) {
+        if (assetId.equals(asset.getId())) {
+          return asset.getName();
+        }
+      }
+    }
+    return null;
   }
 
   private String profileCurrency(String userId) {

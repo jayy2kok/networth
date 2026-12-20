@@ -23,5 +23,12 @@ public class GoalsSummary {
   private Integer completed;
   private Double totalTargetInr;
   private Double totalCurrentInr;
+
+  /** Resolved auto-assign flag; legacy documents without the field read as true (Issue #37). */
+  private Boolean autoAssignGoals;
+
+  /** Investment INR value left unallocated after manual links and the auto-assign waterfall. */
+  private Double unallocatedInvestmentsInr;
+
   private List<GoalSummaryItem> items;
 }

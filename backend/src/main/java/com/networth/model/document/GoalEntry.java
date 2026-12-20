@@ -2,6 +2,8 @@ package com.networth.model.document;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -50,6 +52,13 @@ public class GoalEntry {
 
   /** Optional notes; trimmed if set, max 500 characters. */
   private String notes;
+
+  /**
+   * Optional manual percentage links pinning the owner's investments/assets to this goal. Validated
+   * on create/update by {@code ProfileService} (Issue #37). Initialised to an empty list so callers
+   * never get null.
+   */
+  @Builder.Default private List<GoalAllocation> allocations = new ArrayList<>();
 
   private Instant createdAt;
   private Instant updatedAt;
