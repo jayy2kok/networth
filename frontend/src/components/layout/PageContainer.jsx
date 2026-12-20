@@ -15,11 +15,12 @@ const MOBILE_NAV = [
   { to: '/news', icon: 'news', label: 'News' },
 ]
 
-const MORE_ROUTES = ['/assets', '/liabilities', '/profile', '/settings', '/calculators']
+const MORE_ROUTES = ['/assets', '/liabilities', '/goals', '/profile', '/settings', '/calculators']
 
 const MORE_ITEMS = [
   { to: '/assets', icon: 'home', label: 'Assets' },
   { to: '/liabilities', icon: 'card', label: 'Liabilities' },
+  { to: '/goals', icon: 'goals', label: 'Goals' },
   { to: '/profile', icon: 'user', label: 'Profile' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
   { to: '/calculators', icon: 'calculator', label: 'Calculators' },

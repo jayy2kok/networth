@@ -10,6 +10,7 @@ import NewsPage from './pages/NewsPage'
 import AssetsPage from './pages/AssetsPage'
 import LiabilitiesPage from './pages/LiabilitiesPage'
 import BudgetPage from './pages/BudgetPage'
+import GoalsPage from './pages/GoalsPage'
 import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
 import LoginPage from './pages/LoginPage'
@@ -78,6 +79,7 @@ function App() {
           <Route path="/assets" element={<AssetsPage />} />
           <Route path="/liabilities" element={<LiabilitiesPage />} />
           <Route path="/budget" element={<BudgetPage />} />
+          <Route path="/goals" element={<GoalsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

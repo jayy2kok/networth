@@ -1,4 +1,5 @@
 import api from './api'
+import { invalidateFinancialData } from '../utils/dataInvalidation'
 
 export const getProfile = () => api.get('/profile').then(r => r.data)
 
@@ -29,6 +30,25 @@ export const addExpense = data => api.post('/profile/expenses', data).then(r => 
 export const updateExpense = (id, data) =>
   api.put(`/profile/expenses/${id}`, data).then(r => r.data)
 export const deleteExpense = id => api.delete(`/profile/expenses/${id}`).then(r => r.data)
+
+// Goals (Issue #34). Every mutation invalidates the shared dashboard/profile
+// stores so the Sidebar KPIs, the /goals page and the Dashboard goals card all
+// refresh together (the page never needs to call reload() itself).
+export const addGoal = async data => {
+  const result = await api.post('/profile/goals', data).then(r => r.data)
+  await invalidateFinancialData()
+  return result
+}
+export const updateGoal = async (id, data) => {
+  const result = await api.put(`/profile/goals/${id}`, data).then(r => r.data)
+  await invalidateFinancialData()
+  return result
+}
+export const deleteGoal = async id => {
+  // DELETE returns 204 No Content — an empty body, so no `r.data` handling.
+  await api.delete(`/profile/goals/${id}`)
+  await invalidateFinancialData()
+}
 
 // Mutual Funds — CAS Import
 export const importCAS = (file, password) => {

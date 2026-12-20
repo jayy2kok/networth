@@ -693,6 +693,13 @@
   color: var(--color-negative);
 }
 
+/* Multi-line notes field in the goal form (design.md §9.1 textarea). */
+.goal-form__notes {
+  min-height: 88px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
 /* ── Import strip ────────────────────────────────────────────────────────── */
 .import-strip {
   display: flex;

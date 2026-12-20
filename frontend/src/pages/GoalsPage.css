@@ -1,0 +1,234 @@
+/* Goals page (design.md §11 — savings-goal screen). Tokens only; both themes
+ * follow App.css. */
+
+.goals-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.goals-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* KPI row built from the shared MetricCard (design.md §9.2). */
+.goals-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.goals-kpis .skeleton {
+  min-height: 112px;
+}
+
+/* Goal cards — one per dashboard-summary goal item. */
+.goals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-4);
+}
+
+.goal-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+}
+
+.goal-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.goal-card__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.goal-card__name {
+  font-family: var(--font-display);
+  font-size: var(--text-headline-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.goal-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.goal-card__date {
+  font-size: var(--text-body-sm);
+  color: var(--color-text-muted);
+}
+
+.goal-card__months {
+  color: var(--color-text-secondary);
+}
+
+/* Accessible progress bar (design.md §14). The track keeps a minimum legible
+ * height; the fill tone follows the goal status. */
+.goal-card__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.goal-card__progress-track {
+  flex: 1;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-elevated);
+  overflow: hidden;
+}
+
+.goal-card__progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  transition: width var(--motion-fast) var(--ease-out);
+}
+
+.goal-card__progress-fill--positive {
+  background: var(--color-positive);
+}
+
+.goal-card__progress-fill--warning {
+  background: var(--color-warning);
+}
+
+.goal-card__progress-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-md);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-card__amounts {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.goal-card__amount {
+  font-family: var(--font-display);
+  font-size: var(--text-headline-md);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-card__amount small {
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.goal-card__amount--target {
+  font-family: var(--font-body);
+  font-size: var(--text-body-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+/* Native-currency sublabel appears only when the goal currency is not INR. */
+.goal-card__native {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  color: var(--color-text-muted);
+}
+
+.goal-card__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2) var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.goal-card__stat dt {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-1);
+}
+
+.goal-card__stat-value {
+  font-size: var(--text-body-md);
+  font-weight: 600;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.goal-tone-positive {
+  color: var(--color-positive);
+}
+
+.goal-tone-warning {
+  color: var(--color-warning);
+}
+
+.goal-tone-muted {
+  color: var(--color-text-muted);
+}
+
+/* Notes preview — capped at two lines so cards stay scanable. */
+.goal-card__notes {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: var(--text-body-sm);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 767px) {
+  /* 44px touch target for the create button (design.md §14). */
+  .goals-header-actions {
+    width: 100%;
+  }
+
+  .goals-header-actions > .btn {
+    flex: 1;
+    min-height: var(--tap-target);
+  }
+}
+
+@media (max-width: 390px) {
+  .goals-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .goal-card__stats {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goal-card__progress-fill {
+    transition: none;
+  }
+}
