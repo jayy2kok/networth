@@ -40,6 +40,15 @@ class PortfolioReadServiceGoalsTest {
     when(iterable.first()).thenReturn(profile);
   }
 
+  /**
+   * A profile carrying only the given goals with auto-assign disabled, so derived metrics fall back
+   * to the tracked current value exactly as the non-allocation tests expect (Issue #37).
+   */
+  private void mockGoalsOnlyProfile(List<?> goals) {
+    mockProfile(
+        new Document("userId", OWNER).append("autoAssignGoals", false).append("goals", goals));
+  }
+
   private void mockUser(Double expectedReturnRate) {
     Document user = new Document();
     if (expectedReturnRate != null) {
@@ -59,7 +68,7 @@ class PortfolioReadServiceGoalsTest {
             900000.0,
             750000.0,
             today.plusMonths(9).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal1)));
+    mockGoalsOnlyProfile(List.of(goal1));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -93,7 +102,7 @@ class PortfolioReadServiceGoalsTest {
             50000000.0,
             15000000.0,
             today.plusYears(18).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -109,7 +118,7 @@ class PortfolioReadServiceGoalsTest {
 
   @Test
   void returnsEmptyListWhenNoGoals() {
-    mockProfile(new Document("userId", OWNER).append("goals", List.of()));
+    mockGoalsOnlyProfile(List.of());
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -120,7 +129,7 @@ class PortfolioReadServiceGoalsTest {
 
   @Test
   void scopesReadToOwner() {
-    mockProfile(new Document("userId", OWNER).append("goals", List.of()));
+    mockGoalsOnlyProfile(List.of());
     mockUser(12.0);
 
     new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -151,7 +160,7 @@ class PortfolioReadServiceGoalsTest {
             100000.0,
             50000.0,
             today.minusMonths(2).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -176,7 +185,7 @@ class PortfolioReadServiceGoalsTest {
             500000.0,
             500000.0,
             today.plusYears(2).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -195,7 +204,7 @@ class PortfolioReadServiceGoalsTest {
     LocalDate today = LocalDate.now();
     Document goal =
         goal("g5", "Linear Goal", "CUSTOM", 120000.0, 0.0, today.plusMonths(12).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(0.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -213,7 +222,7 @@ class PortfolioReadServiceGoalsTest {
     LocalDate today = LocalDate.now();
     Document goal =
         goal("g6", "Fresh Goal", "CUSTOM", 200000.0, 0.0, today.plusMonths(24).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -234,7 +243,7 @@ class PortfolioReadServiceGoalsTest {
     for (int i = 0; i < 120; i++) {
       manyGoals.add(goal("g-" + i, "Goal " + i, "CUSTOM", 100000.0, 0.0, targetDate.toString()));
     }
-    mockProfile(new Document("userId", OWNER).append("goals", manyGoals));
+    mockGoalsOnlyProfile(manyGoals);
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -276,7 +285,7 @@ class PortfolioReadServiceGoalsTest {
             .append("targetAmountInr", 170000.0)
             .append("currentValueInr", 85000.0)
             .append("targetDate", today.plusMonths(36).toString());
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -312,7 +321,7 @@ class PortfolioReadServiceGoalsTest {
             .append("targetAmountInr", 50000000.0)
             .append("currentValueInr", 15000000.0)
             .append("targetDate", storedTargetDate);
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -346,7 +355,7 @@ class PortfolioReadServiceGoalsTest {
                 "targetDate",
                 Date.from(
                     today.plusMonths(12).atStartOfDay(ZoneId.systemDefault()).toInstant()));
-    mockProfile(new Document("userId", OWNER).append("goals", List.of(goal)));
+    mockGoalsOnlyProfile(List.of(goal));
     mockUser(12.0);
 
     Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
@@ -356,6 +365,462 @@ class PortfolioReadServiceGoalsTest {
     assertEquals(objectId.toHexString(), item.get("id"));
     assertEquals(today.plusMonths(12), LocalDate.parse((String) item.get("targetDate")));
     assertNotNull(item.get("requiredMonthlyContribution"));
+  }
+
+  /**
+   * Manual links (INVESTMENT + ASSET) are honored first and never crowd out the tracked fallback:
+   * with auto-assign off the goal reports MANUAL_LINKS, the effective corpus is the allocated INR
+   * sum, and only the residual investment pool stays unallocated.
+   */
+  @Test
+  void manualAllocationsAttributeInvestmentAndAssetCorpus() {
+    LocalDate today = LocalDate.now();
+    Document homeGoal =
+        goal("g-home", "Home", "HOME", 100000.0, 10000.0, today.plusMonths(24).toString())
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", "inv-liquid")
+                        .append("allocationPct", 40.0),
+                    new Document("assetType", "ASSET")
+                        .append("assetId", "ast-gold")
+                        .append("allocationPct", 30.0)));
+    Document profile =
+        new Document("userId", OWNER)
+            .append("autoAssignGoals", false)
+            .append(
+                "investments",
+                List.of(
+                    investment("inv-liquid", "Liquid Fund", "MUTUAL_FUND", 200000.0),
+                    investment("inv-fd", "Fixed Deposit", "FIXED_DEPOSITS", 50000.0)))
+            .append("assets", List.of(asset("ast-gold", "Gold", 100000.0)))
+            .append("goals", List.of(homeGoal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    assertEquals(Boolean.FALSE, result.get("autoAssignGoals"));
+    // 200000 - 80000 (liquid) + 50000 untouched (FD) = 170000.
+    assertEquals(170000.0, result.get("unallocatedInvestmentsInr"));
+    Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("goals")).get(0);
+    assertEquals("MANUAL_LINKS", item.get("fundingMode"));
+    assertEquals(110000.0, item.get("manualAllocatedInr"));
+    assertEquals(0.0, item.get("autoAllocatedInr"));
+    assertEquals(110000.0, item.get("effectiveCurrentInr"));
+    assertEquals(100.0, item.get("fundedPct")); // over target clamps
+    List<?> allocs = (List<?>) item.get("allocations");
+    assertEquals(2, allocs.size());
+    Map<?, ?> investmentLink = (Map<?, ?>) allocs.get(0);
+    assertEquals("INVESTMENT", investmentLink.get("assetType"));
+    assertEquals("inv-liquid", investmentLink.get("assetId"));
+    assertEquals("Liquid Fund", investmentLink.get("name"));
+    assertEquals("MANUAL", investmentLink.get("allocationMode"));
+    assertEquals(40.0, investmentLink.get("allocationPct"));
+    assertEquals(80000.0, investmentLink.get("allocatedAmountInr"));
+    assertEquals(200000.0, investmentLink.get("assetCurrentValueInr"));
+    Map<?, ?> assetLink = (Map<?, ?>) allocs.get(1);
+    assertEquals("ASSET", assetLink.get("assetType"));
+    assertEquals("ast-gold", assetLink.get("assetId"));
+    assertEquals(30.0, assetLink.get("allocationPct"));
+    assertEquals(30000.0, assetLink.get("allocatedAmountInr"));
+  }
+
+  /** Auto-assign draws the most liquid tiers first (T1 cash-equivalent before T3 fund). */
+  @Test
+  void autoAssignDrawsLiquidTierBeforeMutualFund() {
+    LocalDate today = LocalDate.now();
+    Document goal =
+        goal("g-auto", "Emergency", "EMERGENCY", 150000.0, 0.0, today.plusMonths(12).toString());
+    Document profile =
+        new Document("userId", OWNER)
+            .append(
+                "investments",
+                List.of(
+                    investment("inv-mf", "Equity Mutual Fund", "MUTUAL_FUND", 100000.0),
+                    investment("inv-cash", "Cash Sweep", "CASH_EQUIVALENT", 100000.0)))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    assertEquals(Boolean.TRUE, result.get("autoAssignGoals")); // absent → legacy default true
+    assertEquals(50000.0, result.get("unallocatedInvestmentsInr")); // 200000 pool, 150000 needed
+    Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("goals")).get(0);
+    assertEquals("AUTO_ASSIGNED", item.get("fundingMode"));
+    assertEquals(0.0, item.get("manualAllocatedInr"));
+    assertEquals(150000.0, item.get("autoAllocatedInr"));
+    assertEquals(150000.0, item.get("effectiveCurrentInr"));
+    assertEquals(100.0, item.get("fundedPct"));
+    assertEquals("COMPLETED", item.get("status"));
+    List<?> allocs = (List<?>) item.get("allocations");
+    assertEquals(2, allocs.size());
+    Map<?, ?> cash = (Map<?, ?>) allocs.get(0);
+    assertEquals("inv-cash", cash.get("assetId"));
+    assertEquals("AUTO", cash.get("allocationMode"));
+    assertEquals(100.0, cash.get("allocationPct"));
+    assertEquals(100000.0, cash.get("allocatedAmountInr"));
+    Map<?, ?> fund = (Map<?, ?>) allocs.get(1);
+    assertEquals("inv-mf", fund.get("assetId"));
+    assertEquals(50.0, fund.get("allocationPct"));
+    assertEquals(50000.0, fund.get("allocatedAmountInr"));
+  }
+
+  /** When the pool is short, the nearest-maturity goal is funded before the farther one. */
+  @Test
+  void autoAssignFundsNearestTargetDateFirst() {
+    LocalDate today = LocalDate.now();
+    Document near =
+        goal("g-near", "Near", "CUSTOM", 100000.0, 0.0, today.plusMonths(12).toString());
+    Document far = goal("g-far", "Far", "CUSTOM", 100000.0, 0.0, today.plusMonths(36).toString());
+    Document profile =
+        new Document("userId", OWNER)
+            .append("investments", List.of(investment("inv-fd", "FD", "FIXED_DEPOSITS", 150000.0)))
+            .append("goals", List.of(far, near)); // persisted out of priority order on purpose
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    Map<?, ?> nearItem = goalItem(result, "g-near");
+    assertEquals(100000.0, nearItem.get("autoAllocatedInr"));
+    assertEquals(100.0, nearItem.get("fundedPct"));
+    assertEquals("COMPLETED", nearItem.get("status"));
+    Map<?, ?> farItem = goalItem(result, "g-far");
+    assertEquals(50000.0, farItem.get("autoAllocatedInr"));
+    assertEquals(50.0, farItem.get("fundedPct"));
+    assertEquals(0.0, result.get("unallocatedInvestmentsInr"));
+  }
+
+  /**
+   * Manual links reduce the auto-assigned need, and the waterfall spills across multiple pools: the
+   * residual of a manually-partly-linked investment is still available to auto-assign → MIXED.
+   */
+  @Test
+  void manualLinksCombineWithAutoWaterfallIntoMixedFunding() {
+    LocalDate today = LocalDate.now();
+    Document goal =
+        goal("g-mixed", "Education", "CUSTOM", 300000.0, 0.0, today.plusMonths(24).toString())
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", "inv-fund")
+                        .append("allocationPct", 50.0)));
+    Document profile =
+        new Document("userId", OWNER)
+            .append(
+                "investments",
+                List.of(
+                    investment("inv-fund", "Balanced Fund", "MUTUAL_FUND", 100000.0),
+                    investment("inv-cash", "Cash", "CASH_EQUIVALENT", 200000.0)))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("goals")).get(0);
+    assertEquals("MIXED", item.get("fundingMode"));
+    assertEquals(50000.0, item.get("manualAllocatedInr"));
+    // need 300000 − 50000 = 250000: cash 200000 + residual fund 50000.
+    assertEquals(250000.0, item.get("autoAllocatedInr"));
+    assertEquals(300000.0, item.get("effectiveCurrentInr"));
+    assertEquals("COMPLETED", item.get("status"));
+    assertEquals(0.0, result.get("unallocatedInvestmentsInr"));
+    List<?> allocs = (List<?>) item.get("allocations");
+    assertEquals(3, allocs.size());
+    assertEquals("MANUAL", ((Map<?, ?>) allocs.get(0)).get("allocationMode"));
+    assertEquals("inv-cash", ((Map<?, ?>) allocs.get(1)).get("assetId")); // T1 first
+    assertEquals(200000.0, ((Map<?, ?>) allocs.get(1)).get("allocatedAmountInr"));
+    assertEquals("inv-fund", ((Map<?, ?>) allocs.get(2)).get("assetId")); // residual slice
+    assertEquals(50000.0, ((Map<?, ?>) allocs.get(2)).get("allocatedAmountInr"));
+  }
+
+  /** A manual link whose asset was deleted is skipped silently and never counts as attributed. */
+  @Test
+  void skipsManualAllocationWhoseTargetWasDeleted() {
+    LocalDate today = LocalDate.now();
+    Document goal =
+        goal("g-dangling", "Trip", "CUSTOM", 100000.0, 0.0, today.plusMonths(12).toString())
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", "inv-gone")
+                        .append("allocationPct", 100.0)));
+    Document profile =
+        new Document("userId", OWNER)
+            .append("autoAssignGoals", false)
+            .append(
+                "investments",
+                List.of(investment("inv-other", "Other", "MUTUAL_FUND", 50000.0)))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    assertEquals(50000.0, result.get("unallocatedInvestmentsInr"));
+    Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("goals")).get(0);
+    assertEquals("MANUAL_FALLBACK", item.get("fundingMode"));
+    assertEquals(0.0, item.get("effectiveCurrentInr"));
+    assertEquals(List.of(), item.get("allocations"));
+  }
+
+  /** BSON _id + ISODate persisted shapes still resolve manual allocations (parity with backend). */
+  @Test
+  void resolvesManualAllocationAgainstBsonUnderscoreIdInvestment() {
+    ObjectId investmentId = new ObjectId();
+    LocalDate today = LocalDate.now();
+    Date targetDate =
+        Date.from(today.plusMonths(12).atStartOfDay(ZoneId.systemDefault()).toInstant());
+    Date createdAt =
+        Date.from(today.minusYears(1).atStartOfDay(ZoneId.systemDefault()).toInstant());
+    Document goal =
+        new Document("_id", "g-bson")
+            .append("name", "Stocks Goal")
+            .append("category", "CUSTOM")
+            .append("targetAmount", 100000.0)
+            .append("currentValue", 0.0)
+            .append("currency", "INR")
+            .append("targetAmountInr", 100000.0)
+            .append("currentValueInr", 0.0)
+            .append("targetDate", targetDate)
+            .append("createdAt", createdAt)
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", investmentId.toHexString())
+                        .append("allocationPct", 50.0)));
+    Document investmentDoc =
+        new Document("_id", investmentId)
+            .append("name", "Stocks")
+            .append("investmentType", "EQUITY")
+            .append("currentValue", 200000.0)
+            .append("currentValueINR", 200000.0)
+            .append("currency", "INR");
+    Document profile =
+        new Document("userId", OWNER)
+            .append("investments", List.of(investmentDoc))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    Map<?, ?> item = (Map<?, ?>) ((List<?>) result.get("goals")).get(0);
+    assertEquals("g-bson", item.get("id"));
+    assertEquals("MANUAL_LINKS", item.get("fundingMode"));
+    assertEquals(100000.0, item.get("manualAllocatedInr"));
+    assertEquals(100000.0, item.get("effectiveCurrentInr"));
+    List<?> allocs = (List<?>) item.get("allocations");
+    assertEquals(1, allocs.size());
+    Map<?, ?> link = (Map<?, ?>) allocs.get(0);
+    assertEquals("Stocks", link.get("name"));
+    assertEquals(50.0, link.get("allocationPct"));
+    assertEquals(100000.0, link.get("allocatedAmountInr"));
+    assertEquals(100000.0, result.get("unallocatedInvestmentsInr")); // residual after manual link
+  }
+
+  /**
+   * Equal targetDate/createdAt tie along the waterfall; the BSON {@code _id} decides (engine
+   * parity: GoalsPage sticks to {@code GoalAllocationEngine.goalPriorityComparator}).
+   */
+  @Test
+  void underscoreIdBreaksEqualTargetDateAndCreatedAtTie() {
+    LocalDate today = LocalDate.now();
+    // Both goals share the same targetDate and the same ISO-string createdAt, so the only
+    // distinguishing key is their persisted BSON _id (no "id" field at all).
+    Date isoTarget =
+        Date.from(today.plusMonths(12).atStartOfDay(ZoneId.systemDefault()).toInstant());
+    String sharedCreatedAt = "2025-06-01T00:00:00Z";
+    Document goalZ =
+        new Document("_id", "z-goal-id")
+            .append("name", "Z Goal")
+            .append("category", "CUSTOM")
+            .append("targetAmount", 100000.0)
+            .append("currentValue", 0.0)
+            .append("currency", "INR")
+            .append("targetAmountInr", 100000.0)
+            .append("currentValueInr", 0.0)
+            .append("targetDate", isoTarget)
+            .append("createdAt", sharedCreatedAt);
+    Document goalA =
+        new Document("_id", "a-goal-id")
+            .append("name", "A Goal")
+            .append("category", "CUSTOM")
+            .append("targetAmount", 100000.0)
+            .append("currentValue", 0.0)
+            .append("currency", "INR")
+            .append("targetAmountInr", 100000.0)
+            .append("currentValueInr", 0.0)
+            .append("targetDate", isoTarget)
+            .append("createdAt", sharedCreatedAt);
+    Document profile =
+        new Document("userId", OWNER)
+            .append("investments", List.of(investment("inv-fd", "FD", "FIXED_DEPOSITS", 150000.0)))
+            .append("goals", List.of(goalZ, goalA)); // deliberately stored out of priority order
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    // "a-goal-id" < "z-goal-id" lexicographically, so it is funded first despite being stored last.
+    assertEquals(100000.0, goalItem(result, "a-goal-id").get("autoAllocatedInr"));
+    assertEquals(50000.0, goalItem(result, "z-goal-id").get("autoAllocatedInr"));
+    assertEquals(0.0, result.get("unallocatedInvestmentsInr"));
+  }
+
+  /**
+   * A raw/test ISO-string {@code createdAt} parses to an Instant, so earlier-created goals win
+   * ties before the {@code _id} fallback (NIT #13).
+   */
+  @Test
+  void createdAtIsoStringOrdersGoalsBeforeIdTieBreak() {
+    LocalDate today = LocalDate.now();
+    Date isoTarget =
+        Date.from(today.plusMonths(12).atStartOfDay(ZoneId.systemDefault()).toInstant());
+    // The earlier-created goal carries the LARGER _id, so only a parsed createdAt can put it first.
+    Document earlierCreated =
+        new Document("_id", "z-created-earlier")
+            .append("name", "Earlier Created")
+            .append("category", "CUSTOM")
+            .append("targetAmount", 100000.0)
+            .append("currentValue", 0.0)
+            .append("currency", "INR")
+            .append("targetAmountInr", 100000.0)
+            .append("currentValueInr", 0.0)
+            .append("targetDate", isoTarget)
+            .append("createdAt", "2025-01-01T00:00:00Z");
+    Document laterCreated =
+        new Document("_id", "a-created-later")
+            .append("name", "Later Created")
+            .append("category", "CUSTOM")
+            .append("targetAmount", 100000.0)
+            .append("currentValue", 0.0)
+            .append("currency", "INR")
+            .append("targetAmountInr", 100000.0)
+            .append("currentValueInr", 0.0)
+            .append("targetDate", isoTarget)
+            .append("createdAt", "2026-01-01T00:00:00Z");
+    Document profile =
+        new Document("userId", OWNER)
+            .append("investments", List.of(investment("inv-fd", "FD", "FIXED_DEPOSITS", 150000.0)))
+            .append("goals", List.of(laterCreated, earlierCreated));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    assertEquals(100000.0, goalItem(result, "z-created-earlier").get("autoAllocatedInr"));
+    assertEquals(50000.0, goalItem(result, "a-created-later").get("autoAllocatedInr"));
+  }
+
+  /**
+   * With auto-assign off and a dangling allocation (the linked holding was sold/deleted), the goal
+   * falls back to its tracked current value (MANUAL_FALLBACK) — never a forced zero corpus.
+   */
+  @Test
+  void danglingAllocationWithAutoAssignOffFallsBackToTrackedValue() {
+    LocalDate today = LocalDate.now();
+    Document goal =
+        goal(
+            "g-dangling2",
+            "Dangling",
+            "CUSTOM",
+            100000.0,
+            50000.0,
+            today.plusMonths(12).toString())
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", "inv-gone")
+                        .append("allocationPct", 50.0)));
+    Document profile =
+        new Document("userId", OWNER)
+            .append("autoAssignGoals", false)
+            .append(
+                "investments",
+                List.of(investment("inv-other", "Other", "MUTUAL_FUND", 40000.0)))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    Map<?, ?> item = goalItem(result, "g-dangling2");
+    assertEquals("MANUAL_FALLBACK", item.get("fundingMode"));
+    assertEquals(50000.0, item.get("effectiveCurrentInr"));
+    assertEquals(50.0, item.get("fundedPct")); // 50000 / 100000
+    assertEquals(List.of(), item.get("allocations"));
+  }
+
+  /**
+   * A ₹0-valued linked investment resolves to zero slices, so with auto-assign off the goal reads
+   * its tracked current value (MANUAL_FALLBACK) rather than a zero corpus.
+   */
+  @Test
+  void zeroValueAllocationWithAutoAssignOffFallsBackToTrackedValue() {
+    LocalDate today = LocalDate.now();
+    Document goal =
+        goal("g-zero2", "Zero", "CUSTOM", 100000.0, 50000.0, today.plusMonths(12).toString())
+            .append(
+                "allocations",
+                List.of(
+                    new Document("assetType", "INVESTMENT")
+                        .append("assetId", "inv-zero")
+                        .append("allocationPct", 50.0)));
+    Document profile =
+        new Document("userId", OWNER)
+            .append("autoAssignGoals", false)
+            .append("investments", List.of(investment("inv-zero", "Worthless", "MUTUAL_FUND", 0.0)))
+            .append("goals", List.of(goal));
+    mockProfile(profile);
+    mockUser(12.0);
+
+    Map<String, Object> result = new PortfolioReadService(mongoTemplate).goals(OWNER);
+
+    Map<?, ?> item = goalItem(result, "g-zero2");
+    assertEquals("MANUAL_FALLBACK", item.get("fundingMode"));
+    assertEquals(50000.0, item.get("effectiveCurrentInr"));
+    assertEquals(50.0, item.get("fundedPct")); // 50000 / 100000
+    assertEquals(List.of(), item.get("allocations"));
+  }
+
+  /**
+   * Returns the response goal item with the given id, so assertions do not depend on list order.
+   */
+  private static Map<?, ?> goalItem(Map<String, Object> result, String id) {
+    for (Object raw : (List<?>) result.get("goals")) {
+      Map<?, ?> item = (Map<?, ?>) raw;
+      if (id.equals(item.get("id"))) {
+        return item;
+      }
+    }
+    throw new AssertionError("No goal item with id " + id);
+  }
+
+  private static Document investment(
+      String id, String name, String investmentType, double valueInr) {
+    return new Document("id", id)
+        .append("name", name)
+        .append("investmentType", investmentType)
+        .append("currentValue", valueInr)
+        .append("currentValueINR", valueInr)
+        .append("currency", "INR");
+  }
+
+  private static Document asset(String id, String name, double valueInr) {
+    return new Document("id", id)
+        .append("name", name)
+        .append("currentValue", valueInr)
+        .append("currentValueINR", valueInr)
+        .append("currency", "INR");
   }
 
   private static Document goal(
