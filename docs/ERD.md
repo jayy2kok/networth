@@ -39,6 +39,7 @@ erDiagram
         array liabilities "LiabilityEntry[] (embedded)"
         array incomes "IncomeEntry[] (embedded)"
         array expenses "ExpenseEntry[] (embedded)"
+        array goals "GoalEntry[] (embedded)"
         datetime updatedAt
     }
     SNAPSHOTS {
@@ -203,6 +204,26 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 
 `id`, `name`, `category` (NEED · WANT · SAVINGS), `amount`, `frequency`, `currency`,
 `monthlyAmountINR`, `annualAmountINR`, `isProjected`, `includeInRunway`, `includeInFIRE`.
+
+### GoalEntry — `goals[]`
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | UUID, client CRUD key |
+| `name` | string | required, trimmed, ≤ 80 chars |
+| `category` | enum string | EMERGENCY · EDUCATION · WEDDING · HOME · CAR · VACATION · RETIREMENT · CUSTOM (default CUSTOM) |
+| `targetAmount` | number | > 0, in `currency` |
+| `currency` | string | ISO 4217, default profile currency (`INR`) |
+| `currentValue` | number | ≥ 0, default 0 — amount already saved |
+| `targetAmountInr` / `currentValueInr` | double | server-computed INR equivalents (DATA-6) |
+| `targetDate` | date (ISO `YYYY-MM-DD`) | required, strictly future at create/update |
+| `notes` | string | optional, ≤ 500 |
+| `createdAt` / `updatedAt` | Instant | server-managed |
+
+> **Derived — never persisted:** `fundedPct`, `requiredMonthlyContribution`, `status`
+> (`ON_TRACK` · `BEHIND` · `COMPLETED`), `projectedCompletion`, `monthsRemaining` are computed
+> on read from INR-normalized amounts by `CalculationService` (backend) and the MCP
+> `PortfolioReadService`. No new collection, no new index.
 
 ## 3. Key relationships & constraints
 

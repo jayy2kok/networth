@@ -4,6 +4,10 @@ This implementation provides the plan's first client target: Hermes. It is a **r
 portfolio MCP service. It does not fetch market news, schedule Hermes, or send alerts; those
 remain Hermes responsibilities.
 
+Current tools (owner-scoped, bounded): `getFinancialSummary`, `getPortfolioHoldings`,
+`getNetworthHistory`, and `getFinancialGoals` (goals with INR-normalized funded %, required
+monthly contribution, status and projected completion — Issue #34).
+
 ## Local development
 
 1. Set `MONGO_URI` in the root `.env` to the remote MongoDB connection URI, including the
@@ -31,8 +35,9 @@ service reads Atlas through the dedicated read-only `MCP_MONGO_URI` user.
 - Set a stable DuckDNS name and obtain a valid TLS certificate.
 - Build and publish an immutable `mcp-server` image; set its reference in the private `.env`
   file.
-- Create a distinct Atlas reader role for the MCP service. It needs reads only on
-  `financial_profiles`, `snapshots`, and `mcp_api_keys`; it must not write or create indexes.
+- Create a distinct Atlas reader role for the MCP service. It needs reads on `financial_profiles`,
+  `snapshots`, `mcp_api_keys`, and `users` (the owner's expected-return setting for goal
+  projections); it must not write or create indexes.
 - Allow-list only Oracle's and the home server's current egress IPs in Atlas. Do not use
   `0.0.0.0/0`.
 - Keep the MCP application port private; expose only Nginx HTTPS.

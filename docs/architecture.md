@@ -125,7 +125,7 @@ springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, ga
 | `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `CasImportTokenFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
 | `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
 | `init/` | `DataSeeder` (`@Profile("dev")` only) |
-| `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
+| `model/document/` | MongoDB documents incl. `GoalEntry` (`goals[]` in `FinancialProfileDocument` — see [ERD.md](ERD.md)) |
 | `model/generated/` | OpenAPI-generated POJOs (build-time) |
 | `repository/` | Spring Data MongoDB repositories |
 | `exception/` | `GlobalExceptionHandler`, plus public-API problem+json handlers `PublicCalculatorExceptionHandler` (`@RestControllerAdvice(assignableTypes = PublicCalculatorController.class)` + `HIGHEST_PRECEDENCE`), `FieldError`, and `UnknownCalculatorException`, `InvalidArgumentsException`, `CalculatorUnavailableException`, `PublicRateLimitException` |
@@ -208,7 +208,7 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Health | `GET /api/health` (unauthenticated, for Coolify/Traefik probes) |
 | Auth | `GET /oauth2/authorization/google`, `GET /login/oauth2/code/google`, `POST /api/auth/exchange`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `POST /api/auth/demo` |
 | Profile & settings | `GET/PUT /api/users/profile`, `PUT /api/users/settings` |
-| Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}` |
+| Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}`, goals CRUD under `/api/profile/goals` + `/api/profile/goals/{id}` (Issue #34) |
 | Dashboard | `GET /api/dashboard/summary` |
 | Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
 | CAS import | `POST /api/cas/import` (multipart PDF + password), `POST /api/cas/import/auto` (scoped `nwc_...` bearer), `GET /api/cas/import/status` (cooldown), CRUD under `/api/cas/auto-keys` (create/list/revoke/purge tokens), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
@@ -312,16 +312,37 @@ flowchart LR
   `fireAmount ≤ 0`, or retirement age passed); `fireMonthlySavingsSurplus = savingsPA/12 −
   fireRequiredMonthlySavings`.
 
+- **Goals (Issue #34)**: each `goals[]` entry yields derived metrics on **INR-normalized
+  amounts** (`targetAmountInr`/`currentValueInr`, falling back to the raw values when absent —
+  a foreign-currency goal's contribution/status/projection are never off by the FX rate, while
+  the ratio `fundedPct` stays on the stored values). Formulas (also in `FinancialMath`,
+  mirrored by the MCP `PortfolioReadService`):
+  - `fundedPct = clamp(currentValue / targetAmount × 100, 0, 100)`, 1 decimal.
+  - `requiredMonthlyContribution` from the compound annuity `FV = P·((1+r)ⁿ − 1)/r +
+    currentValue·(1+r)ⁿ` with `n = max(1, whole months to target)` and `r =
+    expectedReturnRate/12` — `0` when already funded/coast-funded, `(target − current)/n` when
+    `r ≈ 0`, `null` when the target date passed or `targetAmount ≤ 0`, `0.0` when a huge
+    horizon overflows `(1+r)ⁿ`, rounded to the nearest rupee.
+  - `status` = `COMPLETED` when funded, `BEHIND` when `targetAmount ≤ 0` (corrupt) or the
+    compounded corpus at `n` months falls short or `r ≈ 0`, else `ON_TRACK`.
+  - `projectedCompletion` = ISO `YYYY-MM` at
+    `months = ceil(ln(target/current) / ln(1 + r))`; `null` when the corpus is non-positive,
+    `r ≈ 0`, months non-finite, or months > 1200.
+  Aggregated into `GoalsSummary { total, onTrack, behind, completed, totalTargetInr,
+  totalCurrentInr, items[] }` on `GET /api/dashboard/summary`.
+
 ```mermaid
 flowchart LR
-    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities)"] --> Calc["CalculationService.calculate()"]
+    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities, goals)"] --> Calc["CalculationService.calculate()"]
     Settings["UserSettingsDocument<br/>(DOB, retirementAge, expectedReturnRate, inflationRate)"] --> Calc
     Calc -->|"Cash flow: expensePA = non-SAVINGS + 12×EMI<br/>savingsPA = incomePA − expensePA"| Cash["savingsRate = savingsPA/incomePA<br/>monthly net savings = savingsPA/12"]
     Calc -->|"Runway: monthlyExpenses = NEED(includeInRunway) + totalMonthlyEmi<br/>emergencyTarget = 6 × monthlyExpenses<br/>runwayMonths = liquidAssets ÷ monthlyExpenses"| Run["Emergency fund & runway"]
     Calc -->|"FIRE: fireAmount = 25 × non-SAVINGS(includeInFIRE)<br/>Coast-aware TVM → yearsToFire, fireRequiredMonthlySavings,<br/>fireMonthlySavingsSurplus"| Fire["FIRE pace"]
+    Calc -->|"Goals: INR-normalized annuity → fundedPct,<br/>requiredMonthlyContribution, status,<br/>projectedCompletion, monthsRemaining"| Goals["goalsSummary<br/>(total/onTrack/behind/completed)"]
     Cash --> Summary["DashboardSummary"]
     Run --> Summary
     Fire --> Summary
+    Goals --> Summary
 ```
 
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
@@ -368,7 +389,7 @@ tokens and component styles; dark mode via `data-theme` (`nw-theme` localStorage
 ```
 frontend/src/
 ├── pages/        LoginPage, AuthCallbackPage, DashboardPage, InvestmentsPage, AssetsPage,
-│                 LiabilitiesPage, BudgetPage, NewsPage, ProfilePage, SettingsPage
+│                 LiabilitiesPage, BudgetPage, GoalsPage, NewsPage, ProfilePage, SettingsPage
 ├── components/
 │   ├── common/   Modal, CasDropZone, TransactionHistoryModal, MobileAccordionRow,
 │   │             GroupName
@@ -387,10 +408,12 @@ API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Ngin
 (`networth_auth_token`) with a redirect-loop guard.
 
 Pages mirror the Excel-tracker sections: Dashboard (FIRE savings pace KPI + asset KPIs in a four-card
-`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age), Investments (CRUD + CAS
+`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age, **Goals card** from
+`goalsSummary` — aggregate progress + top-3 goal bars + "View all goals →"), Investments (CRUD + CAS
 drop zone + Zerodha sync + category rollups),
-Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), News (feed with pins and
-AI analysis), Profile, Settings (incl. MCP key management).
+Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), **/goals** (Issue #34, GOAL-7:
+goal cards with status chips, funded % bars, `< 1 month left` countdown, create/edit/delete modal,
+empty state), News (feed with pins and AI analysis), Profile, Settings (incl. MCP key management).
 
 ---
 
@@ -411,6 +434,7 @@ snake_case name):
 | `getFinancialSummary` | — | `totalInvestments`, `totalAssets`, `totalLiabilities`, `netWorth` + metadata/warnings |
 | `getPortfolioHoldings` | optional `investmentType`; limit ≤ 100 | `id`, `name`, `investmentType`, `currentValueINR`, `currency`, `valuationDate` (`navDate`) |
 | `getNetworthHistory` | optional ISO date range; limit ≤ 100 | Snapshots: `snapshotDate`, `netWorth`, `totalAssets`, `totalLiabilities` + metadata/warnings |
+| `getFinancialGoals` (Issue #34) | owner-scoped; limit ≤ 100 | Per goal: `id`, `name`, `category`, `targetDate`, `targetAmount`/`currentValue` (+ INR), `fundedPct`, `requiredMonthlyContribution`, `status`, `projectedCompletion`, `monthsRemaining` — INR-normalized; default 12% expected return |
 
 No model key, no chat state, no caches, no write tools. Reads use `MCP_MONGO_URI`
 (separate read-only Atlas user in prod). Deployment: Coolify service behind

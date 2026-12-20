@@ -128,6 +128,33 @@ duplicated formulas; `emi`/`sip-growth` are genuinely new, unit-tested formulas.
 | PUB-12 | Security: public paths permitAll (`/api/**/calculators/**`), Swagger documents the public surface, rate limit protects unauthenticated abuse. | ✅ |
 | PUB-13 | Phase 2 (catalogue expansion 30+, tax rule versioning, zero-auth sandbox, public MCP endpoint, CLI) is explicitly deferred — documented, not implemented. | ⏸ deferred |
 
+### 2.11 Goals & Planning
+
+User-defined savings goals embedded in `financial_profiles.goals[]` (Issue #34): target amount,
+target date, category, currency, funded %, required monthly contribution, on-track/behind status,
+and projected completion — surfaced on the `/goals` page, the Dashboard Goals card, and the
+read-only MCP tool. Derived metrics are computed server-side from **INR-normalized amounts**
+(never persisted); the ratio-based `fundedPct` is FX-invariant and uses the stored values.
+
+| ID | Requirement | Status |
+|---|---|---|
+| GOAL-1 | **Goal CRUD.** `goals[]` embedded in `FinancialProfileDocument`: `id` (UUID), `name` (required, trimmed, ≤ 80), `targetAmount` (> 0), `currency` (defaults to profile currency/INR, strict ISO `^[A-Z]{3}$`, INR equivalent per DATA-6), `currentValue` (≥ 0, default 0), `targetDate` (required ISO date, strictly future), `category` (EMERGENCY · EDUCATION · WEDDING · HOME · CAR · VACATION · RETIREMENT · CUSTOM, default CUSTOM), `notes` (≤ 500); derived fields never persisted; JSON 400 validation; userId-scoped ownership. | ✅ |
+| GOAL-2 | **Contract-first endpoints** in `networth-api.yaml`: `GET /api/profile` returns `goals[]`; `POST /api/profile/goals`, `PUT /api/profile/goals/{id}`, `DELETE /api/profile/goals/{id}`; DELETE → 204; unknown/foreign `{id}` → 404. | ✅ |
+| GOAL-3 | **Funded percentage.** `fundedPct = clamp(currentValue / targetAmount × 100, 0, 100)` rounded to 1 decimal, computed in `CalculationService` and shared by API summary, dashboard card, `/goals` page and MCP tool. | ✅ |
+| GOAL-4 | **Required monthly contribution** from the compound annuity `FV = P·((1+r)^n − 1)/r + currentValue·(1+r)^n` (`n` = whole months to target, `r = expectedReturnRate/12`, solve for `P`, 0 when already funded/coast-funded, `(target−current)/n` when `r ≈ 0`, null when the target date passed or target ≤ 0, rounded to the nearest rupee). | ✅ |
+| GOAL-5 | **Status & projection:** `COMPLETED` when funded; `ON_TRACK` when `currentValue·(1+r)^n ≥ targetAmount`; else `BEHIND` (also for corrupt non-positive targets); `projectedCompletion` = ISO `YYYY-MM` when the corpus alone compounds to target (null when unreachable or > 1200 months); `monthsRemaining` returned. | ✅ |
+| GOAL-6 | **Aggregate in dashboard:** `GET /api/dashboard/summary` gains `goalsSummary` `{total, onTrack, behind, completed, totalTargetInr, totalCurrentInr, items[]}` computed inside `CalculationService.calculate(userId)`. | ✅ |
+| GOAL-7 | **Frontend `/goals` page:** route + nav item; goal cards (name, category badge, target date + months-left countdown incl. «< 1 month left», progress bar, INR amounts, status chip, required monthly contribution, projected completion); create/edit modal (name, category, target amount, current value, target date ≥ tomorrow, notes ≤ 500); delete with confirmation; empty state; light/dark + mobile; loading/error states. | ✅ |
+| GOAL-8 | **Dashboard card:** "Goals" panel from `goalsSummary` — total goals, aggregate progress bar (green when nothing behind or ≥ 100%), on-track vs behind counts, top-3 progress bars, "View all goals →" link, empty-state CTA. | ✅ |
+| GOAL-9 | **MCP read tool:** `getFinancialGoals` in `mcp-server` (owner-scoped, bounded, INR-normalized metrics, `findById` owner lookup, default 12% expected return; sibling camelCase tools `getFinancialSummary` / `getPortfolioHoldings` / `getNetworthHistory`), documented in `docs/mcp-client-setup.md`. | ✅ |
+| GOAL-10 | **Docs & contract sync:** `requirements.md` GOAL tables, `ERD.md` `GoalEntry` subsection + relationship note, `architecture.md` goals endpoints/formulas, `TODO.md`, and OpenAPI `networth-api.yaml`. | ✅ |
+
+Issue #34 follow-ups **explicitly deferred** (documented, not implemented): linked asset
+attribution + Auto-allocate; goal photo/vision cards; recurring-contribution transactions &
+reminders; retirement-goal ↔ FIRE coupling (`retirement_summary`); MCP **write** tools
+(`save_goal` / `update_goal`) gated on the MCP OAuth 2.1 / write-consent decision (the MCP
+server stays strictly read-only).
+
 ## 3. Non-Functional Requirements
 
 | ID | Requirement | Status |
