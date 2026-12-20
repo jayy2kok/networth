@@ -142,7 +142,7 @@ violations; frontend lint/prettier green.
 
 ## Recently completed
 
-- ✅ Goals module implemented & review-hardened (2026-12-20, Issue #34): goal CRUD
+- ✅ Goals module implemented & review-hardened (2026-12-20, Issues #34/#37): goal CRUD
   (`POST/PUT/DELETE /api/profile/goals` over an embedded `GoalEntry[]`), contract-first
   `networth-api.yaml` schemas + paths, INR-normalized derived metrics (`fundedPct`,
   `requiredMonthlyContribution`, `status`, `projectedCompletion`, `monthsRemaining`), `/goals`
@@ -153,17 +153,23 @@ violations; frontend lint/prettier green.
   hygiene (400 `Malformed request body`, null-safe `invalidGoal`), MCP `findById` owner lookup +
   warn logging, dashboard `is-funded` progress fills, `< 1 month left` countdown + direct
   projected-month text, modal `currentValue` seeding + `min` target date, awaited
-  `invalidateFinancialData()` after goal mutations. Living docs synced (`requirements.md`
-  GOAL-1..10, `ERD.md` GoalEntry, `architecture.md`, `mcp-client-setup.md`, `TODO.md`). Gates
-  (2026-12-20): backend `mvn clean compile checkstyle:check test` — **247** tests,
-  0 violations; mcp-server `mvn clean compile checkstyle:check test` — **15** tests,
-  0 violations; frontend `npm run lint` + `prettier --check` + `npm run build` green. BSON
-  round-trip fix (GoalEntry `_id`/`id` fallback + BSON `ISODate` `targetDate`) regression-covered
-  in `PortfolioReadServiceGoalsTest`. Follow-ups
-  deferred by Issue #34 (see `requirements.md` §2.11): linked asset attribution & Auto-allocate,
-  goal vision cards, recurring-contribution reminders, retirement-goal ↔ FIRE coupling
-  (`retirement_summary`), MCP **write** tools (`save_goal`/`update_goal`) gated on the MCP
-  OAuth 2.1 / write-consent decision.
+  `invalidateFinancialData()` after goal mutations. **Issue #37 (linked asset attribution &
+  Auto-assign)**: manual `allocations[]` links + profile `autoAssignGoals` toggle
+  (`PUT /api/profile/goals/settings`), deterministic two-pass maturity waterfall
+  (`GoalAllocationEngine`), `effectiveCurrentInr`/`fundingMode` (`MANUAL_LINKS` ·
+  `AUTO_ASSIGNED` · `MIXED` · `MANUAL_FALLBACK`) driving derived metrics, resolved
+  `allocationPct`/`allocatedAmountInr` items + `unallocatedInvestmentsInr`, allocation-aware
+  `/goals` cards + modal allocations editor, MCP parity, Zerodha stable-id reuse + orphaned
+  allocation pruning, and delete-pruning of investment/asset links. Living docs synced
+  (`requirements.md` GOAL-1..16, `ERD.md` GoalEntry + `autoAssignGoals`,
+  `architecture.md` §4.5.1, `mcp-client-setup.md`, `TODO.md`). Gates (2026-12-20): backend
+  `mvn clean compile checkstyle:check test` green; mcp-server
+  `mvn clean compile checkstyle:check test` green; frontend `npm run lint` + `prettier --check`
+  + `npm run build` green. BSON round-trip fix (GoalEntry `_id`/`id` fallback + BSON `ISODate`
+  `targetDate`) regression-covered in `PortfolioReadServiceGoalsTest`. Follow-ups
+  deferred (see `requirements.md` §2.11): goal vision cards, recurring-contribution reminders,
+  retirement-goal ↔ FIRE coupling (`retirement_summary`), MCP **write** tools
+  (`save_goal`/`update_goal`) gated on the MCP OAuth 2.1 / write-consent decision.
 - ✅ Public calculators backend+frontend implemented, E2E verified and review-hardened
   (2026-12-17, Issue #35, Phase 1): registry, `fire`/`emi`/`sip-growth` calculators, versioned
   public API + RFC 9457 errors + per-IP rate limit, public React pages; `antigravity` review

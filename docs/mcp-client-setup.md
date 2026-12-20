@@ -5,8 +5,19 @@ portfolio MCP service. It does not fetch market news, schedule Hermes, or send a
 remain Hermes responsibilities.
 
 Current tools (owner-scoped, bounded): `getFinancialSummary`, `getPortfolioHoldings`,
-`getNetworthHistory`, and `getFinancialGoals` (goals with INR-normalized funded %, required
-monthly contribution, status and projected completion — Issue #34).
+`getNetworthHistory`, and `getFinancialGoals` (Issues #34/#37: goals with INR-normalized funded
+%, required monthly contribution, status, projected completion, and linked-asset allocation
+outputs). `getFinancialGoals` returns a response-level `autoAssignGoals` flag and
+`unallocatedInvestmentsInr` (investment INR left after manual links and the auto-assign
+waterfall), and per goal: `fundedPct`, `requiredMonthlyContribution`, `status`,
+`projectedCompletion`, `monthsRemaining`, plus the allocation fields
+`manualAllocatedInr`, `autoAllocatedInr`, `effectiveCurrentInr`, `fundingMode`
+(`MANUAL_LINKS` · `AUTO_ASSIGNED` · `MIXED` · `MANUAL_FALLBACK`) and a resolved
+`allocations[]` array of `{assetType, assetId, name, allocationMode (MANUAL|AUTO),
+allocationPct, allocatedAmountInr, assetCurrentValueInr}` items — manual links first, then
+waterfall slices. These mirror `GoalAllocationEngine` in the backend, so the MCP's derived
+metrics match the app. See [`architecture.md`](architecture.md) §4.5.1 for the two-pass
+algorithm.
 
 ## Local development
 

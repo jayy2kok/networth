@@ -40,6 +40,7 @@ erDiagram
         array incomes "IncomeEntry[] (embedded)"
         array expenses "ExpenseEntry[] (embedded)"
         array goals "GoalEntry[] (embedded)"
+        boolean autoAssignGoals "default true; auto-assign maturity waterfall for goals (Issue #37)"
         datetime updatedAt
     }
     SNAPSHOTS {
@@ -218,12 +219,30 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
 | `targetAmountInr` / `currentValueInr` | double | server-computed INR equivalents (DATA-6) |
 | `targetDate` | date (ISO `YYYY-MM-DD`) | required, strictly future at create/update |
 | `notes` | string | optional, ≤ 500 |
+| `allocations` | `GoalAllocation[]` | optional **persisted** manual percentage links pinning `investments[]`/`assets[]` to this goal (Issue #37). Defaults to `[]`. |
 | `createdAt` / `updatedAt` | Instant | server-managed |
 
+`GoalAllocation` (embedded in `GoalEntry.allocations[]`, Issue #37):
+
+| Field | Type | Notes |
+|---|---|---|
+| `assetType` | enum string | `INVESTMENT` · `ASSET` — which collection `assetId` refers to |
+| `assetId` | string | `InvestmentEntry.id` or `AssetEntry.id` (same user) |
+| `allocationPct` | number | `0 < pct <= 100`, % of the asset's current INR value attributed to the goal |
+
+> **`autoAssignGoals` (persisted)** on `FinancialProfileDocument` (default `true`; legacy
+> documents without the field read as true) toggles the Pass-2 auto-assign maturity waterfall
+> (Issue #37). Manual links are never replaced by the toggle.
+>
 > **Derived — never persisted:** `fundedPct`, `requiredMonthlyContribution`, `status`
-> (`ON_TRACK` · `BEHIND` · `COMPLETED`), `projectedCompletion`, `monthsRemaining` are computed
-> on read from INR-normalized amounts by `CalculationService` (backend) and the MCP
-> `PortfolioReadService`. No new collection, no new index.
+> (`ON_TRACK` · `BEHIND` · `COMPLETED`), `projectedCompletion`, `monthsRemaining`, plus the
+> Issue #37 allocation outputs `manualAllocatedInr`, `autoAllocatedInr`, `effectiveCurrentInr`,
+> `fundingMode` (`MANUAL_LINKS` · `AUTO_ASSIGNED` · `MIXED` · `MANUAL_FALLBACK`), the resolved
+> `allocations: GoalAllocationItem[]` (with `allocationMode`, `allocatedAmountInr`,
+> `assetCurrentValueInr`, resolved `name`), and `unallocatedInvestmentsInr`. All are computed on
+> read from INR-normalized amounts by `GoalAllocationEngine` + `CalculationService` (backend) and
+> the MCP `PortfolioReadService`. No new collection, no new index. `GoalAllocationItem` is a
+> read-time projection and is not stored on the goal.
 
 ## 3. Key relationships & constraints
 
@@ -235,6 +254,12 @@ their `id` is a client-generated UUID used for targeted CRUD and cross-reference
   several keys and revoke each independently.
 - **CAS-imported investments** carry MF fields (`amfiCode`, `isin`, `folio`, units, NAV) and
   reference their transactions via `transactionsLinked` + `mutual_fund_transactions.investmentId`.
+- **Goal allocations** (`GoalEntry.allocations[]`) reference `investments[].id` / `assets[].id`
+  by soft UUID within the same profile document (not enforced by Mongo, validated in
+  `ProfileService` on goal create/update and pruned by investment/asset delete and Zerodha
+  re-sync). Deleting an `InvestmentEntry` or `AssetEntry` prunes matching `GoalAllocation`
+  entries; `ZerodhaService` preserves stable investment ids across re-syncs via a natural key
+  and prunes dangling `(INVESTMENT, soldId)` allocations when a holding is sold (Issue #37).
 - **mf_nav_cache** is a shared cache (one doc per AMFI `schemeCode`), refreshed every 6 h by
   `NavRefreshScheduler`; overwritten in place (no TTL).
 - **mcp_api_keys**: the plaintext secret is never stored — only `secretHash` (SHA-256).
