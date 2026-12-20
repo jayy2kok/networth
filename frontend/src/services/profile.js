@@ -50,6 +50,18 @@ export const deleteGoal = async id => {
   await invalidateFinancialData()
 }
 
+/**
+ * Flips the profile-level auto-assign-by-maturity toggle (Issue #37). The
+ * response is the updated FinancialProfileDocument; the shared stores are
+ * invalidated so the /goals page and Dashboard goals card reflect the new
+ * waterfall immediately.
+ */
+export const updateGoalSettings = async autoAssignGoals => {
+  const result = await api.put('/profile/goals/settings', { autoAssignGoals }).then(r => r.data)
+  await invalidateFinancialData()
+  return result
+}
+
 // Mutual Funds — CAS Import
 export const importCAS = (file, password) => {
   const fd = new FormData()

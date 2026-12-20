@@ -695,9 +695,21 @@ export default function DashboardPage() {
                   />
                 </div>
               </div>
-              <p className="dashboard-panel__note">
+              <p className="dashboard-panel__note dashboard-goals-note">
                 {formatINR(goals?.totalCurrentInr)} saved of {formatINR(goals?.totalTargetInr)}{' '}
                 target.
+                <span
+                  className={`dashboard-goals__allocator${
+                    goals?.autoAssignGoals ? ' dashboard-goals__allocator--on' : ''
+                  }`}
+                >
+                  <span className="dashboard-goals__allocator-dot" aria-hidden="true" />
+                  {goals?.autoAssignGoals
+                    ? `Auto-assign ON · ${formatINR(
+                        goals?.unallocatedInvestmentsInr,
+                      )} unallocated investments`
+                    : 'Auto-assign OFF'}
+                </span>
               </p>
               <div className="dashboard-goals__counts">
                 <div className="dashboard-stat">
@@ -751,7 +763,8 @@ export default function DashboardPage() {
                       {(goal.fundedPct ?? 0).toFixed(0)}% funded
                     </span>
                     <span className="dashboard-goal__amount">
-                      {formatINR(goal.currentValueInr)} of {formatINR(goal.targetAmountInr)}
+                      {formatINR(goal.effectiveCurrentInr ?? goal.currentValueInr)} of{' '}
+                      {formatINR(goal.targetAmountInr)}
                     </span>
                   </div>
                 </div>

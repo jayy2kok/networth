@@ -613,6 +613,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Allocator status line in the goals card (Issue #37). */
+.dashboard-goals-note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dashboard-goals__allocator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-goals__allocator--on {
+  color: var(--color-info);
+}
+
+.dashboard-goals__allocator-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
 /* ── Responsive ──────────────────────────────────────────────────────────── */
 @media (max-width: 1199px) {
   /* Tablet (768–1199): 2-column analytical bento (design.md §6). */

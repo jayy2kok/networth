@@ -29,11 +29,13 @@
   min-height: 112px;
 }
 
-/* Goal cards — one per dashboard-summary goal item. */
+/* Goal cards — one per dashboard-summary goal item. Cards in a row keep their
+ * own height so expanding one card's allocations never stretches its siblings. */
 .goals-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: var(--space-4);
+  align-items: start;
 }
 
 .goal-card {
@@ -205,6 +207,189 @@
   color: var(--color-text-secondary);
 }
 
+/* Auto-assign by maturity — control bar above the KPI strip (Issue #37). */
+.goals-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.goals-controls__auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.goals-controls__busy {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  color: var(--color-text-muted);
+}
+
+.goals-controls__description {
+  flex: 1 1 16rem;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body-sm);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+/* Unallocated investments — an info pill surfaced only while Auto-assign is ON. */
+.goals-controls__unallocated {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-info) 28%, var(--color-border));
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--color-info) 8%, var(--color-surface-card));
+  white-space: nowrap;
+}
+
+.goals-controls__unallocated-label {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+
+.goals-controls__unallocated-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  color: var(--color-info);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Funding-mode metadata (Issue #37) — muted base with a tonal dot. */
+.goal-card__funding {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.goal-card__funding-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+
+.goal-card__funding--manual-links {
+  color: var(--color-info);
+}
+
+.goal-card__funding--auto-assigned {
+  color: var(--color-positive);
+}
+
+.goal-card__funding--mixed {
+  color: var(--color-positive);
+}
+
+.goal-card__funding--manual-fallback {
+  color: var(--color-text-muted);
+}
+
+/* Allocations breakdown inside a goal card — top 4, expandable beyond. */
+.goal-card__allocations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-secondary);
+}
+
+.goal-card__allocations-title {
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.goal-card__allocations-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goal-card__allocation {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.goal-card__allocation-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-card__allocation-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+}
+
+.goal-card__allocation--manual .goal-card__allocation-dot {
+  background: var(--color-info);
+}
+
+.goal-card__allocation--auto .goal-card__allocation-dot {
+  background: var(--color-positive);
+}
+
+.goal-card__allocation-meta {
+  padding-left: calc(7px + var(--space-2));
+  font-family: var(--font-mono);
+  font-size: var(--text-label-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.goal-card__allocations-more {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  color: var(--color-info);
+  cursor: pointer;
+}
+
+.goal-card__allocations-more:hover,
+.goal-card__allocations-more:focus-visible {
+  text-decoration: underline;
+}
+
 @media (max-width: 767px) {
   /* 44px touch target for the create button (design.md §14). */
   .goals-header-actions {
@@ -214,6 +399,14 @@
   .goals-header-actions > .btn {
     flex: 1;
     min-height: var(--tap-target);
+  }
+
+  .goals-controls__description {
+    flex-basis: 100%;
+  }
+
+  .goals-controls__auto .switch__label {
+    white-space: normal;
   }
 }
 

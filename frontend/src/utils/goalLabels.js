@@ -61,3 +61,15 @@ export function goalStatusLabel(status) {
 export function goalStatusVariant(status) {
   return GOAL_STATUS_VARIANTS[status] || 'default'
 }
+
+/** Funding-mode → display label (Issue #37, design.md §4.1). */
+export const GOAL_FUNDING_MODE_LABELS = {
+  MANUAL_LINKS: 'Pinned',
+  AUTO_ASSIGNED: 'Auto-assigned',
+  MIXED: 'Mixed',
+  MANUAL_FALLBACK: 'Manual fallback',
+}
+
+export function goalFundingModeLabel(mode) {
+  return GOAL_FUNDING_MODE_LABELS[mode] || ''
+}

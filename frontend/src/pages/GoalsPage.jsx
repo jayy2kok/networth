@@ -10,6 +10,7 @@ import {
   GoalFormModal,
   MetricCard,
   Skeleton,
+  Switch,
   useToast,
 } from '../components'
 import { useDashboard } from '../hooks/useDashboard'
@@ -18,6 +19,7 @@ import * as profileApi from '../services/profile'
 import {
   goalCategoryLabel,
   goalCategoryVariant,
+  goalFundingModeLabel,
   goalStatusLabel,
   goalStatusVariant,
 } from '../utils/goalLabels'
@@ -60,12 +62,68 @@ function monthlyContributionText(item) {
   return { text: `${formatINR(value)}/mo needed`, tone: 'muted' }
 }
 
+/** "62.5" → "62.5%"; "60" → "60%" — up to 1 decimal, no trailing zeros. */
+function formatPct(value) {
+  return `${Number(Number(value).toFixed(1))}%`
+}
+
 function projectedText(item) {
   if (item.status === 'COMPLETED') return { text: 'Completed', tone: 'positive' }
   if (item.projectedCompletion) {
     return { text: formatGoalMonth(item.projectedCompletion), tone: 'muted' }
   }
   return { text: 'Unreachable without contributions', tone: 'warning' }
+}
+
+/** One resolved allocation slice on a goal card: pinned vs auto-assigned. */
+function AllocationChip({ allocation }) {
+  const isAuto = allocation.allocationMode === 'AUTO'
+  return (
+    <li className={`goal-card__allocation goal-card__allocation--${isAuto ? 'auto' : 'manual'}`}>
+      <span className="goal-card__allocation-title">
+        <span className="goal-card__allocation-dot" aria-hidden="true" />
+        {allocation.name}
+      </span>
+      <span className="goal-card__allocation-meta">
+        {formatINR(allocation.allocatedAmountInr)} · {formatPct(allocation.allocationPct ?? 0)}
+      </span>
+    </li>
+  )
+}
+
+const ALLOCATION_PREVIEW_LIMIT = 4
+
+/** Allocation breakdown on a goal card — top 4, expandable when there are more. */
+function AllocationsBreakdown({ allocations }) {
+  const [expanded, setExpanded] = useState(false)
+  const canCollapse = allocations.length > ALLOCATION_PREVIEW_LIMIT
+  const visible =
+    canCollapse && !expanded ? allocations.slice(0, ALLOCATION_PREVIEW_LIMIT) : allocations
+  const hidden = allocations.length - visible.length
+
+  return (
+    <div className="goal-card__allocations">
+      <span className="goal-card__allocations-title">Allocations</span>
+      <ul className="goal-card__allocations-list">
+        {visible.map(allocation => (
+          <AllocationChip
+            key={`${allocation.assetType}:${allocation.assetId}`}
+            allocation={allocation}
+          />
+        ))}
+      </ul>
+      {canCollapse ? (
+        <button
+          type="button"
+          className="goal-card__allocations-more"
+          onClick={() => setExpanded(current => !current)}
+          aria-expanded={expanded}
+        >
+          {expanded ? 'Show fewer' : `+${hidden} more`}
+        </button>
+      ) : null}
+    </div>
+  )
 }
 
 function GoalCard({ item, notes, onEdit, onDelete }) {
@@ -75,6 +133,11 @@ function GoalCard({ item, notes, onEdit, onDelete }) {
   const hasNativeCurrency = Boolean(item.currency) && String(item.currency).toUpperCase() !== 'INR'
   const monthly = monthlyContributionText(item)
   const projected = projectedText(item)
+  // effectiveCurrentInr is the corpus behind fundedPct — manual + auto when
+  // allocator is active, the tracked current value otherwise. Use it for the
+  // saved figure so the number always agrees with the progress bar.
+  const savedInr = item.effectiveCurrentInr ?? item.currentValueInr ?? item.currentValue ?? 0
+  const { fundingMode } = item
 
   return (
     <article className="goal-card">
@@ -92,6 +155,16 @@ function GoalCard({ item, notes, onEdit, onDelete }) {
 
       <div className="goal-card__meta">
         <Badge variant={goalStatusVariant(item.status)}>{goalStatusLabel(item.status)}</Badge>
+        {fundingMode ? (
+          <span
+            className={`goal-card__funding goal-card__funding--${String(fundingMode)
+              .toLowerCase()
+              .replaceAll('_', '-')}`}
+          >
+            <span className="goal-card__funding-dot" aria-hidden="true" />
+            {goalFundingModeLabel(fundingMode)}
+          </span>
+        ) : null}
         <span className="goal-card__date">
           Target {formatGoalDate(item.targetDate)}
           {monthsLeft > 0 ? (
@@ -126,7 +199,7 @@ function GoalCard({ item, notes, onEdit, onDelete }) {
 
       <div className="goal-card__amounts">
         <span className="goal-card__amount">
-          {formatINR(item.currentValueInr)} <small>saved</small>
+          {formatINR(savedInr)} <small>saved</small>
         </span>
         <span className="goal-card__amount goal-card__amount--target">
           of {formatINR(item.targetAmountInr)}
@@ -138,6 +211,10 @@ function GoalCard({ item, notes, onEdit, onDelete }) {
           {formatCurrency(item.targetAmount, item.currency)} target ·{' '}
           {formatCurrency(item.currentValue, item.currency)} saved
         </div>
+      ) : null}
+
+      {item.allocations?.length > 0 ? (
+        <AllocationsBreakdown allocations={item.allocations} />
       ) : null}
 
       <dl className="goal-card__stats">
@@ -182,6 +259,7 @@ export default function GoalsPage() {
   const [saveError, setSaveError] = useState(null)
   const [confirming, setConfirming] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [autoAssignBusy, setAutoAssignBusy] = useState(false)
 
   const goalsSummary = summary?.goalsSummary
   const items = goalsSummary?.items || []
@@ -191,6 +269,7 @@ export default function GoalsPage() {
   const completed = goalsSummary?.completed ?? 0
   const totalTargetInr = goalsSummary?.totalTargetInr ?? 0
   const totalCurrentInr = goalsSummary?.totalCurrentInr ?? 0
+  const autoAssignGoals = Boolean(goalsSummary?.autoAssignGoals)
   const totalMonthlyRequired = items.reduce(
     (sum, item) => sum + (item.requiredMonthlyContribution ?? 0),
     0,
@@ -205,6 +284,26 @@ export default function GoalsPage() {
   const reloadAll = () => {
     reloadProfile()
     reloadDashboard()
+  }
+
+  /**
+   * Flips the profile-level auto-assign toggle; the shared stores refetch via
+   * `updateGoalSettings`, so the switch and the unallocated figure settle from
+   * fresh data rather than optimistic local state.
+   */
+  const handleAutoAssignToggle = async next => {
+    setAutoAssignBusy(true)
+    try {
+      await profileApi.updateGoalSettings(next)
+      toast(next ? 'Auto-assign turned on' : 'Auto-assign turned off', 'success')
+    } catch (toggleError) {
+      toast(
+        toggleError.response?.data?.error || 'Could not update auto-assign. Please try again.',
+        'error',
+      )
+    } finally {
+      setAutoAssignBusy(false)
+    }
   }
 
   const openAdd = () => {
@@ -292,6 +391,36 @@ export default function GoalsPage() {
         </div>
       </header>
 
+      <div className="goals-controls">
+        <div className="goals-controls__auto">
+          <Switch
+            id="goals-auto-assign"
+            checked={autoAssignGoals}
+            onChange={handleAutoAssignToggle}
+            disabled={autoAssignBusy}
+            label="Auto-assign by maturity"
+          />
+          {autoAssignBusy ? (
+            <span className="goals-controls__busy" role="status">
+              Saving…
+            </span>
+          ) : null}
+        </div>
+        <p className="goals-controls__description">
+          {autoAssignGoals
+            ? 'Goals are auto-funded from spare investments — nearest target dates first, liquid holdings before illiquid.'
+            : 'Goals are funded only by linked assets and the amounts you enter.'}
+        </p>
+        {autoAssignGoals ? (
+          <div className="goals-controls__unallocated" role="status">
+            <span className="goals-controls__unallocated-label">Unallocated investments</span>
+            <span className="goals-controls__unallocated-value">
+              {formatINR(goalsSummary?.unallocatedInvestmentsInr)}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
       <div className="goals-kpis">
         <MetricCard
           label="Total goals"
@@ -358,6 +487,8 @@ export default function GoalsPage() {
         onSubmit={save}
         submitting={saving}
         error={saveError}
+        profile={profile}
+        autoAssignGoals={autoAssignGoals}
       />
 
       <ConfirmDialog
