@@ -33,6 +33,7 @@ public class FinancialProfileDocument {
   @Builder.Default private List<LiabilityEntry> liabilities = new ArrayList<>();
   @Builder.Default private List<IncomeEntry> incomes = new ArrayList<>();
   @Builder.Default private List<ExpenseEntry> expenses = new ArrayList<>();
+  @Builder.Default private List<GoalEntry> goals = new ArrayList<>();
 
   @LastModifiedDate private Instant updatedAt;
 }

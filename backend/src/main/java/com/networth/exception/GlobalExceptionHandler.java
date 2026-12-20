@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -106,6 +107,18 @@ public class GlobalExceptionHandler {
       MissingServletRequestParameterException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(Map.of("error", "Missing required parameter: " + ex.getParameterName()));
+  }
+
+  /**
+   * Handles unreadable request bodies (malformed JSON, wrong types, unparseable dates such as a
+   * non-ISO {@code targetDate}) with HTTP 400 instead of falling into the 500 catch-all. The
+   * message is deliberately generic — {@link HttpMessageNotReadableException#getMessage()} leaks
+   * internal Jackson/Java class names that must not reach clients.
+   */
+  @ExceptionHandler(HttpMessageNotReadableException.class)
+  public ResponseEntity<Map<String, String>> handleUnreadable(HttpMessageNotReadableException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(Map.of("error", "Malformed request body"));
   }
 
   /** Handles unexpected exceptions with HTTP 500. */

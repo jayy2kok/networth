@@ -38,6 +38,8 @@ tags:
     description: Income details management
   - name: Expenses
     description: Expense items and distribution management
+  - name: Goals
+    description: Financial savings goals CRUD and progress tracking
   - name: Dashboard
     description: Computed financial summaries and analytics
   - name: Snapshots
@@ -287,6 +289,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Expense"
+        goals:
+          type: array
+          description: Financial savings goals (Goal module, Issue #34). Derived metrics are computed on read and never persisted.
+          items:
+            $ref: "#/components/schemas/GoalEntry"
         updatedAt:
           type: string
           format: date-time
@@ -631,6 +638,229 @@ components:
           description: Whether this is a projected (budgeted) expense vs actual
           example: true
 
+    # ── Goals (Issue #34) ─────────────────────────────────────────────────────
+    GoalCategory:
+      type: string
+      description: 'Life-stage category a savings goal belongs to.'
+      enum: [EMERGENCY, EDUCATION, WEDDING, HOME, CAR, VACATION, RETIREMENT, CUSTOM]
+    GoalStatus:
+      type: string
+      description: 'Derived progress status of a goal. Never persisted — recomputed on every read.'
+      enum: [ON_TRACK, BEHIND, COMPLETED]
+    GoalEntry:
+      type: object
+      description: >-
+        A financial savings goal stored in financial_profiles.goals[]. INR-normalized values
+        (targetAmountInr, currentValueInr) are server-computed via the exchange-rate service.
+        Derived fields (fundedPct, requiredMonthlyContribution, status, projectedCompletion,
+        monthsRemaining) are computed on read and never persisted.
+      required: [name, targetAmount, targetDate]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          example: "e5f6a7b8-c9d0-4123-efab-567890123456"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Goal name (trimmed).
+          example: "Emergency Reserve Fund"
+        category:
+          $ref: "#/components/schemas/GoalCategory"
+          default: CUSTOM
+        targetAmount:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          description: Corpus target amount in the goal currency.
+          example: 900000
+        targetAmountInr:
+          type: number
+          format: double
+          readOnly: true
+          description: Server-computed target amount in INR.
+          example: 900000
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          default: INR
+          description: ISO 4217 currency code; defaults to the user profile currency (INR fallback).
+          example: "INR"
+        currentValue:
+          type: number
+          format: double
+          minimum: 0
+          default: 0
+          description: Amount already saved towards the goal.
+          example: 750000
+        currentValueInr:
+          type: number
+          format: double
+          readOnly: true
+          description: Server-computed current value in INR.
+          example: 750000
+        targetDate:
+          type: string
+          format: date
+          description: ISO YYYY-MM-DD target date. Must be strictly in the future at create/update.
+          example: "2027-09-20"
+        notes:
+          type: string
+          maxLength: 500
+          description: Optional notes (trimmed).
+        createdAt:
+          type: string
+          format: date-time
+          readOnly: true
+        updatedAt:
+          type: string
+          format: date-time
+          readOnly: true
+    GoalRequest:
+      type: object
+      description: >-
+        Create/update payload for one savings goal. Server-generated fields (id, INR values,
+        createdAt, updatedAt) are ignored on input. Defaults: category CUSTOM, currency the user
+        profile currency (INR fallback), currentValue 0.0.
+      required: [name, targetAmount, targetDate]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          example: "Emergency Reserve Fund"
+        category:
+          $ref: "#/components/schemas/GoalCategory"
+          default: CUSTOM
+        targetAmount:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          example: 900000
+        targetDate:
+          type: string
+          format: date
+          example: "2027-09-20"
+        currentValue:
+          type: number
+          format: double
+          minimum: 0
+          default: 0
+          example: 750000
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          example: "INR"
+        notes:
+          type: string
+          maxLength: 500
+          example: "Six months of essential expenses plus loan EMIs"
+    GoalSummaryItem:
+      type: object
+      description: One goal with its derived progress metrics computed at read time.
+      required:
+        [
+          id,
+          name,
+          category,
+          targetDate,
+          targetAmount,
+          currentValue,
+          currency,
+          targetAmountInr,
+          currentValueInr,
+          fundedPct,
+          status,
+          monthsRemaining,
+        ]
+      properties:
+        id:
+          type: string
+          example: "e5f6a7b8-c9d0-4123-efab-567890123456"
+        name:
+          type: string
+          example: "Emergency Reserve Fund"
+        category:
+          $ref: "#/components/schemas/GoalCategory"
+        targetDate:
+          type: string
+          format: date
+          example: "2027-09-20"
+        targetAmount:
+          type: number
+          format: double
+          example: 900000
+        currentValue:
+          type: number
+          format: double
+          example: 750000
+        currency:
+          type: string
+          example: "INR"
+        targetAmountInr:
+          type: number
+          format: double
+          example: 900000
+        currentValueInr:
+          type: number
+          format: double
+          example: 750000
+        fundedPct:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          description: Current value as a percentage of the target, clamped to 0-100 and rounded to 1 decimal place.
+          example: 83.3
+        requiredMonthlyContribution:
+          type: number
+          format: double
+          nullable: true
+          description: Monthly savings needed to close the gap by the target date. In INR, rounded to the nearest rupee; 0 when already funded or coast-funded; null when the target date has passed.
+          example: 8511
+        status:
+          $ref: "#/components/schemas/GoalStatus"
+        projectedCompletion:
+          type: string
+          nullable: true
+          description: ISO YYYY-MM month when the current corpus alone compounds to the target. Null when unreachable.
+          example: "2080-10"
+        monthsRemaining:
+          type: integer
+          minimum: 0
+          description: Whole months between today and the target date (0 when the date has passed).
+          example: 9
+    GoalsSummary:
+      type: object
+      description: Aggregated goal progress for the dashboard.
+      properties:
+        total:
+          type: integer
+          example: 3
+        onTrack:
+          type: integer
+          example: 1
+        behind:
+          type: integer
+          example: 2
+        completed:
+          type: integer
+          example: 0
+        totalTargetInr:
+          type: number
+          format: double
+          example: 5200000
+        totalCurrentInr:
+          type: number
+          format: double
+          example: 2602000
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GoalSummaryItem"
+
     # ── Dashboard ─────────────────────────────────────────────────────────────
     DashboardSummary:
       type: object
@@ -832,6 +1062,8 @@ components:
           example:
             homeLoans: 12000000
             personalLoans: 1555512
+        goalsSummary:
+          $ref: "#/components/schemas/GoalsSummary"
 
     # ── Snapshot ──────────────────────────────────────────────────────────────
     Snapshot:
@@ -2673,6 +2905,87 @@ paths:
       responses:
         "204":
           description: Expense item deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ── Goals (Issue #34) ──────────────────────────────────────────────────
+  /api/profile/goals:
+    post:
+      tags: [Goals]
+      operationId: createGoal
+      summary: Add a new savings goal
+      description: |
+        Adds a savings goal to the authenticated user's profile. The goal currency defaults to
+        the user profile currency (INR fallback), the category defaults to CUSTOM, and
+        targetAmountInr/currentValueInr are computed server-side. Returns the full financial
+        profile with the new goal appended.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalRequest"
+      responses:
+        "201":
+          description: Financial profile with the new goal appended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancialProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/profile/goals/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Goal UUID
+
+    put:
+      tags: [Goals]
+      operationId: updateGoal
+      summary: Update a savings goal
+      description: |
+        Replaces the goal with the given id for the authenticated user. Returns the full
+        financial profile with the updated goal. Unknown or other users' goal ids return 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoalRequest"
+      responses:
+        "200":
+          description: Financial profile with the updated goal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinancialProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    delete:
+      tags: [Goals]
+      operationId: deleteGoal
+      summary: Delete a savings goal
+      description: |
+        Removes the goal with the given id from the authenticated user's profile. Unknown or
+        other users' goal ids return 404.
+      responses:
+        "204":
+          description: Goal deleted
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":

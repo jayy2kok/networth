@@ -2,13 +2,17 @@ package com.networth.service;
 
 import com.networth.math.FinancialMath;
 import com.networth.model.DashboardSummary;
+import com.networth.model.GoalSummaryItem;
+import com.networth.model.GoalsSummary;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.UserRepository;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -232,6 +236,9 @@ public class CalculationService {
             .mapToDouble(l -> nvl(l.getOutstandingAmount()))
             .sum());
 
+    // ── Goals Summary (Issue #34) ───────────────────────────────────────
+    GoalsSummary goalsSummary = buildGoalsSummary(profile.getGoals(), expectedReturn);
+
     return DashboardSummary.builder()
         .totalAssets(totalAssets)
         .totalLiabilities(totalLiabilities)
@@ -265,6 +272,7 @@ public class CalculationService {
         .investmentByType(investmentByType)
         .expenseByCategory(expenseByCategory)
         .liabilitiesBreakdown(liabilitiesBreakdown)
+        .goalsSummary(goalsSummary)
         .build();
   }
 
@@ -272,6 +280,97 @@ public class CalculationService {
 
   private static double nvl(Double v) {
     return v != null ? v : 0.0;
+  }
+
+  /**
+   * Aggregates the user's goals into a {@link GoalsSummary}, computing each item's derived metrics
+   * from the live goal entry (Issue #34). An absent or empty goal list yields an empty summary with
+   * all-zero totals. INR values are used as-is when present; a foreign-currency goal without a
+   * stored INR fallback counts its raw amounts.
+   */
+  private GoalsSummary buildGoalsSummary(List<GoalEntry> goals, double expectedReturn) {
+    List<GoalEntry> source = goals != null ? goals : List.of();
+    if (source.isEmpty()) {
+      return GoalsSummary.builder()
+          .total(0)
+          .onTrack(0)
+          .behind(0)
+          .completed(0)
+          .totalTargetInr(0.0)
+          .totalCurrentInr(0.0)
+          .items(List.of())
+          .build();
+    }
+
+    final LocalDate today = LocalDate.now();
+    int onTrack = 0;
+    int behind = 0;
+    int completed = 0;
+    double totalTargetInr = 0.0;
+    double totalCurrentInr = 0.0;
+    List<GoalSummaryItem> items = new ArrayList<>();
+    for (GoalEntry goal : source) {
+      double current = nvl(goal.getCurrentValue());
+      double target = nvl(goal.getTargetAmount());
+      // Derived metrics are computed on INR-normalized amounts so a foreign-currency goal's
+      // requiredMonthlyContribution (and status/projection) are never off by the FX rate.
+      double targetInr =
+          goal.getTargetAmountInr() != null ? goal.getTargetAmountInr() : target;
+      double currentInr =
+          goal.getCurrentValueInr() != null ? goal.getCurrentValueInr() : current;
+      LocalDate targetDate = goal.getTargetDate();
+      boolean targetDatePassed = targetDate == null || targetDate.isBefore(today);
+      int monthsRemaining =
+          Math.max(
+              0,
+              (int)
+                  ChronoUnit.MONTHS.between(today, targetDate != null ? targetDate : today));
+      totalTargetInr += targetInr;
+      totalCurrentInr += currentInr;
+
+      String status =
+          FinancialMath.goalStatus(
+              currentInr, targetInr, monthsRemaining, expectedReturn, targetDatePassed);
+      if ("ON_TRACK".equals(status)) {
+        onTrack++;
+      } else if ("COMPLETED".equals(status)) {
+        completed++;
+      } else {
+        behind++;
+      }
+
+      items.add(
+          GoalSummaryItem.builder()
+              .id(goal.getId())
+              .name(goal.getName())
+              .category(goal.getCategory())
+              .targetDate(targetDate)
+              .targetAmount(target)
+              .currentValue(current)
+              .currency(goal.getCurrency())
+              .targetAmountInr(targetInr)
+              .currentValueInr(currentInr)
+              .fundedPct(FinancialMath.goalFundedPct(current, target))
+              .requiredMonthlyContribution(
+                  FinancialMath.goalRequiredMonthlyContribution(
+                      currentInr, targetInr, monthsRemaining, expectedReturn, targetDatePassed))
+              .status(status)
+              .projectedCompletion(
+                  FinancialMath.goalProjectedCompletion(
+                      currentInr, targetInr, expectedReturn, today))
+              .monthsRemaining(monthsRemaining)
+              .build());
+    }
+
+    return GoalsSummary.builder()
+        .total(items.size())
+        .onTrack(onTrack)
+        .behind(behind)
+        .completed(completed)
+        .totalTargetInr(totalTargetInr)
+        .totalCurrentInr(totalCurrentInr)
+        .items(items)
+        .build();
   }
 
   @FunctionalInterface

@@ -3,6 +3,7 @@ package com.networth.controller;
 import com.networth.model.document.AssetEntry;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.IncomeEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.LiabilityEntry;
@@ -11,10 +12,12 @@ import com.networth.service.ProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -176,5 +179,38 @@ public class ProfileController {
   public ResponseEntity<FinancialProfileDocument> deleteExpense(
       HttpServletRequest req, @PathVariable String id) {
     return ResponseEntity.ok(profileService.deleteExpense(uid(req), id));
+  }
+
+  // ─── Goals ─────────────────────────────────────────────────────────────
+
+  /** Adds a goal to the authenticated user's profile. */
+  @PostMapping("/goals")
+  @Operation(operationId = "createGoal", summary = "Add a goal")
+  public ResponseEntity<FinancialProfileDocument> addGoal(
+      HttpServletRequest req, @RequestBody GoalEntry body) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(profileService.addGoal(uid(req), body));
+  }
+
+  /** Updates a goal in the authenticated user's profile. */
+  @PutMapping("/goals/{id}")
+  @Operation(operationId = "updateGoal", summary = "Update a goal")
+  public ResponseEntity<FinancialProfileDocument> updateGoal(
+      HttpServletRequest req, @PathVariable String id, @RequestBody GoalEntry body) {
+    return ResponseEntity.ok(profileService.updateGoal(uid(req), id, body));
+  }
+
+  /** Deletes a goal from the authenticated user's profile. */
+  @DeleteMapping("/goals/{id}")
+  @Operation(operationId = "deleteGoal", summary = "Delete a goal")
+  public ResponseEntity<Void> deleteGoal(HttpServletRequest req, @PathVariable String id) {
+    profileService.deleteGoal(uid(req), id);
+    return ResponseEntity.noContent().build();
+  }
+
+  /** Maps goal validation failures to HTTP 400 {@code {"error": "..."}}. */
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<Map<String, String>> invalidGoal(IllegalArgumentException ex) {
+    return ResponseEntity.badRequest()
+        .body(Map.of("error", ex.getMessage() != null ? ex.getMessage() : "Invalid request"));
   }
 }

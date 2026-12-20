@@ -9,8 +9,11 @@ import static org.mockito.Mockito.when;
 
 import com.networth.init.SampleDatasetFactory;
 import com.networth.model.DashboardSummary;
+import com.networth.model.GoalSummaryItem;
+import com.networth.model.GoalsSummary;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.IncomeEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.LiabilityEntry;
@@ -20,6 +23,7 @@ import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.UserRepository;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -315,6 +319,232 @@ class CalculationServiceTest {
     assertEquals(s.getRunwayMonths(), latest.getRunwayMonths(), 1e-9);
   }
 
+  // ── Goals summary (Issue #34) ─────────────────────────────────────────
+
+  /** A profile without goals yields an empty, all-zero summary. */
+  @Test
+  void noGoalsYieldsEmptySummary() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder().investments(List.of(liquidInvestment(100000.0))).build();
+    GoalsSummary goals = calculate(profile, settings(30, 40, 12.0, 6.0)).getGoalsSummary();
+
+    assertNotNull(goals);
+    assertEquals(0, goals.getTotal());
+    assertEquals(0, goals.getOnTrack());
+    assertEquals(0, goals.getBehind());
+    assertEquals(0, goals.getCompleted());
+    assertEquals(0.0, goals.getTotalTargetInr(), 1e-9);
+    assertEquals(0.0, goals.getTotalCurrentInr(), 1e-9);
+    assertEquals(List.of(), goals.getItems());
+  }
+
+  /** Unfunded goal: 0.0% funded, positive contribution, projection unreachable at 0 corpus. */
+  @Test
+  void zeroPercentFundedGoal() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Emergency", "EMERGENCY", 100000.0, 0.0, now().plusMonths(12))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(0.0, item.getFundedPct());
+    assertEquals(12, item.getMonthsRemaining());
+    assertEquals("BEHIND", item.getStatus());
+    // (target - 0) * r / ((1+r)^n - 1) with r = 0.01, n = 12.
+    assertEquals(7885.0, item.getRequiredMonthlyContribution());
+    assertNull(item.getProjectedCompletion());
+  }
+
+  /** Mid-progress goal: 250000/300000 clamps to 83.3% and compounds on-track at 12% p.a. */
+  @Test
+  void midProgressGoalRoundedToOneDecimal() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Home", "HOME", 300000.0, 250000.0, now().plusMonths(24))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(83.3, item.getFundedPct());
+    assertEquals(24, item.getMonthsRemaining());
+    assertEquals("ON_TRACK", item.getStatus());
+    assertEquals(0.0, item.getRequiredMonthlyContribution()); // compounds past target
+  }
+
+  /** Over-funded goal clamps funding to 100% and reports COMPLETED with no contribution. */
+  @Test
+  void overFundedClampsAtHundredAndIsCompleted() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Car", "CAR", 300000.0, 400000.0, now().plusMonths(24))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(100.0, item.getFundedPct());
+    assertEquals("COMPLETED", item.getStatus());
+    assertEquals(0.0, item.getRequiredMonthlyContribution());
+    assertEquals(YearMonth.from(LocalDate.now()).toString(), item.getProjectedCompletion());
+  }
+
+  /** A passed target date is BEHIND with zero months left and a null contribution. */
+  @Test
+  void pastTargetDateIsBehindWithNullContribution() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Trip", "VACATION", 100000.0, 50000.0, now().minusMonths(2))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(0, item.getMonthsRemaining());
+    assertEquals("BEHIND", item.getStatus());
+    assertNull(item.getRequiredMonthlyContribution());
+    assertNotNull(item.getProjectedCompletion());
+  }
+
+  /** Zero expected return forces a linear contribution and cannot project a finish date. */
+  @Test
+  void zeroExpectedReturnUsesLinearContribution() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("College", "EDUCATION", 120000.0, 0.0, now().plusMonths(12))))
+            .build();
+    GoalSummaryItem item = single(profile, settings(30, 40, 0.0, 6.0));
+
+    assertEquals("BEHIND", item.getStatus());
+    assertEquals(10000.0, item.getRequiredMonthlyContribution()); // 120000 / 12 linear
+    assertNull(item.getProjectedCompletion());
+  }
+
+  /** A one-month horizon requires the full gap in a single month. */
+  @Test
+  void oneMonthHorizonContributionCoversGap() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Ring", "WEDDING", 12000.0, 0.0, now().plusMonths(1))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(1, item.getMonthsRemaining());
+    assertEquals(12000.0, item.getRequiredMonthlyContribution());
+  }
+
+  /** A future target date less than a whole month away still counts as 0 months remaining. */
+  @Test
+  void subMonthFutureTargetCountsAsZeroMonths() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Bumper", "CUSTOM", 100000.0, 0.0, now().plusDays(1))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(0, item.getMonthsRemaining()); // not yet passed, but this calendar month
+    assertEquals("BEHIND", item.getStatus());
+    // n clamps to 1 so the single month's contribution covers the full gap.
+    assertEquals(100000.0, item.getRequiredMonthlyContribution());
+    assertNull(item.getProjectedCompletion()); // zero corpus cannot compound
+  }
+
+  /** A corpus far too small to reach the target inside 1200 months has no projected finish date. */
+  @Test
+  void unreachableCorpusHasNoProjectedCompletion() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(
+                List.of(
+                    GoalEntry.builder()
+                        .id("g-horizon")
+                        .name("Far Horizon")
+                        .category("CUSTOM")
+                        .targetAmount(1_000_000_000.0)
+                        .targetAmountInr(1_000_000_000.0)
+                        .currency("INR")
+                        .currentValue(1.0)
+                        .currentValueInr(1.0)
+                        .targetDate(now().plusMonths(36))
+                        .build()))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(0.0, item.getFundedPct());
+    // ln(1e9) / ln(1.01) ≈ 2083 months, beyond the 1200-month cap.
+    assertNull(item.getProjectedCompletion());
+    assertEquals("BEHIND", item.getStatus());
+    // Contributions still close the 36-month gap; only the corpus projection caps.
+    assertNotNull(item.getRequiredMonthlyContribution());
+    assertTrue(item.getRequiredMonthlyContribution() > 0.0);
+  }
+
+  /** A corrupt non-positive target is never funded: BEHIND with null contribution/projection. */
+  @Test
+  void corruptNonPositiveTargetIsBehind() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(List.of(goal("Corrupt", "CUSTOM", -100.0, 200.0, now().plusMonths(6))))
+            .build();
+    GoalSummaryItem item = single(profile);
+
+    assertEquals(0.0, item.getFundedPct()); // clamps instead of dividing by zero
+    assertEquals("BEHIND", item.getStatus());
+    assertNull(item.getRequiredMonthlyContribution());
+    assertNull(item.getProjectedCompletion());
+  }
+
+  /** Foreign-currency goals still aggregate in INR via the stored INR-normalized amounts. */
+  @Test
+  void foreignCurrencyGoalAggregatesInrNormals() {
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .goals(
+                List.of(
+                    GoalEntry.builder()
+                        .id("g-usd")
+                        .name("US Savings")
+                        .category("CUSTOM")
+                        .targetAmount(2000.0)
+                        .targetAmountInr(170000.0)
+                        .currency("USD")
+                        .currentValue(1000.0)
+                        .currentValueInr(85000.0)
+                        .targetDate(now().plusMonths(36))
+                        .build()))
+            .build();
+    GoalsSummary goals = calculate(profile, settings(30, 40, 12.0, 6.0)).getGoalsSummary();
+
+    assertEquals(1, goals.getTotal());
+    assertEquals(170000.0, goals.getTotalTargetInr(), 1e-9);
+    assertEquals(85000.0, goals.getTotalCurrentInr(), 1e-9);
+    GoalSummaryItem item = goals.getItems().get(0);
+    assertEquals(50.0, item.getFundedPct());
+    assertEquals("BEHIND", item.getStatus());
+    // Derived on INR amounts: 36 months at 1% → 1123 rounds to ₹1123 (raw USD ≈ 13).
+    assertEquals(1123.0, item.getRequiredMonthlyContribution());
+  }
+
+  /** The canonical §16 persona goals aggregate to 3 goals with the expected status split. */
+  @Test
+  void sampleDatasetGoalsSummaryMatchesExpected() {
+    FinancialProfileDocument profile = SampleDatasetFactory.buildProfile(USER_ID);
+    GoalsSummary goals =
+        calculate(profile, SampleDatasetFactory.personaSettings()).getGoalsSummary();
+
+    assertEquals(3, goals.getTotal());
+    assertEquals(1, goals.getOnTrack());
+    assertEquals(2, goals.getBehind());
+    assertEquals(0, goals.getCompleted());
+    assertEquals(51700000.0, goals.getTotalTargetInr(), 1e-9);
+    assertEquals(16102000.0, goals.getTotalCurrentInr(), 1e-9);
+    assertEquals(3, goals.getItems().size());
+    // Emergency Reserve Fund: 750000/900000 → 83.3% funded.
+    GoalSummaryItem emergency = goals.getItems().get(0);
+    assertEquals("Emergency Reserve Fund", emergency.getName());
+    assertEquals("EMERGENCY", emergency.getCategory());
+    assertEquals(83.3, emergency.getFundedPct());
+    // Retirement Corpus compounds on-track at 12% p.a. over 18 years.
+    GoalSummaryItem retirement = goals.getItems().get(2);
+    assertEquals("ON_TRACK", retirement.getStatus());
+    assertEquals(30.0, retirement.getFundedPct());
+    assertEquals(0.0, retirement.getRequiredMonthlyContribution());
+  }
+
   // ── Helpers ───────────────────────────────────────────────────────────
 
   /** Zero real return: ₹80k/yr spend → ₹20L FIRE target, ₹10L net worth. */
@@ -395,5 +625,37 @@ class CalculationServiceTest {
         .investedValueINR(currentValue)
         .categories(List.of("LIQUID"))
         .build();
+  }
+
+  private static LocalDate now() {
+    return LocalDate.now();
+  }
+
+  private static GoalEntry goal(
+      String name, String category, double target, double current, LocalDate targetDate) {
+    return GoalEntry.builder()
+        .id("g-" + name)
+        .name(name)
+        .category(category)
+        .targetAmount(target)
+        .targetAmountInr(target)
+        .currency("INR")
+        .currentValue(current)
+        .currentValueInr(current)
+        .targetDate(targetDate)
+        .build();
+  }
+
+  private GoalSummaryItem single(FinancialProfileDocument profile) {
+    return single(profile, settings(30, 40, 12.0, 6.0));
+  }
+
+  private GoalSummaryItem single(
+      FinancialProfileDocument profile, UserSettingsDocument settings) {
+    GoalsSummary summary = calculate(profile, settings).getGoalsSummary();
+    assertNotNull(summary);
+    assertEquals(1, summary.getTotal());
+    assertEquals(1, summary.getItems().size());
+    return summary.getItems().get(0);
   }
 }

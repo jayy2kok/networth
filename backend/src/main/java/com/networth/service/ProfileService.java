@@ -4,11 +4,16 @@ import com.networth.exception.ResourceNotFoundException;
 import com.networth.model.document.AssetEntry;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.IncomeEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.LiabilityEntry;
+import com.networth.model.document.UserDocument;
 import com.networth.repository.FinancialProfileRepository;
+import com.networth.repository.UserRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +26,24 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class ProfileService {
 
+  /** Allowed goal categories (Issue #34). */
+  private static final List<String> GOAL_CATEGORIES =
+      List.of(
+          "EMERGENCY",
+          "EDUCATION",
+          "WEDDING",
+          "HOME",
+          "CAR",
+          "VACATION",
+          "RETIREMENT",
+          "CUSTOM");
+
+  private static final String DEFAULT_CURRENCY = "INR";
+  private static final String DEFAULT_CATEGORY = "CUSTOM";
+
   private final FinancialProfileRepository profileRepository;
   private final ExchangeRateService fxService;
+  private final UserRepository userRepository;
 
   // ─── Profile ─────────────────────────────────────────────────────────────
 
@@ -253,5 +274,127 @@ public class ProfileService {
         };
     expense.setAnnualAmountINR(amountInr * annualMultiplier);
     expense.setMonthlyAmountINR(amountInr * annualMultiplier / 12.0);
+  }
+
+  // ─── Goals ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Adds a goal to the user's profile after normalizing defaults and validating every field. The
+   * currency defaults to the user's profile currency (INR fallback), the category to CUSTOM, and
+   * the current value to 0.0. INR-normalized values are computed via {@code fxService}.
+   */
+  public FinancialProfileDocument addGoal(String userId, GoalEntry goal) {
+    goal.setId(UUID.randomUUID().toString());
+    normalizeAndValidateGoal(userId, goal);
+    goal.setCreatedAt(Instant.now());
+    goal.setUpdatedAt(Instant.now());
+    enrichGoal(goal);
+    FinancialProfileDocument p = getOrCreate(userId);
+    // Legacy documents may carry "goals": null — initialise so the add never NPEs.
+    if (p.getGoals() == null) {
+      p.setGoals(new ArrayList<>());
+    }
+    p.getGoals().add(goal);
+    return profileRepository.save(p);
+  }
+
+  /** Replaces the goal with the given id; 404 when unknown. */
+  public FinancialProfileDocument updateGoal(String userId, String id, GoalEntry updated) {
+    FinancialProfileDocument p = getOrCreate(userId);
+    List<GoalEntry> list = p.getGoals();
+    if (list != null) {
+      for (int i = 0; i < list.size(); i++) {
+        if (id.equals(list.get(i).getId())) {
+          normalizeAndValidateGoal(userId, updated);
+          updated.setId(id);
+          updated.setCreatedAt(list.get(i).getCreatedAt());
+          updated.setUpdatedAt(Instant.now());
+          enrichGoal(updated);
+          list.set(i, updated);
+          return profileRepository.save(p);
+        }
+      }
+    }
+    throw new ResourceNotFoundException("Goal not found: " + id);
+  }
+
+  /** Deletes the goal with the given id; 404 when unknown. */
+  public FinancialProfileDocument deleteGoal(String userId, String id) {
+    FinancialProfileDocument p = getOrCreate(userId);
+    List<GoalEntry> list = p.getGoals();
+    if (list != null) {
+      for (int i = 0; i < list.size(); i++) {
+        if (id.equals(list.get(i).getId())) {
+          list.remove(i);
+          return profileRepository.save(p);
+        }
+      }
+    }
+    throw new ResourceNotFoundException("Goal not found: " + id);
+  }
+
+  private void normalizeAndValidateGoal(String userId, GoalEntry goal) {
+    if (goal.getName() == null || goal.getName().trim().isEmpty()) {
+      throw new IllegalArgumentException("Goal name is required");
+    }
+    goal.setName(goal.getName().trim());
+    if (goal.getName().length() > 80) {
+      throw new IllegalArgumentException("Goal name must be at most 80 characters");
+    }
+    if (goal.getNotes() != null) {
+      goal.setNotes(goal.getNotes().trim());
+      if (goal.getNotes().length() > 500) {
+        throw new IllegalArgumentException("Notes must be at most 500 characters");
+      }
+    }
+    if (goal.getTargetAmount() == null
+        || goal.getTargetAmount() <= 0
+        || !Double.isFinite(goal.getTargetAmount())) {
+      throw new IllegalArgumentException("targetAmount must be a positive finite number");
+    }
+    if (goal.getCurrentValue() != null
+        && (goal.getCurrentValue() < 0 || !Double.isFinite(goal.getCurrentValue()))) {
+      throw new IllegalArgumentException("currentValue must be a non-negative finite number");
+    }
+    if (goal.getTargetDate() == null) {
+      throw new IllegalArgumentException("targetDate is required");
+    }
+    if (!goal.getTargetDate().isAfter(LocalDate.now())) {
+      throw new IllegalArgumentException("targetDate must be in the future");
+    }
+    String category = goal.getCategory();
+    if (category != null && !GOAL_CATEGORIES.contains(category)) {
+      throw new IllegalArgumentException("Invalid goal category: " + category);
+    }
+    if (goal.getCategory() == null) {
+      goal.setCategory(DEFAULT_CATEGORY);
+    }
+    if (goal.getCurrency() == null || goal.getCurrency().isBlank()) {
+      goal.setCurrency(profileCurrency(userId));
+    } else {
+      goal.setCurrency(goal.getCurrency().trim().toUpperCase());
+    }
+    if (!goal.getCurrency().matches("^[A-Z]{3}$")) {
+      throw new IllegalArgumentException("Currency must be a 3-letter ISO code");
+    }
+    if (goal.getCurrentValue() == null) {
+      goal.setCurrentValue(0.0);
+    }
+  }
+
+  private String profileCurrency(String userId) {
+    return userRepository
+        .findById(userId)
+        .map(UserDocument::getSettings)
+        .map(settings -> settings != null ? settings.getCurrencyCode() : null)
+        .filter(code -> code != null && !code.isBlank())
+        .orElse(DEFAULT_CURRENCY);
+  }
+
+  private void enrichGoal(GoalEntry goal) {
+    double target = goal.getTargetAmount() != null ? goal.getTargetAmount() : 0.0;
+    double current = goal.getCurrentValue() != null ? goal.getCurrentValue() : 0.0;
+    goal.setTargetAmountInr(fxService.toInr(target, goal.getCurrency()));
+    goal.setCurrentValueInr(fxService.toInr(current, goal.getCurrency()));
   }
 }

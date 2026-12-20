@@ -64,4 +64,7 @@ public class DashboardSummary {
   Map<String, Double> investmentByType; // EQUITY, ETF, RETIRALS, FIXED_DEPOSITS, etc.
   Map<String, Double> expenseByCategory; // NEED, WANT, SAVINGS (annual INR)
   Map<String, Double> liabilitiesBreakdown; // homeLoans, personalLoans, otherDebts
+
+  // ── Goals (Issue #34) ─────────────────────────────────────────────────
+  GoalsSummary goalsSummary; // aggregated goal progress; empty/summary when no goals
 }

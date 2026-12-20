@@ -1,5 +1,8 @@
 package com.networth.math;
 
+import java.time.LocalDate;
+import java.time.YearMonth;
+
 /**
  * Pure financial maths shared by the internal {@code CalculationService} and the public calculator
  * registry (Issue #35). Every method is deterministic and side-effect free so registry compute
@@ -155,6 +158,125 @@ public final class FinancialMath {
       throw new IllegalArgumentException("value must be a finite number");
     }
     return Math.round(value * 100.0) / 100.0;
+  }
+
+  /**
+   * Goal funding progress: {@code currentValue / targetAmount * 100}, clamped to [0, 100] and
+   * rounded to one decimal place. Returns {@code 0.0} when the target is non-positive (avoiding a
+   * divide-by-zero). Formula (Issue #34): {@code clamp(current / target * 100, 0, 100)}.
+   */
+  public static double goalFundedPct(double currentValue, double targetAmount) {
+    if (targetAmount <= 0) {
+      return 0.0;
+    }
+    double pct = Math.max(0.0, Math.min(100.0, (currentValue / targetAmount) * 100.0));
+    return Math.round(pct * 10.0) / 10.0;
+  }
+
+  /**
+   * Monthly contribution required to close the gap between {@code currentValue} and
+   * {@code targetAmount} by the target date, assuming the current corpus compounds at
+   * {@code annualReturn} (fraction, 0.12 = 12%).
+   *
+   * <p>Formula (Issue #34): with {@code n = max(1, monthsRemaining)} and {@code r = annualReturn /
+   * 12}, returns 0 when already funded (or coast-funded); null when the target date has passed;
+   * {@code (target - current) / n} when {@code r ≈ 0}; else {@code (target - futureCurrent) * r /
+   * (factor - 1)} where {@code futureCurrent = current * (1+r)^n} and {@code factor = (1+r)^n}.
+   * The result is rounded to the nearest rupee. Returns {@code null} for a non-positive target
+   * (a corrupt entry can never be funded) and {@code 0.0} when a huge horizon overflows
+   * {@code (1 + r)^n} to {@code Infinity}.
+   */
+  public static Double goalRequiredMonthlyContribution(
+      double currentValue,
+      double targetAmount,
+      int monthsRemaining,
+      double annualReturn,
+      boolean targetDatePassed) {
+    if (targetAmount <= 0) {
+      return null; // corrupt/non-positive target: nothing to fund
+    }
+    if (currentValue >= targetAmount) {
+      return 0.0;
+    }
+    if (targetDatePassed) {
+      return null;
+    }
+    int n = Math.max(1, monthsRemaining);
+    double r = annualReturn / 12.0;
+    double payment;
+    if (Math.abs(r) < 1e-12) {
+      payment = (targetAmount - currentValue) / n;
+    } else {
+      double factor = Math.pow(1 + r, n);
+      if (!Double.isFinite(factor)) {
+        return 0.0; // horizon so long that (1+r)^n overflows; compounding alone closes the gap
+      }
+      double futureCurrent = currentValue * factor;
+      if (futureCurrent >= targetAmount) {
+        payment = 0.0;
+      } else {
+        payment = (targetAmount - futureCurrent) * r / (factor - 1.0);
+      }
+    }
+    return (double) Math.round(Math.max(0.0, payment));
+  }
+
+  /**
+   * Derived goal status (Issue #34): BEHIND when the target is non-positive (a corrupt entry);
+   * COMPLETED when {@code currentValue >= targetAmount}; BEHIND when the target date has passed,
+   * the monthly return is (near) zero (a zero return cannot compound the corpus up to the target),
+   * or the compounded corpus falls short; otherwise ON_TRACK when {@code currentValue * (1+r)^n >=
+   * targetAmount} with {@code n = max(1, monthsRemaining)} and {@code r = annualReturn / 12}.
+   */
+  public static String goalStatus(
+      double currentValue,
+      double targetAmount,
+      int monthsRemaining,
+      double annualReturn,
+      boolean targetDatePassed) {
+    if (targetAmount <= 0) {
+      return "BEHIND"; // corrupt/non-positive target is never on-track or completed
+    }
+    if (currentValue >= targetAmount) {
+      return "COMPLETED";
+    }
+    if (targetDatePassed) {
+      return "BEHIND";
+    }
+    double r = annualReturn / 12.0;
+    if (Math.abs(r) < 1e-12) {
+      return "BEHIND";
+    }
+    int n = Math.max(1, monthsRemaining);
+    return currentValue * Math.pow(1 + r, n) >= targetAmount ? "ON_TRACK" : "BEHIND";
+  }
+
+  /**
+   * Projected completion month (ISO {@code YYYY-MM}) when {@code currentValue} compounds to
+   * {@code targetAmount} at {@code annualReturn} with zero additional contributions.
+   *
+   * <p>Formula (Issue #34): {@code months = ceil(ln(target / current) / ln(1 + r))} with
+   * {@code r = annualReturn / 12}; returns the current month when already funded, null when the
+   * target is non-positive (corrupt entry) or the corpus is non-positive or {@code r <= 1e-12}
+   * (unreachable), or when {@code months} is non-finite or exceeds 1200.
+   */
+  public static String goalProjectedCompletion(
+      double currentValue, double targetAmount, double annualReturn, LocalDate today) {
+    if (targetAmount <= 0) {
+      return null; // corrupt/non-positive target: nothing to project towards
+    }
+    if (currentValue >= targetAmount) {
+      return YearMonth.from(today).toString();
+    }
+    double r = annualReturn / 12.0;
+    if (currentValue <= 0 || r <= 1e-12) {
+      return null;
+    }
+    double months = Math.ceil(Math.log(targetAmount / currentValue) / Math.log(1.0 + r));
+    if (!Double.isFinite(months) || months > 1200) {
+      return null;
+    }
+    return YearMonth.from(today).plusMonths((long) months).toString();
   }
 
   /** Result of {@link #sipGrowth}: future value and the total amount invested. */
