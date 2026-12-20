@@ -121,11 +121,11 @@ springdoc `@Operation`/`@Tag` (7 of 10 do) so Swagger UI (`/swagger-ui.html`, ga
 | `controller/` | `AuthController`, `UserController`, `ProfileController`, `DashboardController`, `SnapshotController`, `CasImportController`, `CasAutoKeyController`, `ZerodhaController`, `McpApiKeyController`, `NewsController`, `HealthController`, `PublicCalculatorController` (versioned + unversioned public calculator API) |
 | `calculator/` | Code-driven registry: `CalculatorDefinition` (+ `ComputeFunction`), `InputField`/`CalculatorField`, `CalculatorCategory`, `CalculatorInputs` (coercion), `CalculatorRegistry`, provider `@Configuration`s `FireCalculator`, `EmiCalculator`, `SipGrowthCalculator`, DTO records (`CalculatorSummary`, `CalculatorInfo`, `CalculatorExecution`, `CalculatorExecuteRequest`) — one config/provider per calculator |
 | `math/` | `FinancialMath` — pure, deterministic FIRE/EMI/SIP formulas shared by `CalculationService` and the public calculators (no duplicated math) |
-| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `AnalyticsEventService` (fire-and-forget Umami events), `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer), `PublicCalculatorService` (schema validation + execution), `PublicApiRateLimiter` (per-IP fixed 60 s window) |
+| `service/` | `ProfileService` (get-or-create user profile), `CalculationService` (all financial math), `GoalAllocationEngine` (two-pass linked-asset attribution + auto-assign maturity waterfall, Issue #37), `SnapshotService` (+ monthly auto-snapshot), `UserService`, `CasImportService`, `CasRateLimitService`, `CasAutoKeyService`, `MfPricingService`, `NavRefreshScheduler`, `ExchangeRateService`, `ZerodhaService`, `McpApiKeyService`, `NewsService`, `NewsScheduler`, `AnalyticsEventService` (fire-and-forget Umami events), `service/news/` (ingestion, feed clients, relevance matcher, AI analyzer), `PublicCalculatorService` (schema validation + execution), `PublicApiRateLimiter` (per-IP fixed 60 s window) |
 | `security/` | `SecurityConfig`, `JwtService`, `JwtAuthenticationFilter`, `CasImportTokenFilter`, `OAuth2SuccessHandler`, `OneTimeCodeService`, `HttpCookieOAuth2AuthorizationRequestRepository`, `AuthConstants` |
 | `filter/` | `DummyUserFilter` (`@Profile("dev")` only) |
 | `init/` | `DataSeeder` (`@Profile("dev")` only) |
-| `model/document/` | MongoDB documents (see [ERD.md](ERD.md)) |
+| `model/document/` | MongoDB documents incl. `GoalEntry` (`goals[]` in `FinancialProfileDocument` — see [ERD.md](ERD.md)) |
 | `model/generated/` | OpenAPI-generated POJOs (build-time) |
 | `repository/` | Spring Data MongoDB repositories |
 | `exception/` | `GlobalExceptionHandler`, plus public-API problem+json handlers `PublicCalculatorExceptionHandler` (`@RestControllerAdvice(assignableTypes = PublicCalculatorController.class)` + `HIGHEST_PRECEDENCE`), `FieldError`, and `UnknownCalculatorException`, `InvalidArgumentsException`, `CalculatorUnavailableException`, `PublicRateLimitException` |
@@ -208,7 +208,7 @@ Authoritative contract: `backend/api/networth-api.yaml` (also serves Swagger UI)
 | Health | `GET /api/health` (unauthenticated, for Coolify/Traefik probes) |
 | Auth | `GET /oauth2/authorization/google`, `GET /login/oauth2/code/google`, `POST /api/auth/exchange`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/config`, `POST /api/auth/demo` |
 | Profile & settings | `GET/PUT /api/users/profile`, `PUT /api/users/settings` |
-| Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}` |
+| Financial data | `GET /api/profile`, CRUD under `/api/profile/{investments,assets,liabilities,incomes,expenses}`, goals CRUD under `/api/profile/goals` + `/api/profile/goals/{id}` (Issue #34), goal settings `PUT /api/profile/goals/settings` `{autoAssignGoals}` (Issue #37) |
 | Dashboard | `GET /api/dashboard/summary` |
 | Snapshots | `POST/GET /api/snapshots`, `GET /api/snapshots/latest` |
 | CAS import | `POST /api/cas/import` (multipart PDF + password), `POST /api/cas/import/auto` (scoped `nwc_...` bearer), `GET /api/cas/import/status` (cooldown), CRUD under `/api/cas/auto-keys` (create/list/revoke/purge tokens), `GET /api/investments/{id}/transactions` (ownership-checked), `POST /api/investments/refresh-nav` |
@@ -312,16 +312,77 @@ flowchart LR
   `fireAmount ≤ 0`, or retirement age passed); `fireMonthlySavingsSurplus = savingsPA/12 −
   fireRequiredMonthlySavings`.
 
+- **Goals (Issue #34)**: each `goals[]` entry yields derived metrics on **INR-normalized
+  amounts** (`targetAmountInr`/`currentValueInr`, falling back to the raw values when absent —
+  a foreign-currency goal's contribution/status/projection are never off by the FX rate, while
+  the ratio `fundedPct` stays on the stored values except in `MANUAL_FALLBACK`, see below).
+  Formulas (also in `FinancialMath`, mirrored by the MCP `PortfolioReadService`):
+  - `fundedPct = clamp(currentValue / targetAmount × 100, 0, 100)`, 1 decimal.
+  - `requiredMonthlyContribution` from the compound annuity `FV = P·((1+r)ⁿ − 1)/r +
+    currentValue·(1+r)ⁿ` with `n = max(1, whole months to target)` and `r =
+    expectedReturnRate/12` — `0` when already funded/coast-funded, `(target − current)/n` when
+    `r ≈ 0`, `null` when the target date passed or `targetAmount ≤ 0`, `0.0` when a huge
+    horizon overflows `(1+r)ⁿ`, rounded to the nearest rupee.
+  - `status` = `COMPLETED` when funded, `BEHIND` when `targetAmount ≤ 0` (corrupt) or the
+    compounded corpus at `n` months falls short or `r ≈ 0`, else `ON_TRACK`.
+  - `projectedCompletion` = ISO `YYYY-MM` at
+    `months = ceil(ln(target/current) / ln(1 + r))`; `null` when the corpus is non-positive,
+    `r ≈ 0`, months non-finite, or months > 1200.
+  Aggregated into `GoalsSummary { total, onTrack, behind, completed, totalTargetInr,
+  totalCurrentInr, autoAssignGoals, unallocatedInvestmentsInr, items[] }` on
+  `GET /api/dashboard/summary`.
+
+#### 4.5.1 Goal linked-asset attribution & auto-assign (Issue #37)
+
+`GoalAllocationEngine` computes a deterministic, **two-pass** attribution of the owner's
+holdings to goals — pure, in-memory (`O(goals × holdings)`), zero extra DB queries, and **never
+persisted** (resolved at read time so NAV/FX/CAS/Zerodha changes can never leave stale links).
+
 ```mermaid
 flowchart LR
-    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities)"] --> Calc["CalculationService.calculate()"]
+    Profile["FinancialProfileDocument<br/>goals[].allocations (manual links)<br/>autoAssignGoals (default true)<br/>investments[] + assets[] (INR)"] --> Engine["GoalAllocationEngine.allocate(profile)"]
+    subgraph Pass1["Pass 1 — manual links (locked first)"]
+        M1["Resolve each GoalAllocation against its<br/>InvestmentEntry / AssetEntry INR value"]
+        M2["INR slice = assetValueInr × pct / 100<br/>(negative balances clamped to 0)"]
+    end
+    subgraph Pass2["Pass 2 — auto-assign waterfall (if autoAssignGoals)"]
+        A1["Goals sorted by targetDate asc<br/>(nulls last, then createdAt, then id)"]
+        A2["Investment pools by liquidity tier: T1 Liquid/FD → T2 Debt/Bonds →<br/>T3 MF/ETF/Equity/METALS/CRYPTO → T4 Retirals<br/>(largest remaining pool first, id tie-break)"]
+        A3["Spill into needInr = max(0, targetAmountInr − manualAllocatedInr)<br/>until goal fully funded or pool exhausted"]
+    end
+    Engine --> Pass1
+    Pass1 --> Pass2
+    Pass2 --> Out["GoalAllocated[]<br/>manualAllocatedInr, autoAllocatedInr, effectiveCurrentInr,<br/>fundingMode, allocations (manual then auto items)"]
+    Out --> Calc["CalculationService / PortfolioReadService<br/>derive fundedPct, status, requiredMonthlyContribution,<br/>projectedCompletion from effectiveCurrentInr"]
+```
+
+- **Effective corpus**: when `autoAssignGoals` is on **or** a manual link resolved to a positive
+  slice, `effectiveCurrentInr = manualAllocatedInr + autoAllocatedInr` drives `fundedPct`,
+  `status`, `requiredMonthlyContribution` and `projectedCompletion`. Otherwise the goal is in
+  **`MANUAL_FALLBACK`** and reads its tracked `currentValueInr` — a goal carrying only dangling
+  or zero-value allocations (sold holdings, ₹0 assets) with auto-assign off falls back rather than
+  showing ₹0.
+- **Funding mode**: `MANUAL_LINKS` (manual only) · `AUTO_ASSIGNED` (waterfall only) · `MIXED` ·
+  `MANUAL_FALLBACK`.
+- **Validation & safety**: `ProfileService` validates `allocations[]` on goal create/update
+  (owner-scoped `assetId`, `0 < allocationPct ≤ 100`, no duplicate `(assetType, assetId)` per
+  goal, cross-goal manual total ≤ 100% per source asset). Deleting an investment or asset prunes
+  orphaned `GoalAllocation` entries; `ZerodhaService` preserves stable ids across re-syncs and
+  prunes dangling allocations for sold holdings (§7.2). `autoAssignGoals` is persisted on the
+  profile and toggled via `PUT /api/profile/goals/settings`.
+
+```mermaid
+flowchart LR
+    Profile["FinancialProfileDocument<br/>(incomes, expenses, investments, assets, liabilities, goals)"] --> Calc["CalculationService.calculate()"]
     Settings["UserSettingsDocument<br/>(DOB, retirementAge, expectedReturnRate, inflationRate)"] --> Calc
     Calc -->|"Cash flow: expensePA = non-SAVINGS + 12×EMI<br/>savingsPA = incomePA − expensePA"| Cash["savingsRate = savingsPA/incomePA<br/>monthly net savings = savingsPA/12"]
     Calc -->|"Runway: monthlyExpenses = NEED(includeInRunway) + totalMonthlyEmi<br/>emergencyTarget = 6 × monthlyExpenses<br/>runwayMonths = liquidAssets ÷ monthlyExpenses"| Run["Emergency fund & runway"]
     Calc -->|"FIRE: fireAmount = 25 × non-SAVINGS(includeInFIRE)<br/>Coast-aware TVM → yearsToFire, fireRequiredMonthlySavings,<br/>fireMonthlySavingsSurplus"| Fire["FIRE pace"]
+    Calc -->|"Goals: GoalAllocationEngine two-pass (manual + auto-assign waterfall)<br/>→ effectiveCurrentInr → fundedPct,<br/>requiredMonthlyContribution, status,<br/>projectedCompletion, monthsRemaining"| Goals["goalsSummary<br/>(total/onTrack/behind/completed,<br/>autoAssignGoals, unallocatedInvestmentsInr)"]
     Cash --> Summary["DashboardSummary"]
     Run --> Summary
     Fire --> Summary
+    Goals --> Summary
 ```
 
 - **Category breakdown** for METALS / LIQUID / DOMESTIC / INTERNATIONAL (categories overlap;
@@ -368,7 +429,7 @@ tokens and component styles; dark mode via `data-theme` (`nw-theme` localStorage
 ```
 frontend/src/
 ├── pages/        LoginPage, AuthCallbackPage, DashboardPage, InvestmentsPage, AssetsPage,
-│                 LiabilitiesPage, BudgetPage, NewsPage, ProfilePage, SettingsPage
+│                 LiabilitiesPage, BudgetPage, GoalsPage, NewsPage, ProfilePage, SettingsPage
 ├── components/
 │   ├── common/   Modal, CasDropZone, TransactionHistoryModal, MobileAccordionRow,
 │   │             GroupName
@@ -387,10 +448,15 @@ API base: `VITE_API_BASE_URL || '/api'` — relative in Vite dev and Docker Ngin
 (`networth_auth_token`) with a redirect-loop guard.
 
 Pages mirror the Excel-tracker sections: Dashboard (FIRE savings pace KPI + asset KPIs in a four-card
-`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age), Investments (CRUD + CAS
+`.dashboard-kpis` grid, charts, FIRE gauge, inline-editable retirement age, **Goals card** from
+`goalsSummary` — aggregate progress + top-3 goal bars + "View all goals →"), Investments (CRUD + CAS
 drop zone + Zerodha sync + category rollups),
-Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), News (feed with pins and
-AI analysis), Profile, Settings (incl. MCP key management).
+Assets, Liabilities, Budget (income + expenses, Need/Want/Savings), **/goals** (Issues #34/#37:
+goal cards with status chips, allocation-aware funded % bars and effective INR amounts,
+`< 1 month left` countdown, allocation breakdown with collapse past 4 links, auto-assign toggle,
+create/edit/delete modal incl. an allocations editor that links holdings/assets to the goal and
+excludes already-linked assets, empty state), News (feed with pins and AI analysis), Profile,
+Settings (incl. MCP key management).
 
 ---
 
@@ -411,6 +477,7 @@ snake_case name):
 | `getFinancialSummary` | — | `totalInvestments`, `totalAssets`, `totalLiabilities`, `netWorth` + metadata/warnings |
 | `getPortfolioHoldings` | optional `investmentType`; limit ≤ 100 | `id`, `name`, `investmentType`, `currentValueINR`, `currency`, `valuationDate` (`navDate`) |
 | `getNetworthHistory` | optional ISO date range; limit ≤ 100 | Snapshots: `snapshotDate`, `netWorth`, `totalAssets`, `totalLiabilities` + metadata/warnings |
+| `getFinancialGoals` (Issues #34/#37) | owner-scoped; limit ≤ 100 | Response-level `autoAssignGoals`, `unallocatedInvestmentsInr`; per goal: `id`, `name`, `category`, `targetDate`, `targetAmount`/`currentValue` (+ INR), `manualAllocatedInr`, `autoAllocatedInr`, `effectiveCurrentInr`, `fundingMode`, `allocations[]` (resolved manual + auto items with `assetType`, `assetId`, `name`, `allocationMode`, `allocationPct`, `allocatedAmountInr`, `assetCurrentValueInr`), `fundedPct`, `requiredMonthlyContribution`, `status`, `projectedCompletion`, `monthsRemaining` — INR-normalized, effective-corpus aware; default 12% expected return |
 
 No model key, no chat state, no caches, no write tools. Reads use `MCP_MONGO_URI`
 (separate read-only Atlas user in prod). Deployment: Coolify service behind
@@ -471,6 +538,14 @@ discarded. Categorization: every Zerodha entry starts with `["LIQUID","DOMESTIC"
 securities (SGB*, *GOLD*, *SILVER*) additionally get `METALS`; `MON100`/`NASDAQ`/`S&P500`
 symbols set `investmentType = ETF` but currently stay `["LIQUID","DOMESTIC"]` (no
 `INTERNATIONAL` tag — see [TODO.md](TODO.md) quality debt).
+
+**Stable identities & goal-link safety (Issue #37)**: re-syncs index the previous
+`source=ZERODHA` entries by a natural key — `type:isin:<isin>`, else `type:folio:<folio>:<name>`,
+else `type:<name>` — and reuse the matched entry's `id`/`createdAt` so `GoalAllocation.assetId`
+links keep resolving across syncs without a fresh UUID. Ids from the last sync that did not
+survive (sold/removed holdings) are computed and any dangling `(INVESTMENT, soldId)` goal
+allocations are pruned in the **same** Mongo `Update` that replaces `investments` (when something
+was actually sold), so a re-sync can never leave orphaned links behind.
 
 The callback remains stateless and shared across all users; the user identity is proven only
 by the JWT on `sync` (the callback merely relays the one-time `request_token` to the frontend).

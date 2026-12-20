@@ -3,6 +3,7 @@ package com.networth.init;
 import com.networth.model.document.AssetEntry;
 import com.networth.model.document.ExpenseEntry;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.IncomeEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.LiabilityEntry;
@@ -60,6 +61,7 @@ public final class SampleDatasetFactory {
         .liabilities(buildLiabilities())
         .incomes(buildIncomes())
         .expenses(buildExpenses())
+        .goals(buildGoals())
         .build();
   }
 
@@ -268,6 +270,64 @@ public final class SampleDatasetFactory {
         .source("MANUAL")
         .transactionsLinked(false)
         .categories(new ArrayList<>(List.of(categories)))
+        .createdAt(now)
+        .updatedAt(now)
+        .build();
+  }
+
+  /**
+   * Savings goals (Issue #34): three realistic INR goals for the §16 persona with future target
+   * dates computed relative to today. The retirement goal is on-track at the persona's 12% expected
+   * return; the near-term goals are mid-progress.
+   */
+  private static List<GoalEntry> buildGoals() {
+    Instant now = Instant.now();
+    return List.of(
+        goal(
+            "Emergency Reserve Fund",
+            "EMERGENCY",
+            900000,
+            750000,
+            LocalDate.now().plusMonths(9),
+            "6-9 months of runway parked in liquid instruments.",
+            now),
+        goal(
+            "New Car Downpayment",
+            "CAR",
+            800000,
+            352000,
+            LocalDate.now().plusMonths(24),
+            "20% downpayment for the next car purchase.",
+            now),
+        goal(
+            "Retirement Corpus",
+            "RETIREMENT",
+            50000000,
+            15000000,
+            LocalDate.now().plusYears(18),
+            "Long-horizon retirement nest egg.",
+            now));
+  }
+
+  private static GoalEntry goal(
+      String name,
+      String category,
+      double target,
+      double current,
+      LocalDate targetDate,
+      String notes,
+      Instant now) {
+    return GoalEntry.builder()
+        .id(UUID.randomUUID().toString())
+        .name(name)
+        .category(category)
+        .targetAmount(target)
+        .targetAmountInr(target)
+        .currency("INR")
+        .currentValue(current)
+        .currentValueInr(current)
+        .targetDate(targetDate)
+        .notes(notes)
         .createdAt(now)
         .updatedAt(now)
         .build();

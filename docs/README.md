@@ -28,4 +28,5 @@ status header. Reference it before starting related work, then tick items in [`T
 | Plan | Status |
 |---|---|
 | [`ai-portfolio-mcp-plan.md`](plans/ai-portfolio-mcp-plan.md) | 🚧 Partially implemented (MCP server + keys live; client proof & monitoring pending) |
+| [`goals-linked-asset-attribution-design.md`](plans/goals-linked-asset-attribution-design.md) | ✅ Implemented (2026-12-20, Issue #37) — retained as the approved design reference for the two-pass waterfall; outcome folded into [requirements.md](requirements.md) §2.11 and [architecture.md](architecture.md) §4.5.1 |
 

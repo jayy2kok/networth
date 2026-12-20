@@ -84,6 +84,20 @@ public class PortfolioTools {
     return portfolioReadService.history(ownerId(), from, to, limit);
   }
 
+  /**
+   * Returns the authenticated owner's savings goals with derived progress metrics.
+   *
+   * @return bounded goals, metadata, and data-quality warnings
+   */
+  @Tool(
+      description =
+          "Get the authenticated owner's savings goals with funding progress, required monthly"
+              + " contribution, status, and projected completion. Projections assume the owner's"
+              + " expected annual return and zero additional contributions.")
+  public Map<String, Object> getFinancialGoals() {
+    return portfolioReadService.goals(ownerId());
+  }
+
   private String ownerId() {
     ServletRequestAttributes attributes =
         (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();

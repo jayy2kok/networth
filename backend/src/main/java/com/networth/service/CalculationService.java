@@ -2,13 +2,19 @@ package com.networth.service;
 
 import com.networth.math.FinancialMath;
 import com.networth.model.DashboardSummary;
+import com.networth.model.GoalFundingMode;
+import com.networth.model.GoalSummaryItem;
+import com.networth.model.GoalsSummary;
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.UserDocument;
 import com.networth.model.document.UserSettingsDocument;
 import com.networth.repository.FinancialProfileRepository;
 import com.networth.repository.UserRepository;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -232,6 +238,9 @@ public class CalculationService {
             .mapToDouble(l -> nvl(l.getOutstandingAmount()))
             .sum());
 
+    // ── Goals Summary (Issue #34, Issue #37) ────────────────────────────
+    GoalsSummary goalsSummary = buildGoalsSummary(profile, expectedReturn);
+
     return DashboardSummary.builder()
         .totalAssets(totalAssets)
         .totalLiabilities(totalLiabilities)
@@ -265,6 +274,7 @@ public class CalculationService {
         .investmentByType(investmentByType)
         .expenseByCategory(expenseByCategory)
         .liabilitiesBreakdown(liabilitiesBreakdown)
+        .goalsSummary(goalsSummary)
         .build();
   }
 
@@ -272,6 +282,142 @@ public class CalculationService {
 
   private static double nvl(Double v) {
     return v != null ? v : 0.0;
+  }
+
+  /**
+   * Aggregates the user's goals into a {@link GoalsSummary}. The two-pass {@code
+   * GoalAllocationEngine} resolves manual linked-asset attributions and (when {@code
+   * autoAssignGoals} is enabled) spills the unallocated investment pool into goals by nearest
+   * target date; derived metrics (fundedPct, status, requiredMonthlyContribution,
+   * projectedCompletion) are computed from the goal's effective current value in INR (Issue #34,
+   * Issue #37).
+   */
+  private GoalsSummary buildGoalsSummary(FinancialProfileDocument profile, double expectedReturn) {
+    List<GoalEntry> source = profile.getGoals() != null ? profile.getGoals() : List.of();
+    GoalAllocationEngine.GoalAllocations allocation =
+        GoalAllocationEngine.allocate(
+            source, profile.getInvestments(), profile.getAssets(), profile.getAutoAssignGoals());
+    Map<GoalEntry, GoalAllocationEngine.GoalAllocated> byGoal = new IdentityHashMap<>();
+    for (GoalAllocationEngine.GoalAllocated result : allocation.goals()) {
+      byGoal.put(result.goal(), result);
+    }
+
+    if (source.isEmpty()) {
+      return GoalsSummary.builder()
+          .total(0)
+          .onTrack(0)
+          .behind(0)
+          .completed(0)
+          .totalTargetInr(0.0)
+          .totalCurrentInr(0.0)
+          .autoAssignGoals(allocation.autoAssign())
+          .unallocatedInvestmentsInr(allocation.unallocatedInvestmentsInr())
+          .items(List.of())
+          .build();
+    }
+
+    final LocalDate today = LocalDate.now();
+    int onTrack = 0;
+    int behind = 0;
+    int completed = 0;
+    double totalTargetInr = 0.0;
+    double totalCurrentInr = 0.0;
+    List<GoalSummaryItem> items = new ArrayList<>();
+    for (GoalEntry goal : source) {
+      double current = nvl(goal.getCurrentValue());
+      double target = nvl(goal.getTargetAmount());
+      // Derived metrics are computed on INR-normalized amounts so a foreign-currency goal's
+      // requiredMonthlyContribution (and status/projection) are never off by the FX rate.
+      double targetInr =
+          goal.getTargetAmountInr() != null ? goal.getTargetAmountInr() : target;
+      double currentInr =
+          goal.getCurrentValueInr() != null ? goal.getCurrentValueInr() : current;
+      GoalAllocationEngine.GoalAllocated result = byGoal.get(goal);
+      double effectiveCurrentInr =
+          result != null ? result.effectiveCurrentInr() : clamped(currentInr);
+      LocalDate targetDate = goal.getTargetDate();
+      int monthsRemaining =
+          Math.max(
+              0,
+              (int)
+                  ChronoUnit.MONTHS.between(today, targetDate != null ? targetDate : today));
+      boolean targetDatePassed = targetDate == null || targetDate.isBefore(today);
+      String status =
+          FinancialMath.goalStatus(
+              effectiveCurrentInr, targetInr, monthsRemaining, expectedReturn, targetDatePassed);
+      if ("ON_TRACK".equals(status)) {
+        onTrack++;
+      } else if ("COMPLETED".equals(status)) {
+        completed++;
+      } else {
+        behind++;
+      }
+      totalTargetInr += targetInr;
+      totalCurrentInr += effectiveCurrentInr;
+
+      // When auto-assign is on, or a manual link actually resolved to a positive slice, progress
+      // is measured against the effective allocated corpus. Otherwise (auto-assign off with only
+      // dangling or ₹0-valued allocations) fundingMode is MANUAL_FALLBACK and the card reads the
+      // tracked current value directly — never a forced ₹0.
+      boolean useEffective =
+          allocation.autoAssign()
+              || (result != null && result.manualAllocatedInr() > 0.0);
+      double fundedPct;
+      if (useEffective) {
+        fundedPct = FinancialMath.goalFundedPct(effectiveCurrentInr, targetInr);
+      } else {
+        fundedPct = FinancialMath.goalFundedPct(current, target);
+      }
+
+      items.add(
+          GoalSummaryItem.builder()
+              .id(goal.getId())
+              .name(goal.getName())
+              .category(goal.getCategory())
+              .targetDate(targetDate)
+              .targetAmount(target)
+              .currentValue(current)
+              .currency(goal.getCurrency())
+              .targetAmountInr(targetInr)
+              .currentValueInr(currentInr)
+              .manualAllocatedInr(
+                  result != null ? result.manualAllocatedInr() : 0.0)
+              .autoAllocatedInr(result != null ? result.autoAllocatedInr() : 0.0)
+              .effectiveCurrentInr(effectiveCurrentInr)
+              .fundingMode(result != null ? result.fundingMode() : GoalFundingMode.MANUAL_FALLBACK)
+              .allocations(result != null ? result.allocations() : List.of())
+              .fundedPct(fundedPct)
+              .requiredMonthlyContribution(
+                  FinancialMath.goalRequiredMonthlyContribution(
+                      effectiveCurrentInr,
+                      targetInr,
+                      monthsRemaining,
+                      expectedReturn,
+                      targetDatePassed))
+              .status(status)
+              .projectedCompletion(
+                  FinancialMath.goalProjectedCompletion(
+                      effectiveCurrentInr, targetInr, expectedReturn, today))
+              .monthsRemaining(monthsRemaining)
+              .build());
+    }
+
+    return GoalsSummary.builder()
+        .total(items.size())
+        .onTrack(onTrack)
+        .behind(behind)
+        .completed(completed)
+        .totalTargetInr(totalTargetInr)
+        .totalCurrentInr(totalCurrentInr)
+        .autoAssignGoals(allocation.autoAssign())
+        .unallocatedInvestmentsInr(allocation.unallocatedInvestmentsInr())
+        .items(items)
+        .build();
+  }
+
+  /** Fallback clamp so a negative/absent tracked value never drives a negative effective corpus. */
+  private static double clamped(double value) {
+    return Math.max(0.0, value);
   }
 
   @FunctionalInterface

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   Area,
   AreaChart,
@@ -13,6 +13,8 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  Badge,
+  Button,
   ChartShell,
   EmptyState,
   ErrorState,
@@ -28,6 +30,7 @@ import { useDashboard } from '../hooks/useDashboard'
 import { useSnapshots } from '../hooks/useSnapshots'
 import { formatCompact, formatINR } from '../utils/formatCurrency'
 import { metricHint, metricLabel } from '../utils/metricLabels'
+import { goalStatusLabel, goalStatusVariant } from '../utils/goalLabels'
 import './DashboardPage.css'
 
 const RANGE_OPTIONS = ['3M', '6M', '1Y', 'ALL']
@@ -178,7 +181,7 @@ function ExpenseTooltip({ active, payload }) {
   )
 }
 
-function DashboardPanel({ title, hint, children, className = '' }) {
+function DashboardPanel({ title, hint, children, className = '', trailing }) {
   return (
     <section className={`dashboard-panel ${className}`.trim()}>
       <header className="dashboard-panel__head">
@@ -186,6 +189,7 @@ function DashboardPanel({ title, hint, children, className = '' }) {
           {title}
           {hint ? <Tooltip text={hint} label={`About ${title}`} /> : null}
         </h3>
+        {trailing ? <div className="dashboard-panel__actions">{trailing}</div> : null}
       </header>
       {children}
     </section>
@@ -316,6 +320,17 @@ export default function DashboardPage() {
   const emergencyCoverage =
     emergencyTarget > 0 ? (Number(s.liquidAssets) / emergencyTarget) * 100 : null
   const emergencyCoverageBar = emergencyCoverage == null ? 0 : Math.min(100, emergencyCoverage)
+
+  const goals = s.goalsSummary
+  const goalItems = goals?.items ?? []
+  const goalTotal = goals?.total ?? goalItems.length
+  const goalProgressPct =
+    goals && Number(goals.totalTargetInr) > 0
+      ? Math.min(100, (Number(goals.totalCurrentInr) / Number(goals.totalTargetInr)) * 100)
+      : 0
+  const topGoals = [...goalItems]
+    .sort((a, b) => (b.fundedPct ?? 0) - (a.fundedPct ?? 0))
+    .slice(0, 3)
 
   const expenseAriaLabel = expenseRows
     .filter(item => item.value > 0)
@@ -637,6 +652,127 @@ export default function DashboardPage() {
           )}
         </DashboardPanel>
       </div>
+
+      <DashboardPanel
+        title="Goals"
+        hint="Savings goals and how close each one is to its target, computed in your dashboard summary."
+        trailing={
+          goalTotal > 0 ? (
+            <Link to="/goals" className="dashboard-panel__link">
+              View all goals →
+            </Link>
+          ) : null
+        }
+      >
+        {goalTotal === 0 ? (
+          <EmptyState
+            icon="◎"
+            title="No goals yet"
+            description="Set a savings target — an emergency reserve, a home, retirement — and track progress towards it."
+            action={<Button onClick={() => navigate('/goals')}>Create your first goal</Button>}
+          />
+        ) : (
+          <div className="dashboard-goals">
+            <div className="dashboard-goals__summary">
+              <div className="dashboard-stat">
+                <span className="dashboard-stat__label">Goals</span>
+                <span className="dashboard-stat__value">{goalTotal}</span>
+              </div>
+              <div className="dashboard-coverage">
+                <div className="dashboard-coverage__head">
+                  <span className="dashboard-coverage__label">Aggregate progress</span>
+                  <span className="dashboard-coverage__value">{goalProgressPct.toFixed(0)}%</span>
+                </div>
+                <div className="dashboard-coverage__track" aria-hidden="true">
+                  <div
+                    className={`dashboard-coverage__fill${
+                      (goals?.total ?? 0) > 0 &&
+                      ((goals?.behind ?? 0) === 0 || goalProgressPct >= 100)
+                        ? ' is-funded'
+                        : ''
+                    }`}
+                    style={{ width: `${goalProgressPct}%` }}
+                  />
+                </div>
+              </div>
+              <p className="dashboard-panel__note dashboard-goals-note">
+                {formatINR(goals?.totalCurrentInr)} saved of {formatINR(goals?.totalTargetInr)}{' '}
+                target.
+                <span
+                  className={`dashboard-goals__allocator${
+                    goals?.autoAssignGoals ? ' dashboard-goals__allocator--on' : ''
+                  }`}
+                >
+                  <span className="dashboard-goals__allocator-dot" aria-hidden="true" />
+                  {goals?.autoAssignGoals
+                    ? `Auto-assign ON · ${formatINR(
+                        goals?.unallocatedInvestmentsInr,
+                      )} unallocated investments`
+                    : 'Auto-assign OFF'}
+                </span>
+              </p>
+              <div className="dashboard-goals__counts">
+                <div className="dashboard-stat">
+                  <span className="dashboard-stat__label">On track</span>
+                  <span className="dashboard-stat__value dashboard-tone-positive">
+                    {goals?.onTrack ?? 0}
+                  </span>
+                </div>
+                <div className="dashboard-stat">
+                  <span className="dashboard-stat__label">Behind</span>
+                  <span className="dashboard-stat__value dashboard-tone-negative">
+                    {goals?.behind ?? 0}
+                  </span>
+                </div>
+                <div className="dashboard-stat">
+                  <span className="dashboard-stat__label">Completed</span>
+                  <span className="dashboard-stat__value dashboard-tone-positive">
+                    {goals?.completed ?? 0}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="dashboard-goals__list">
+              <h4 className="dashboard-goals__subtitle">Most funded</h4>
+              {topGoals.map(goal => (
+                <div className="dashboard-goal" key={goal.id}>
+                  <div className="dashboard-goal__row">
+                    <span className="dashboard-goal__name">{goal.name}</span>
+                    <Badge variant={goalStatusVariant(goal.status)}>
+                      {goalStatusLabel(goal.status)}
+                    </Badge>
+                  </div>
+                  <div
+                    className="dashboard-coverage__track"
+                    role="progressbar"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow={goal.fundedPct ?? 0}
+                    aria-label={`${goal.name} is ${goal.fundedPct ?? 0}% funded`}
+                  >
+                    <div
+                      className={`dashboard-coverage__fill${
+                        goal.status !== 'BEHIND' ? ' is-funded' : ''
+                      }`}
+                      style={{ width: `${goal.fundedPct ?? 0}%` }}
+                    />
+                  </div>
+                  <div className="dashboard-goal__meta">
+                    <span className="dashboard-goal__pct">
+                      {(goal.fundedPct ?? 0).toFixed(0)}% funded
+                    </span>
+                    <span className="dashboard-goal__amount">
+                      {formatINR(goal.effectiveCurrentInr ?? goal.currentValueInr)} of{' '}
+                      {formatINR(goal.targetAmountInr)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </DashboardPanel>
 
       <DashboardPanel title="Emergency fund" hint={metricHint('emergencyFund')}>
         <div className="dashboard-emergency">

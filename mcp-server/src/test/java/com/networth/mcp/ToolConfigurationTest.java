@@ -20,7 +20,11 @@ class ToolConfigurationTest {
             .sorted()
             .toList();
     assertEquals(
-        java.util.List.of("getFinancialSummary", "getNetworthHistory", "getPortfolioHoldings"),
+        java.util.List.of(
+            "getFinancialGoals",
+            "getFinancialSummary",
+            "getNetworthHistory",
+            "getPortfolioHoldings"),
         names);
   }
 }

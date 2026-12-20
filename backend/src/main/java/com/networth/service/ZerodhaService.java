@@ -1,6 +1,8 @@
 package com.networth.service;
 
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalAllocation;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.ZerodhaCredentialDocument;
 import com.networth.repository.FinancialProfileRepository;
@@ -13,8 +15,12 @@ import com.zerodhatech.models.Margin;
 import com.zerodhatech.models.User;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -131,6 +137,13 @@ public class ZerodhaService {
       if (!Double.isFinite(cash)) {
         throw new IllegalArgumentException();
       }
+      // Kite calls have succeeded; read the profile now so previously synced ZERODHA entries can
+      // be matched by stable natural key and keep their id/createdAt across re-syncs.
+      FinancialProfileDocument profile =
+          repository
+              .findByUserId(userId)
+              .orElseGet(() -> FinancialProfileDocument.builder().userId(userId).build());
+      Map<String, InvestmentEntry> existingByKey = indexExistingZerodha(profile);
       for (Holding h : holdings) {
         String symbol = h.tradingSymbol.toUpperCase(Locale.ROOT);
         boolean gold =
@@ -147,6 +160,7 @@ public class ZerodhaService {
           entry.getCategories().add("METALS");
         }
         entry.setIsin(h.isin);
+        reuseIdentity(entry, existingByKey);
         imported.add(entry);
       }
       for (MFHolding f : funds) {
@@ -156,17 +170,17 @@ public class ZerodhaService {
         entry.setUnits(f.quantity);
         entry.setLatestNav(f.lastPrice);
         entry.setFolio(f.folio);
+        reuseIdentity(entry, existingByKey);
         imported.add(entry);
       }
-      imported.add(investment("Zerodha Trading Balance", "CASH_EQUIVALENT", cash, cash, now));
+      InvestmentEntry cashEntry =
+          investment("Zerodha Trading Balance", "CASH_EQUIVALENT", cash, cash, now);
+      reuseIdentity(cashEntry, existingByKey);
+      imported.add(cashEntry);
       final double invested =
           imported.stream().mapToDouble(InvestmentEntry::getInvestedValue).sum();
       final double current = imported.stream().mapToDouble(InvestmentEntry::getCurrentValue).sum();
 
-      FinancialProfileDocument profile =
-          repository
-              .findByUserId(userId)
-              .orElseGet(() -> FinancialProfileDocument.builder().userId(userId).build());
       List<InvestmentEntry> merged = new ArrayList<>();
       if (profile.getInvestments() != null) {
         profile.getInvestments().stream()
@@ -174,10 +188,18 @@ public class ZerodhaService {
             .forEach(merged::add);
       }
       merged.addAll(imported);
+      // A previously synced ZERODHA holding that did not come back this time was sold: prune any
+      // goal allocation linking to it from the same Update so a re-sync never leaves dangling
+      // (INVESTMENT, removedId) links behind (Issue #37).
+      List<String> removedZerodhaIds = removedZerodhaIds(profile, imported);
+      List<GoalEntry> goals = pruneGoals(profile, removedZerodhaIds);
+      Update update =
+          new Update().set("investments", merged).set("updatedAt", now);
+      if (goals != null) {
+        update.set("goals", goals);
+      }
       mongoTemplate.upsert(
-          Query.query(Criteria.where("userId").is(userId)),
-          new Update().set("investments", merged).set("updatedAt", now),
-          FinancialProfileDocument.class);
+          Query.query(Criteria.where("userId").is(userId)), update, FinancialProfileDocument.class);
       return new SyncResult(holdings.size(), funds.size(), cash, invested, current, now);
     } catch (KiteException e) {
       throw new ZerodhaException(
@@ -212,6 +234,128 @@ public class ZerodhaService {
         .createdAt(now)
         .updatedAt(now)
         .build();
+  }
+
+  /**
+   * Indexes the profile's existing {@code source=ZERODHA} entries by their stable natural key so
+   * re-syncs can keep each holding's id/createdAt instead of generating fresh ones (Issue #36).
+   * Duplicates sharing a key keep only the first entry.
+   */
+  private static Map<String, InvestmentEntry> indexExistingZerodha(
+      FinancialProfileDocument profile) {
+    Map<String, InvestmentEntry> index = new HashMap<>();
+    if (profile.getInvestments() == null) {
+      return index;
+    }
+    for (InvestmentEntry entry : profile.getInvestments()) {
+      if (!"ZERODHA".equals(entry.getSource())) {
+        continue;
+      }
+      String key = naturalKey(entry);
+      if (key != null) {
+        index.putIfAbsent(key, entry);
+      }
+    }
+    return index;
+  }
+
+  /**
+   * Stable natural key for a ZERODHA entry: {@code type:isin:<isin>} when an ISIN is present,
+   * {@code type:folio:<folio>:<name>} for mutual funds with a folio, otherwise
+   * {@code type:<name>}. Returns {@code null} for entries that cannot be matched.
+   */
+  private static String naturalKey(InvestmentEntry entry) {
+    String type = entry.getInvestmentType();
+    if (type == null || type.isBlank()) {
+      return null;
+    }
+    String isin = entry.getIsin();
+    if (isin != null && !isin.isBlank()) {
+      return type + ":isin:" + isin;
+    }
+    String folio = entry.getFolio();
+    String name = entry.getName();
+    if (folio != null && !folio.isBlank() && name != null && !name.isBlank()) {
+      return type + ":folio:" + folio + ":" + name;
+    }
+    if (name != null && !name.isBlank()) {
+      return type + ":" + name;
+    }
+    return null;
+  }
+
+  /**
+   * Reuses the matched old entry's {@code id} and {@code createdAt}, claiming the key so two new
+   * entries never claim the same old identity. Unmatched entries keep their fresh UUID.
+   */
+  private static void reuseIdentity(
+      InvestmentEntry entry, Map<String, InvestmentEntry> existingByKey) {
+    String key = naturalKey(entry);
+    if (key == null) {
+      return;
+    }
+    InvestmentEntry prior = existingByKey.remove(key);
+    if (prior != null) {
+      entry.setId(prior.getId());
+      entry.setCreatedAt(prior.getCreatedAt());
+    }
+  }
+
+  /**
+   * Ids of previously synced {@code source=ZERODHA} entries that did not survive this re-sync —
+   * sold/removed holdings. Stable identities mean a still-held entry keeps its old id via
+   * {@link #reuseIdentity}, so everything else indexed from the last sync is exactly the removed
+   * set (Issue #37).
+   */
+  private static List<String> removedZerodhaIds(
+      FinancialProfileDocument profile, List<InvestmentEntry> imported) {
+    Set<String> importedIds = new HashSet<>();
+    for (InvestmentEntry entry : imported) {
+      importedIds.add(entry.getId());
+    }
+    List<String> removed = new ArrayList<>();
+    if (profile.getInvestments() != null) {
+      for (InvestmentEntry entry : profile.getInvestments()) {
+        if ("ZERODHA".equals(entry.getSource()) && !importedIds.contains(entry.getId())) {
+          removed.add(entry.getId());
+        }
+      }
+    }
+    return removed;
+  }
+
+  /**
+   * Removes {@code (INVESTMENT, removedId)} allocations from every goal linked to a sold Zerodha
+   * holding, so the goal falls back to {@code GoalEntry.currentValue} instead of rendering a
+   * dangling slice. Returns the pruned goals list, or {@code null} when nothing changed (so the
+   * caller skips the Mongo {@code goals} write).
+   */
+  private static List<GoalEntry> pruneGoals(
+      FinancialProfileDocument profile, List<String> removedZerodhaIds) {
+    if (removedZerodhaIds.isEmpty()
+        || profile.getGoals() == null
+        || profile.getGoals().isEmpty()) {
+      return null;
+    }
+    Set<String> sold = new HashSet<>(removedZerodhaIds);
+    boolean changed = false;
+    for (GoalEntry goal : profile.getGoals()) {
+      if (goal.getAllocations() == null) {
+        continue;
+      }
+      List<GoalAllocation> kept = new ArrayList<>();
+      for (GoalAllocation allocation : goal.getAllocations()) {
+        if (allocation != null
+            && "INVESTMENT".equals(allocation.getAssetType())
+            && sold.contains(allocation.getAssetId())) {
+          changed = true;
+        } else {
+          kept.add(allocation);
+        }
+      }
+      goal.setAllocations(kept);
+    }
+    return changed ? profile.getGoals() : null;
   }
 
   private ZerodhaCredentials requireCredentials(String userId) {

@@ -33,6 +33,14 @@ public class FinancialProfileDocument {
   @Builder.Default private List<LiabilityEntry> liabilities = new ArrayList<>();
   @Builder.Default private List<IncomeEntry> incomes = new ArrayList<>();
   @Builder.Default private List<ExpenseEntry> expenses = new ArrayList<>();
+  @Builder.Default private List<GoalEntry> goals = new ArrayList<>();
+
+  /**
+   * Whether the two-pass goal allocation engine spills unallocated investments into goals by
+   * nearest target date (Issue #37). Defaults to true; legacy documents without the field are
+   * treated as enabled by the engine and by {@code CalculationService}.
+   */
+  @Builder.Default private Boolean autoAssignGoals = true;
 
   @LastModifiedDate private Instant updatedAt;
 }

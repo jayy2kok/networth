@@ -18,6 +18,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.networth.model.document.FinancialProfileDocument;
+import com.networth.model.document.GoalAllocation;
+import com.networth.model.document.GoalEntry;
 import com.networth.model.document.InvestmentEntry;
 import com.networth.model.document.ZerodhaCredentialDocument;
 import com.networth.repository.FinancialProfileRepository;
@@ -28,6 +30,8 @@ import com.zerodhatech.models.Holding;
 import com.zerodhatech.models.MFHolding;
 import com.zerodhatech.models.Margin;
 import com.zerodhatech.models.User;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -127,6 +131,262 @@ class ZerodhaServiceTest {
     assertEquals(30.0, equity.getCurrentValue());
     verify(repository, never()).save(any());
     verify(analyticsEventService).trackZerodhaSync("u", true);
+  }
+
+  @Test
+  void resyncKeepsEquityIdAndCreatedAtByIsin() throws Exception, KiteException {
+    setup();
+    Holding holding = new Holding();
+    holding.tradingSymbol = "GOLDBEES";
+    holding.isin = "INF204K01N19";
+    holding.quantity = 2;
+    holding.averagePrice = 10.0;
+    holding.lastPrice = 15.0;
+    when(kite.getHoldings()).thenReturn(List.of(holding));
+    when(kite.getMFHoldings()).thenReturn(List.of());
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    Instant priorCreatedAt = Instant.parse("2025-01-01T00:00:00Z");
+    InvestmentEntry prior =
+        InvestmentEntry.builder()
+            .id("eq-1")
+            .name("GOLDBEES")
+            .investmentType("ETF")
+            .isin("INF204K01N19")
+            .source("ZERODHA")
+            .createdAt(priorCreatedAt)
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(prior)))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+    var result = service.syncPortfolio("u", "request");
+    assertEquals(1, result.equitiesCount());
+    InvestmentEntry equity = (InvestmentEntry) syncedInvestments().get(0);
+    assertEquals("eq-1", equity.getId());
+    assertEquals(priorCreatedAt, equity.getCreatedAt());
+    assertEquals(30.0, equity.getCurrentValue());
+  }
+
+  @Test
+  void resyncKeepsMutualFundIdAndCreatedAtByFolioAndName() throws Exception, KiteException {
+    setup();
+    when(kite.getHoldings()).thenReturn(List.of());
+    MFHolding fund = new MFHolding();
+    fund.fund = "HDFC Flexi Cap";
+    fund.folio = "12345678";
+    fund.quantity = 3;
+    fund.averagePrice = 10;
+    fund.lastPrice = 12;
+    when(kite.getMFHoldings()).thenReturn(List.of(fund));
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    Instant priorCreatedAt = Instant.parse("2025-01-01T00:00:00Z");
+    InvestmentEntry prior =
+        InvestmentEntry.builder()
+            .id("mf-1")
+            .name("HDFC Flexi Cap")
+            .investmentType("EQUITY")
+            .folio("12345678")
+            .source("ZERODHA")
+            .createdAt(priorCreatedAt)
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(prior)))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+    service.syncPortfolio("u", "request");
+    List<?> investments = syncedInvestments();
+    assertEquals(2, investments.size());
+    InvestmentEntry fundEntry = (InvestmentEntry) investments.get(0);
+    assertEquals("mf-1", fundEntry.getId());
+    assertEquals(priorCreatedAt, fundEntry.getCreatedAt());
+    assertEquals(36.0, fundEntry.getCurrentValue());
+  }
+
+  @Test
+  void resyncKeepsCashIdByTypeAndName() throws Exception, KiteException {
+    setup();
+    when(kite.getHoldings()).thenReturn(List.of());
+    when(kite.getMFHoldings()).thenReturn(List.of());
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    Instant priorCreatedAt = Instant.parse("2025-01-01T00:00:00Z");
+    InvestmentEntry prior =
+        InvestmentEntry.builder()
+            .id("cash-1")
+            .name("Zerodha Trading Balance")
+            .investmentType("CASH_EQUIVALENT")
+            .source("ZERODHA")
+            .createdAt(priorCreatedAt)
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(prior)))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+    service.syncPortfolio("u", "request");
+    InvestmentEntry cash = (InvestmentEntry) syncedInvestments().get(0);
+    assertEquals("cash-1", cash.getId());
+    assertEquals(priorCreatedAt, cash.getCreatedAt());
+    assertEquals(42.5, cash.getCurrentValue());
+  }
+
+  /** A sold ZERODHA holding that vanishes on re-sync prunes the goal allocations that pinned it. */
+  @Test
+  void resyncPrunesGoalAllocationsToSoldZerodhaHoldings() throws Exception, KiteException {
+    setup();
+    when(kite.getHoldings()).thenReturn(List.of());
+    when(kite.getMFHoldings()).thenReturn(List.of());
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    InvestmentEntry sold =
+        InvestmentEntry.builder()
+            .id("eq-sold")
+            .name("SOLD STOCK")
+            .investmentType("EQUITY")
+            .source("ZERODHA")
+            .createdAt(Instant.parse("2025-01-01T00:00:00Z"))
+            .build();
+    GoalEntry goal =
+        GoalEntry.builder()
+            .id("g-ef")
+            .name("Emergency")
+            .category("EMERGENCY")
+            .targetAmount(100000.0)
+            .targetAmountInr(100000.0)
+            .currency("INR")
+            .targetDate(LocalDate.now().plusMonths(12))
+            .allocations(
+                new ArrayList<>(
+                    List.of(
+                        GoalAllocation.builder()
+                            .assetType("INVESTMENT")
+                            .assetId("eq-sold")
+                            .allocationPct(50.0)
+                            .build())))
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(sold)))
+            .goals(List.of(goal))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+
+    service.syncPortfolio("u", "request");
+
+    // The same Update that replaces investments also carries the pruned goals array.
+    ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+    verify(mongoTemplate)
+        .upsert(any(Query.class), update.capture(), eq(FinancialProfileDocument.class));
+    org.bson.Document fields =
+        (org.bson.Document) update.getValue().getUpdateObject().get("$set");
+    List<GoalEntry> goals = (List<GoalEntry>) fields.get("goals");
+    assertNotNull(goals);
+    assertEquals(1, goals.size());
+    assertEquals(0, goals.get(0).getAllocations().size());
+  }
+
+  /** A re-sync with no sold holdings leaves the goals array untouched (no goals write). */
+  @Test
+  void resyncWithNothingSoldDoesNotWriteGoals() throws Exception, KiteException {
+    setup();
+    when(kite.getHoldings()).thenReturn(List.of());
+    when(kite.getMFHoldings()).thenReturn(List.of());
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    InvestmentEntry held =
+        InvestmentEntry.builder()
+            .id("cash-kept")
+            .name("Zerodha Trading Balance")
+            .investmentType("CASH_EQUIVALENT")
+            .source("ZERODHA")
+            .createdAt(Instant.parse("2025-01-01T00:00:00Z"))
+            .build();
+    GoalEntry goal =
+        GoalEntry.builder()
+            .id("g-ef")
+            .name("Emergency")
+            .category("EMERGENCY")
+            .targetAmount(100000.0)
+            .targetAmountInr(100000.0)
+            .currency("INR")
+            .targetDate(LocalDate.now().plusMonths(12))
+            .allocations(
+                new ArrayList<>(
+                    List.of(
+                        GoalAllocation.builder()
+                            .assetType("INVESTMENT")
+                            .assetId("cash-kept")
+                            .allocationPct(50.0)
+                            .build())))
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(held)))
+            .goals(List.of(goal))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+
+    service.syncPortfolio("u", "request");
+
+    // The cash entry keeps its id, so no allocation is pruned and the Update only touches
+    // investments + updatedAt — never the goals array.
+    ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+    verify(mongoTemplate)
+        .upsert(any(Query.class), update.capture(), eq(FinancialProfileDocument.class));
+    org.bson.Document fields =
+        (org.bson.Document) update.getValue().getUpdateObject().get("$set");
+    assertFalse(fields.containsKey("goals"));
+    List<?> investments = (List<?>) fields.get("investments");
+    assertEquals(1, investments.size());
+    assertEquals("cash-kept", ((InvestmentEntry) investments.get(0)).getId());
+  }
+
+  @Test
+  void duplicateExistingZerodhaEntriesKeepFirstIdentity() throws Exception, KiteException {
+    setup();
+    Holding holding = new Holding();
+    holding.tradingSymbol = "GOLDBEES";
+    holding.isin = "INF204K01N19";
+    holding.quantity = 2;
+    holding.averagePrice = 10.0;
+    holding.lastPrice = 15.0;
+    when(kite.getHoldings()).thenReturn(List.of(holding));
+    when(kite.getMFHoldings()).thenReturn(List.of());
+    when(kite.getMargins("equity")).thenReturn(cashMargin("42.5"));
+    InvestmentEntry first =
+        InvestmentEntry.builder()
+            .id("eq-first")
+            .name("GOLDBEES")
+            .investmentType("ETF")
+            .isin("INF204K01N19")
+            .source("ZERODHA")
+            .createdAt(Instant.parse("2025-01-01T00:00:00Z"))
+            .build();
+    InvestmentEntry second =
+        InvestmentEntry.builder()
+            .id("eq-second")
+            .name("GOLDBEES")
+            .investmentType("ETF")
+            .isin("INF204K01N19")
+            .source("ZERODHA")
+            .createdAt(Instant.parse("2026-01-01T00:00:00Z"))
+            .build();
+    FinancialProfileDocument profile =
+        FinancialProfileDocument.builder()
+            .userId("u")
+            .investments(new ArrayList<>(List.of(first, second)))
+            .build();
+    when(repository.findByUserId("u")).thenReturn(Optional.of(profile));
+    service.syncPortfolio("u", "request");
+    List<?> investments = syncedInvestments();
+    assertEquals(2, investments.size());
+    InvestmentEntry equity = (InvestmentEntry) investments.get(0);
+    assertEquals("eq-first", equity.getId());
+    assertEquals(Instant.parse("2025-01-01T00:00:00Z"), equity.getCreatedAt());
   }
 
   @Test
@@ -307,5 +567,21 @@ class ZerodhaServiceTest {
             ZerodhaService.ZerodhaException.class,
             () -> service.saveCredentials("u", apiKey, apiSecret))
         .getStatus();
+  }
+
+  private Margin cashMargin(String cash) {
+    Margin margin = new Margin();
+    margin.available = new Margin.Available();
+    margin.available.cash = cash;
+    return margin;
+  }
+
+  private List<?> syncedInvestments() {
+    ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+    verify(mongoTemplate)
+        .upsert(any(Query.class), update.capture(), eq(FinancialProfileDocument.class));
+    org.bson.Document fields =
+        (org.bson.Document) update.getValue().getUpdateObject().get("$set");
+    return (List<?>) fields.get("investments");
   }
 }
