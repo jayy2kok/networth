@@ -576,7 +576,8 @@ Two topologies:
   external via `.env`.
 - **Production — live & E2E verified** (`deploy/coolify/docker-compose.yml`): Coolify on
   Oracle Free ARM64 runs backend + sidecar + mcp-server + **umami + umami-db (self-hosted
-  analytics)** with Traefik TLS on `*.duckdns.org`; frontend on Vercel with `VITE_API_BASE_URL`
+  analytics)** with Traefik TLS on `*.duckdns.org`; frontend on Vercel (`https://networth.jm360.in`,
+  with `https://networth-ui.vercel.app` also retained in `CORS_ALLOWED_ORIGINS`) with `VITE_API_BASE_URL`
   pointing at the API; Atlas M0 with `MONGO_URI`
   (read/write) and `MCP_MONGO_URI` (read-only). Backend runs `SPRING_PROFILES_ACTIVE=prod`,
   Swagger disabled, healthchecks on `/api/health`. Automated deploys on `master` run via
